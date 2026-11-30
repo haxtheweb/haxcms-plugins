@@ -10,6 +10,9 @@
  *   content leaves HAXcms.
  * - Loads Stripe's script only when the block nears the viewport, once per page,
  *   and never while the page is being edited in HAX.
+ * - Reads the publishable key from the page head
+ *   (<meta name="stripe-checkout-publishable-key">), which the plugin writes from
+ *   the site's settings. Authors only choose the product (buy button ID).
  * - Refuses secret and restricted keys (sk_, rk_): those must never be in a page.
  */
 const STRIPE_SCRIPT = "https://js.stripe.com/v3/buy-button.js";
@@ -17,6 +20,13 @@ const BUY_BUTTON_ID = /^buy_btn_[A-Za-z0-9]+$/;
 const PUBLISHABLE_KEY = /^pk_(live|test)_[A-Za-z0-9]+$/;
 const SECRET_KEY = /^(sk|rk)_/;
 const PAYMENT_LINK = /^https:\/\/buy\.stripe\.com\/[A-Za-z0-9_/-]+$/;
+const KEY_META = 'meta[name="stripe-checkout-publishable-key"]';
+
+/** the site's publishable key from the page head, or "" */
+function siteKey() {
+  const meta = globalThis.document.querySelector(KEY_META);
+  return meta ? (meta.getAttribute("content") || "").trim() : "";
+}
 
 let scriptPromise = null;
 function loadStripeScript() {
@@ -50,7 +60,7 @@ class StripeCheckoutBlock extends HTMLElement {
     return "stripe-checkout-block";
   }
   static get observedAttributes() {
-    return ["buy-button-id", "publishable-key", "payment-link", "label"];
+    return ["buy-button-id", "payment-link", "label"];
   }
   connectedCallback() {
     this.render();
@@ -82,12 +92,15 @@ class StripeCheckoutBlock extends HTMLElement {
   /** what is wrong with the settings, or "" */
   get problem() {
     const id = this.getAttribute("buy-button-id") || "";
-    const key = this.getAttribute("publishable-key") || "";
+    const key = siteKey();
     if (SECRET_KEY.test(key)) {
       return "secret-key";
     }
-    if (!BUY_BUTTON_ID.test(id) || !PUBLISHABLE_KEY.test(key)) {
-      return "incomplete";
+    if (!PUBLISHABLE_KEY.test(key)) {
+      return "no-key";
+    }
+    if (!BUY_BUTTON_ID.test(id)) {
+      return "no-button";
     }
     return "";
   }
@@ -110,7 +123,7 @@ class StripeCheckoutBlock extends HTMLElement {
       note.style.cssText =
         "margin:0;padding:var(--ddd-spacing-3,12px);border:var(--ddd-border-sm,1px solid);border-left:var(--ddd-spacing-1,4px) solid var(--ddd-theme-default-error,#b40000);";
       note.textContent =
-        "This block has a secret Stripe key. Remove it and use the publishable key (pk_) instead.";
+        "This page has a secret Stripe key. Remove it and use the publishable key (pk_) instead.";
       box.appendChild(note);
     }
     const link = this.paymentLink;
@@ -122,11 +135,13 @@ class StripeCheckoutBlock extends HTMLElement {
       a.style.cssText =
         "display:inline-block;padding:var(--ddd-spacing-3,12px) var(--ddd-spacing-5,20px);border-radius:var(--ddd-radius-sm,4px);background:var(--ddd-theme-primary,var(--ddd-theme-default-link,#005fa9));color:var(--ddd-theme-bgContrast,#fff);font-weight:var(--ddd-font-weight-bold,700);text-decoration:none;";
       box.appendChild(a);
-    } else if (this.problem === "incomplete" && inEditor()) {
+    } else if (inEditor() && this.problem && this.problem !== "secret-key") {
       const note = doc.createElement("p");
       note.style.cssText = "margin:0;";
       note.textContent =
-        "Add the buy button ID and publishable key from your Stripe dashboard.";
+        this.problem === "no-key"
+          ? "Set your Stripe publishable key in this site's Stripe buy button plugin settings."
+          : "Add the buy button ID from your Stripe dashboard.";
       box.appendChild(note);
     }
     this.appendChild(box);
@@ -148,10 +163,7 @@ class StripeCheckoutBlock extends HTMLElement {
     }
     const button = globalThis.document.createElement("stripe-buy-button");
     button.setAttribute("buy-button-id", this.getAttribute("buy-button-id"));
-    button.setAttribute(
-      "publishable-key",
-      this.getAttribute("publishable-key"),
-    );
+    button.setAttribute("publishable-key", siteKey());
     this.replaceChildren(button);
     return true;
   }

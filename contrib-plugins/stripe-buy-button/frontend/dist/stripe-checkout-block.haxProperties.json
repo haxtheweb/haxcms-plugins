@@ -10,7 +10,13 @@
     "description": "Sell a product or take a donation with a Stripe Buy Button. Stripe hosts the checkout.",
     "icon": "icons:shopping-cart",
     "color": "purple",
-    "tags": ["Integrations", "payments", "stripe", "commerce", "donate"],
+    "tags": [
+      "Integrations",
+      "payments",
+      "stripe",
+      "commerce",
+      "donate"
+    ],
     "handles": [],
     "meta": {
       "author": "HAXTheWeb"
@@ -21,14 +27,7 @@
       {
         "attribute": "buy-button-id",
         "title": "Buy button ID",
-        "description": "From the Stripe dashboard: Payment Links, then Buy button. Starts with buy_btn_",
-        "inputMethod": "textfield",
-        "required": true
-      },
-      {
-        "attribute": "publishable-key",
-        "title": "Publishable key",
-        "description": "Starts with pk_live_ or pk_test_. Never paste a secret key (sk_) here",
+        "description": "From the Stripe dashboard: Payment Links, then Buy button. Starts with buy_btn_. The publishable key is set once in the site's Stripe plugin settings",
         "inputMethod": "textfield",
         "required": true
       },
@@ -54,7 +53,6 @@
       "tag": "stripe-checkout-block",
       "properties": {
         "buy-button-id": "buy_btn_1Example",
-        "publishable-key": "pk_test_Example",
         "payment-link": "https://buy.stripe.com/test_example",
         "label": "Buy the workbook"
       },

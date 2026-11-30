@@ -1,0 +1,43 @@
+- id: stripe-buy-button-001
+  title: "inactive until a publishable key is set"
+  given: "no publishable key"
+  when: "a page renders"
+  then: "inactive; no key in the page"
+  run:
+    steps:
+      - render: { page: { id: p1, content: "<p>x</p>" } }
+        expect: { status_of: { stripe-buy-button: inactive }, notContains: [stripe-checkout-publishable-key] }
+- id: stripe-buy-button-002
+  title: "a secret key is refused and never echoed"
+  hook: config.before.save
+  given: "publishableKey sk_live_SECRET123"
+  when: "save settings"
+  then: "422 that names the problem without the value; nothing reaches the page"
+  run:
+    steps:
+      - config: { plugin: stripe-buy-button, values: { publishableKey: sk_live_SECRET123 } }
+        expect: { status: 422, message: "secret Stripe key", notContains: [SECRET123] }
+      - render: { page: { id: p1, content: "<p>x</p>" } }
+        expect: { notContains: [SECRET123, stripe-checkout-publishable-key] }
+- id: stripe-buy-button-003
+  title: "a value that is not a publishable key is refused"
+  hook: config.before.save
+  given: "publishableKey 'hello'"
+  when: "save settings"
+  then: "422"
+  run:
+    steps:
+      - config: { plugin: stripe-buy-button, values: { publishableKey: hello } }
+        expect: { status: 422, message: "starts with pk_live_ or pk_test_" }
+- id: stripe-buy-button-004
+  title: "the site's publishable key reaches every page as one meta tag"
+  hook: render.before.head
+  given: "publishableKey saved with surrounding spaces"
+  when: "save settings, then a page renders"
+  then: "the trimmed key is in the head for the blocks to read"
+  run:
+    steps:
+      - config: { plugin: stripe-buy-button, values: { publishableKey: "  pk_test_Abc123  " } }
+        expect: { status: 200 }
+      - render: { page: { id: p1, content: "<stripe-checkout-block buy-button-id=\"buy_btn_1Abc\"></stripe-checkout-block>" } }
+        expect: { contains: ['<meta name="stripe-checkout-publishable-key" content="pk_test_Abc123">'] }
