@@ -35,6 +35,7 @@ const suites = [
   ["ext:appstore", "registries/appstore/valid", true], ["ext:appstore", "registries/appstore/invalid", false],
   ["theme-registry-entry.schema.json", "registries/themes/valid", true], ["theme-registry-entry.schema.json", "registries/themes/invalid", false],
   ["merlin-declaration.schema.json", "merlin/valid", true], ["merlin-declaration.schema.json", "merlin/invalid", false],
+  ["skeleton-choices.schema.json", "skeleton-choices/valid", true], ["skeleton-choices.schema.json", "skeleton-choices/invalid", false],
 ];
 let failures = 0;
 for (const [schemaFile, dir, expectValid] of suites) {

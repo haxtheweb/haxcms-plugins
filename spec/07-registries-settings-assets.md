@@ -116,23 +116,32 @@ Front-end assets are enabled in bunches, the way theme packs are: element packs 
 - **Skeletons choose packs.** A skeleton lists plugins to enable when a site is created from it (`site.plugins`, a proposed addition to the skeleton schema in https://github.com/haxtheweb/json-outline-schema). A blog skeleton turns on comments; a course skeleton turns on the instructional and quizzing packs, and either can opt into the other later. The example's `awesome` skeleton enables `example`.
 - **Recommendations.** Plugins may declare `siteTypes` (course, blog, portfolio, documentation, …). When a new pack or block ships that matches a site's type or the blocks it already uses, the site owner is told through `announcements` ("a new instructional block is available"; "sites like yours also use …"). Agents can make the same suggestions from the plugin's skills and prompts. The source is local first and remote plugin registries later; nothing beyond the `siteTypes` key is specified yet.
 
-### Kits: packs with choices (draft)
+### Kits (draft)
 
-"Kit" is the word people see for any starting point; "pack" is the developer term. A Kit comes in two forms:
+**Kit** is the word people see for any starting point a Workbench offers when they create a site; it replaces "Template" in the UI. Under the hood a Kit builds from a **skeleton**, unchanged (https://github.com/haxtheweb/issues/issues/3434). Kits come from:
 
-- **File Kit**: a `kind: pack` plugin that carries a skeleton (`registries/skeletons/`) and an optional `choices` list. The Workbench (make, desktop, HAXiam or a self-run install) reads the choices, shows the picker itself and builds the site from the skeleton with the answers, so it needs no server. Example: a brand Kit with the brand theme, approved elements, starter skeletons and choices such as the department name.
-- **Hosted Kit**: a service with its own experience that builds a site and hands it to a Workbench through "Open in HAX", optionally installing a pack. Nothing in `plugin.yaml` describes it.
+- **Built-in Kits**: the site templates that ship with HAX (today's skeletons).
+- **The blank Kit**: replaces "Start from scratch". A theme and one blank page; its only choice is the theme.
+- **Your own Kits**: "Save as template" becomes "Save as Kit".
+- **Pack Kits**: a `kind: pack` plugin ships skeletons in `registries/skeletons/`, with what they need around them: a theme, elements, and stax in `registries/appstore/`. Example: a brand Kit with the brand theme, approved elements and department starters.
+- **Remote Kits**: Kits from a supplier, the store-of-Kits idea in https://github.com/haxtheweb/issues/issues/213. Which suppliers an install trusts uses the same signed trust lists as Waypoints (https://github.com/haxtheweb/issues/issues/3422).
+- **Hosted Kits**: a service with its own experience that builds a site and hands it to a Workbench through "Open in HAX", optionally installing a pack. Nothing in `plugin.yaml` describes it.
 
-Each choice has an `id`, a `label`, an optional `description`, `required` and `default`, and a `type`:
+A Kit and stax are not the same thing. Stax (`stax` in the appstore payload) are a series of blocks dropped into one page, like a page template. A Kit is a whole starting site, and it can include stax so its pages lay out the way they do today.
+
+**Choices.** A skeleton may carry a top-level `choices` array (`schema/skeleton-choices.schema.json`, proposed for the skeleton schema in https://github.com/haxtheweb/json-outline-schema): the questions asked before the site is created. They live on the skeleton, not on the plugin manifest, so a built-in Kit can ask without being wrapped in a pack.
 
 | `type` | Asks for | `options` | `default` |
 |---|---|---|---|
 | `text` | a short string | not allowed | string |
 | `select` | one of a list (colour variant) | required, `{ value, label }` | one option value |
 | `boolean` | yes or no | not allowed | `true` / `false` |
-| `pages` | which of the skeleton's pages to include | required; each `value` is a page `id` in the skeleton's `build.items` | list of option values |
+| `pages` | which of the skeleton's pages to include | required; each `value` is a page `id` in `build.items` | list of option values |
+| `theme` | the site's theme | optional list of theme tags; left out, any installed theme | a theme tag |
 
-The skeleton reads an answer as `{{choices.<id>}}` in its text fields and page content; a `pages` answer drops the pages that were not picked (with their children). Only packs may declare `choices`: a plugin with code that wants a guided start is a Hosted Kit or offers its own setup screen. The validator warns when a pack with choices ships no skeleton, or a `pages` option names a page the skeleton does not have, and refuses a duplicate choice `id` or a `default` that is not one of the choice's options.
+**Who fills the answers in: `createSite`.** The Workbench only draws the picker from `choices` (simple-fields). `createSite` in both backends takes the answers with the skeleton, checks them against its `choices`, and before building fills `{{choices.<id>}}` in the skeleton's text fields and page content, drops the pages a `pages` answer left out (with their children), and sets `site.theme` from a `theme` answer. Every Workbench already has a backend to do this (make runs haxcms-nodejs in a Worker, spec/15), and the CLI and MCP create sites through the same call, so there is one implementation with the usual parity. Missing answers take the `default`; a missing `required` answer without one is refused before anything is written.
+
+The validator checks a pack's skeleton `choices` against the schema, refuses a duplicate choice `id`, a `pages` option that names a page the skeleton does not have, and a `default` that is not one of the choice's options.
 
 
 ## Element roles

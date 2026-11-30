@@ -1,0 +1,8 @@
+[
+  {
+    "id": "theme",
+    "label": "Pick a theme",
+    "type": "theme",
+    "required": true
+  }
+]

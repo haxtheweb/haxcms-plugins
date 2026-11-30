@@ -18,6 +18,30 @@
     ],
     "attributes": []
   },
+  "choices": [
+    {
+      "id": "courseName",
+      "label": "Course name",
+      "type": "text",
+      "default": "Awesome explosions"
+    },
+    {
+      "id": "theme",
+      "label": "Look",
+      "type": "theme",
+      "options": [
+        {
+          "value": "awesome-explosions-theme",
+          "label": "Awesome explosions"
+        },
+        {
+          "value": "clean-one",
+          "label": "Clean One"
+        }
+      ],
+      "default": "awesome-explosions-theme"
+    }
+  ],
   "site": {
     "name": "awesome",
     "description": "A page full of explosions.",

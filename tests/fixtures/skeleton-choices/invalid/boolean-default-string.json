@@ -1,0 +1,8 @@
+[
+  {
+    "id": "showNews",
+    "label": "News",
+    "type": "boolean",
+    "default": "yes"
+  }
+]
