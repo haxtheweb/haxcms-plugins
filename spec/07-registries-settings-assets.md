@@ -116,6 +116,25 @@ Front-end assets are enabled in bunches, the way theme packs are: element packs 
 - **Skeletons choose packs.** A skeleton lists plugins to enable when a site is created from it (`site.plugins`, a proposed addition to the skeleton schema in https://github.com/haxtheweb/json-outline-schema). A blog skeleton turns on comments; a course skeleton turns on the instructional and quizzing packs, and either can opt into the other later. The example's `awesome` skeleton enables `example`.
 - **Recommendations.** Plugins may declare `siteTypes` (course, blog, portfolio, documentation, …). When a new pack or block ships that matches a site's type or the blocks it already uses, the site owner is told through `announcements` ("a new instructional block is available"; "sites like yours also use …"). Agents can make the same suggestions from the plugin's skills and prompts. The source is local first and remote plugin registries later; nothing beyond the `siteTypes` key is specified yet.
 
+### Kits: packs with choices (draft)
+
+"Kit" is the word people see for any starting point; "pack" is the developer term. A Kit comes in two forms:
+
+- **File Kit**: a `kind: pack` plugin that carries a skeleton (`registries/skeletons/`) and an optional `choices` list. The Workbench (make, desktop, HAXiam or a self-run install) reads the choices, shows the picker itself and builds the site from the skeleton with the answers, so it needs no server. Example: a brand Kit with the brand theme, approved elements, starter skeletons and choices such as the department name.
+- **Hosted Kit**: a service with its own experience that builds a site and hands it to a Workbench through "Open in HAX", optionally installing a pack. Nothing in `plugin.yaml` describes it.
+
+Each choice has an `id`, a `label`, an optional `description`, `required` and `default`, and a `type`:
+
+| `type` | Asks for | `options` | `default` |
+|---|---|---|---|
+| `text` | a short string | not allowed | string |
+| `select` | one of a list (colour variant) | required, `{ value, label }` | one option value |
+| `boolean` | yes or no | not allowed | `true` / `false` |
+| `pages` | which of the skeleton's pages to include | required; each `value` is a page `id` in the skeleton's `build.items` | list of option values |
+
+The skeleton reads an answer as `{{choices.<id>}}` in its text fields and page content; a `pages` answer drops the pages that were not picked (with their children). Only packs may declare `choices`: a plugin with code that wants a guided start is a Hosted Kit or offers its own setup screen. The validator warns when a pack with choices ships no skeleton, or a `pages` option names a page the skeleton does not have, and refuses a duplicate choice `id` or a `default` that is not one of the choice's options.
+
+
 ## Element roles
 
 `registries/elements/*.yaml` entries take a `role`: `block` (authors insert it; needs `haxProperties`; feeds the appstore autoloader), `injected` (the plugin places it in pages, for example through `render.after.body`), or `admin` (loaded into the dashboard or editor chrome, never into page content). Prefer a dashboard contribution (below) over an `admin` element when existing dashboard elements can do the job.

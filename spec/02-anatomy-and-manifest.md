@@ -38,6 +38,7 @@ Unknown keys are rejected. Keys marked reserved are validated and documented but
 | `specVersion` | full semver of this spec the plugin targets; the loader refuses a newer major (pre-1.0: a newer minor) |
 | `id`, `uuid` (required; generated once by the CLI), `title`, `description`, `version` | identity; `version` uses semver syntax with HAX's calendar scheme (year.month.release-in-month, for example `26.8.1`), distributed like an npm package |
 | `kind` | `plugin` or `pack` (declarative-only, no backend code; safe at any tier) |
+| `choices` | draft, pack only: the questions a Workbench asks before it creates a site from the pack's skeleton (`text`, `select`, `boolean`, `pages`), which makes the pack a file Kit (spec/07, Kits) |
 | `group` | dashboard grouping |
 | `requires.haxcms` | compatible platform range (runtime versions are implied by this; no runtime-specific keys) |
 | `dependencies` | plugin ids, optionally with a range (`id@>=0.0.0`); a bare id means any version |

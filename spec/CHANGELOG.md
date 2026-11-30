@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### Packs as file Kits: choices (0.1.0 draft)
+- Change: a `kind: pack` plugin may declare `choices` (`text`, `select`, `boolean`, `pages`), the questions a Workbench asks before creating a site from the pack's skeleton, so a pack can act as a file Kit with no server (spec/02, spec/07 Kits). Plugins with code may not declare it. Draft only.
+- Upgrade recipe: nothing breaks; `choices` is optional. To turn an existing theme or skeleton pack into a Kit, add `choices`, use `{{choices.<id>}}` in the skeleton where an answer goes, and run `hax-plugin-validate` on the pack.
+- Fixture: `tests/fixtures/valid/kit-pack.yaml`; `tests/fixtures/invalid/choices-on-plugin.yaml`, `choices-select-without-options.yaml`, `choices-boolean-default-string.yaml`.
+
 ### Stacks of plugins and the log (0.1.0 draft)
 - Change: spec/06 says how plugins stack and how to reach a plugin that may be off (a hook you define, a contract, or the log). Backends deliver log entries to `log.sink` implementers and have a log call for core.
 - Upgrade recipe: nothing breaks. A plugin that wrote to the log to be seen should keep doing so; it now reaches the `log` plugin when that is on. A plugin that fired another plugin's hook never worked and still does not: define a contract in the plugin that should be called, or a hook in the plugin where the event happens.

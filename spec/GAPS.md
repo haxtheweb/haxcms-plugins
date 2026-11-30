@@ -148,6 +148,7 @@ Found while writing the examples, validator and conformance cases. Each is a dec
 2. **`hax validate`.** `hax audit schema` already exists in https://github.com/haxtheweb/create and shells out to each schema repo's validator. The spec now extends that command instead of adding a new one.
 
 ## Need a decision
+25. **Kits: who fills the answers in.** The draft says the Workbench reads a pack's `choices` and builds the site from its skeleton with the answers (`{{choices.<id>}}`, `pages`), with no server. Open: whether `createSite` in both backends also takes `choices` answers for a skeleton from a pack (so the CLI, MCP and HAXiam's create screen share one implementation), whether answers are kept anywhere after creation, and whether the skeleton schema in https://github.com/haxtheweb/json-outline-schema should document the `{{choices.<id>}}` placeholder.
 24. **OAuth: sites on consent.** The draft records an optional `site` on a grant (the token then stays on that site). Should a multi-site HAXcms ask the person to pick sites at consent, and how do HAXiam's per-user sites map onto that?
 23. **OAuth: token format.** Opaque tokens with a store lookup (the draft) are easy to revoke; signed access tokens skip the lookup but need a revocation list or very short lifetimes.
 22. **OAuth: native redirect URIs.** OAuth 2.1 allows private-use schemes (`com.example.app:/cb`) for native apps; the draft accepts https, and http only on localhost.

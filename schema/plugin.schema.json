@@ -153,6 +153,190 @@
       "default": "plugin",
       "description": "pack = declarative only, no backend code."
     },
+    "choices": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Draft. Pack only: the questions a Workbench asks before it creates a site from this pack's skeleton, so a pack can act as a file Kit with no server. Answers fill {{choices.<id>}} in the skeleton; a pages choice picks which skeleton pages are included.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "label",
+          "type"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-zA-Z0-9]*$",
+            "description": "Read in the skeleton as {{choices.<id>}}."
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "text",
+              "select",
+              "boolean",
+              "pages"
+            ],
+            "description": "text: a short string. select: one of options. boolean: yes or no. pages: which of the skeleton's pages to include (options name skeleton page ids)."
+          },
+          "options": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "label"
+              ],
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "string for text and select, boolean for boolean, array of option values for pages."
+          },
+          "required": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "enum": [
+                    "select",
+                    "pages"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "options"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "enum": [
+                    "text",
+                    "boolean"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "not": {
+                "required": [
+                  "options"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "text"
+                }
+              },
+              "required": [
+                "default"
+              ]
+            },
+            "then": {
+              "properties": {
+                "default": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "select"
+                }
+              },
+              "required": [
+                "default"
+              ]
+            },
+            "then": {
+              "properties": {
+                "default": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "boolean"
+                }
+              },
+              "required": [
+                "default"
+              ]
+            },
+            "then": {
+              "properties": {
+                "default": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "pages"
+                }
+              },
+              "required": [
+                "default"
+              ]
+            },
+            "then": {
+              "properties": {
+                "default": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "uniqueItems": true
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
     "group": {
       "type": "string"
     },
@@ -954,6 +1138,34 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "not": {
+              "required": [
+                "kind"
+              ]
+            }
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "plugin"
+              }
+            }
+          }
+        ]
+      },
+      "then": {
+        "not": {
+          "required": [
+            "choices"
+          ]
+        }
+      },
+      "description": "choices belong to packs (file Kits); a plugin with code builds its own experience instead."
     }
   ]
 }

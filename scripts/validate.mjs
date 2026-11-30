@@ -186,6 +186,25 @@ function validatePlugin(manifestPath) {
     else warn("/runtimes", `single runtime: ${other} backends refuse this plugin (no ${other} implementation)`);
   }
   if (m.targets && m.kind === "pack") warn("/targets", "a pack has no backend code, so it runs on every target; targets has no effect");
+  // a pack with choices is a file Kit: the Workbench asks them before creating a site from the pack's skeleton
+  if (Array.isArray(m.choices)) {
+    const skeletonFiles = listFiles(join(dir, "registries/skeletons"), [".json"]);
+    if (!skeletonFiles.length) warn("/choices", "choices are asked before a site is created from this pack's skeleton, but the pack ships no registries/skeletons/*.json");
+    const pageIds = new Set();
+    for (const f of skeletonFiles) {
+      try { for (const item of (readAny(f).build || {}).items || []) if (item && item.id) pageIds.add(String(item.id)); } catch { /* the skeleton check below reports unreadable files */ }
+    }
+    const seenIds = new Set();
+    for (const [i, c] of m.choices.entries()) {
+      if (!c || typeof c !== "object") continue;
+      if (seenIds.has(c.id)) err(`/choices/${i}/id`, `choice id "${c.id}" is used twice`);
+      seenIds.add(c.id);
+      const values = (c.options || []).map((o) => o && o.value);
+      if (c.type === "pages" && skeletonFiles.length) for (const [j, v] of values.entries()) if (!pageIds.has(String(v))) warn(`/choices/${i}/options/${j}`, `page "${v}" is not in this pack's skeleton (build.items ids)`);
+      const defaults = c.default === undefined ? [] : Array.isArray(c.default) ? c.default : [c.default];
+      if ((c.type === "select" || c.type === "pages") && defaults.some((d) => !values.includes(d))) err(`/choices/${i}/default`, "default must be one of the choice's option values");
+    }
+  }
   for (const t of m.targets || []) if ((m.runtimes || []).length && !["nodejs"].some((r) => m.runtimes.includes(r)) && t !== "server") err("/targets", `${t} runs haxcms-nodejs: a plugin without a nodejs runtime cannot list it`);
   if (m.openapi && existsSync(join(dir, m.openapi))) {
     const api = readAny(join(dir, m.openapi));
