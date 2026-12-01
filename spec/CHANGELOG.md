@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### Plugin screens, core writes to the log, and the first landing (0.1.0 draft)
+- Change: the workbench gets one Plugins area (spec/07 7.1a): the plugin list with staged on/off switches and Save, a Configure button for active plugins, and each plugin's page with its settings form and an optional screen. `config/admin.yaml` now has a schema (`schema/admin.schema.json`) and may name `screen.operation`, a system-scope GET that answers a screen document (`schema/admin-screen.schema.json`) the workbench draws as plain text with HAX elements. Core hands its own server-side failures to the log (spec/13 section 7a). spec/10 lists what the first, logging-first landing implements and which hooks it fires. `core-plugins/log` is the first plugin with a screen: paging, filters, export (CSV, JSON, NDJSON, text) and delete; its default level is now `warn`.
+- Upgrade recipe: nothing breaks. `admin.yaml` files with keys other than `panel` and `screen` are now refused: move anything else into the plugin's settings form or a dashboard contribution. To give a plugin a screen, add a GET operation with `x-hax-scope: system` and `security: [{ bearerAuth: [], userTokenHeader: [] }]` that returns a screen document, name it in `admin.yaml` `screen.operation`, and add a test case that calls it; `npm test` runs `tests/check-admin-screens.mjs` over every runtime.
+- Fixture: `core-plugins/log` (log-001 to log-009); `tests/check-examples.mjs` (the four admin.yaml rejections).
+
 ### Kits: choices on skeletons (0.1.0 draft)
 - Change: a skeleton may carry `choices` (`text`, `select`, `boolean`, `pages`, `theme`), the questions asked before `createSite` builds a site from it; `createSite` in both backends fills in the answers (spec/07 Kits, https://github.com/haxtheweb/issues/issues/3434). A pack ships Kits as skeletons; `plugin.yaml` has no `choices` key.
 - Upgrade recipe: nothing breaks; `choices` is optional. To make a skeleton a Kit, add `choices`, use `{{choices.<id>}}` where an answer goes, and run `hax-plugin-validate` on the pack that ships it.

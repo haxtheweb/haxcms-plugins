@@ -129,10 +129,30 @@ A plugin that changes its data shape between versions ships one step per version
 
 `ctx.settings` is assembled from the plugin's settings schema defaults, then the system-scope file, then the site-scope file (site wins), then secrets from the secrets file. Writes go through `config.before.save` / `config.after.save` and are validated against the settings schema; secret values are write-only through every API and CLI, and leave the server only towards the hosts their field's `x-secret-egress` names (spec/07). `plugin.before.requirements` is re-run after every save.
 
+## 7a. Core writes to the log
+
+Core hands its own server-side failures to the backend's log call, the same way plugins use `ctx.log`, so the log plugin sees what went wrong while someone works without core ever naming it. With no `log.sink` implementer on, the call does nothing and costs nothing (section 8c); core also keeps writing to the runtime's own error output as it does today.
+
+| Where | Level | What the entry says |
+|---|---|---|
+| An API route answers 5xx (the 500 ApiError envelope, in both backends) | `error` | method, route path, status, the error's message |
+| A write the fault-injection invariants cover fails (site.json, page content, create or delete page, site settings, upload) | `error` | the operation, the file's path inside the site, the error's message |
+| A plugin fails to load, enable, install or upgrade (status `failed`) | `error` | plugin id, the step, the reason |
+| A hook subscriber throws, times out or is discarded; a schedule run fails | `warn` | plugin id, hook or schedule, the reason |
+| A site's `site.json` is refused on load (does not parse to an outline) | `error` | the site's name, the reason |
+| A site lists a plugin that is missing or inactive here (spec/14) | `warn` | the site's name, the plugin id |
+
+- **Server-side only.** Browser console errors are not collected.
+- **Nothing private.** An entry never carries a request body, a token, a header value, a setting marked secret or page content. A person is named by user id only. Paths are relative to the site or `HAXCMS_ROOT`, never absolute.
+- **One line.** Messages are a single line, at most 2,000 characters; the plugin is `core`; `scope` is `system`, or the site's name when a site is involved.
+- **Never fails the request.** A log call that throws is swallowed; the request answers as it would have.
+- Both backends write the same entries for the same failure, checked by the parity tests with the fault-injection scenario ids (`FI-*`).
+
 ## 8. What the backend serves for other surfaces
 
 - `GET /x/api/v1/plugins/<id>/assets/<path>` and the same under `/system/api/v1/`: one of the plugin's front-end files (spec/07, assets), with no credentials, `X-Content-Type-Options: nosniff` and a content type from the extension. Served only for a plugin that is on, from `frontend/dist`, for the extensions pages load (scripts, styles, images, fonts, JSON), and, once `hax plugin build` has written the manifest's `assets`, only the files listed there whose hash still matches. Everything else is the same 404 (assets-001 to assets-003, assets-006).
 - `GET /system/api/v1/plugins` and `GET /x/api/v1/plugins`: the plugin registry (spec/03): status, needs, fit per target, limits, dependents. `POST .../plugins/<id>/enable` and `.../disable` in either scope change it.
+- A plugin's screen operation (`admin.yaml` `screen.operation`, spec/07 7.1a) is an ordinary system-scope operation under `/system/api/v1/plugins/<id>/`; core adds no route for it. An operation may answer `{ status, headers, body }` with a string body and its own `Content-Type` and `Content-Disposition` (a download).
 - `GET /system/api/v1/plugins/contributions`: dashboard contributions, Merlin declarations, `admin` elements, locale overlays and advertised `contracts` from active plugins. Both credentials.
 - `GET /x/api/v1/plugins/contributions`: the same for one site's admin screens: site-surface contributions, site-scope Merlin declarations, locale overlays and advertised `contracts` from plugins enabled for that site. Site credentials. `contributions` is therefore a reserved plugin id.
 - The site's appstore payload and `wc-registry.json` include plugin fragments at rebuild time (spec/07).
