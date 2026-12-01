@@ -222,7 +222,7 @@
     "veto": true,
     "detachable": false,
     "comment": "inspect or adjust site.json before it is written, or veto",
-    "example": "**regions** moves region data out of `site.json` into its own store before the write"
+    "example": "a plugin checks or fills its own `metadata.plugins.<id>` fields before the write"
   },
   {
     "name": "manifest.after.save",
@@ -268,7 +268,7 @@
     "veto": true,
     "detachable": false,
     "comment": "check the new theme is compatible, or veto",
-    "example": "**institution-skeleton** (HAXiam) refuses themes outside the approved list; **regions** checks the new theme renders its regions"
+    "example": "**institution-skeleton** (HAXiam) refuses themes outside the approved list"
   },
   {
     "name": "theme.after.change",
@@ -1166,7 +1166,7 @@
     "veto": true,
     "detachable": false,
     "comment": "prepare for a rebuild, mark fragment pages, or veto it",
-    "example": "**regions** adds the pages used in theme regions to `fragments`; **static-publish** clears its output folder"
+    "example": "**static-publish** clears its output folder"
   },
   {
     "name": "rebuild.after",
