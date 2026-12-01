@@ -69,7 +69,7 @@ From `coreConfig/siteFields.json` (the site settings form). Not part of this wor
 | `sw` (service worker), `forceUpgrade` | PWA / offline | optional behavior with a policy side |
 | author contact and social links (`phone`, `location`, `website2`, `socialLink`, `socialLink2`) | author profile / social | keep name, email, image, license in core |
 | theme banner, palette, accent, icon (`theme.variables.*`) | each theme's own settings | belongs to the theme plugin that defines them |
-| `regions` | `regions` plugin with its own storage type | today a hack attached to the site outline. As a plugin it owns region storage; themes keep rendering them through the `site-region` tag, without the current back-association |
+| `regions` | core, not a plugin | region entities are JOS items in the site's public `_config` folder, stamped into pages at build time; themes keep rendering them through the `site-region` tag (https://github.com/haxtheweb/issues/issues/3408) |
 | appstore apps in core (YouTube, NASA image search and others) | one plugin per provider | peeled off into integration plugins, each with its own settings |
 | advanced SEO, AI/LLM optimization tuning | SEO / AI optimization plugin | baseline SEO, social cards, sitemap and llms.txt stay in core |
 | `lang` | stays core | drives `<html lang>`; translations tooling could be a plugin |
