@@ -1,0 +1,36 @@
+# Stripe buy button (community plugin, haxtheweb/issues#2090). A block that places a Stripe Buy Button: Stripe hosts
+# checkout, so HAXcms never sees card data and holds no secret. The site owner sets the publishable key once in this
+# plugin's site settings; authors then place buy buttons wherever they charge, choosing only the product (buy button ID).
+# Exercises: a site setting a block reads from the published page, a third-party integration that loads a vendor
+# script only on the pages that use it, a block that keeps working outside HAXcms (a plain Payment Link fallback),
+# refusing secrets at save, and privacy recipients for a payment vendor.
+# Later (not here): payment events (Stripe webhooks) as hooks other plugins act on, e.g. unlocking content on payment.
+# Off by default; payments are a site owner's choice, never part of core.
+specVersion: "0.1.0"
+id: stripe-buy-button
+uuid: 5c7e9a1b-3d5f-4a7b-8c9d-0e1f2a3b4c5d
+title: Stripe buy button
+description: A block that sells a product or takes a donation with a Stripe Buy Button; Stripe hosts the checkout.
+version: 0.1.0
+category: integrations
+icon: icons:shopping-cart
+tags: [payments, commerce, stripe]
+siteTypes: [portfolio, blog]
+docs: { readme: README.md, agents: AGENTS.md }
+license: Apache-2.0
+runtimes: [nodejs, php]
+entry:
+  nodejs: src/nodejs/index.js
+  php: src/php/Plugin.php
+settings: config/settings.schema.json
+settingsScope: site                # one publishable key per site (a site may sell through its own Stripe account)
+capabilities: ["output:inject"]    # the key goes into published pages as a meta tag
+tagPrefix: stripe-checkout-        # not stripe-buy-: Stripe's own script defines stripe-buy-button
+staticCapable: true                # the key is baked into published pages; works on static hosts
+privacy:
+  tracking: false                    # the block itself tracks nothing; Stripe's checkout sets its own cookies
+  # the reader's browser loads Stripe's script and checkout frame, and only on pages with this block
+  recipients: [js.stripe.com, checkout.stripe.com, buy.stripe.com]
+hooks:
+  - name: config.before.save         # refuse a secret key or a malformed one
+  - name: render.before.head         # the publishable key, as a meta tag the blocks read
