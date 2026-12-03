@@ -119,6 +119,10 @@ The hook sections of `plugin.yaml` and both entries are generated from `schema/h
 | hook | `rebuild.after` | managed files were regenerated | Logs the call so tests can see it, and shows the signature. |
 | hook | `schedule.before.run` | a scheduled job is about to run (from `hax plugin schedule run` or the timer plugin) | Logs the call so tests can see it, and shows the signature. |
 | hook | `schedule.after.run` | the scheduled job finished | Logs the call so tests can see it, and shows the signature. |
+| hook | `notifications.before.read` | the workbench bell's list is about to be gathered (`GET notifications`) | Logs the call so tests can see it, and shows the signature. |
+| hook | `notifications.after.read` | the bell's items are gathered, before they are sent | Logs the call so tests can see it, and shows the signature. |
+| hook | `announcements.before.read` | What's New and the tip pool are about to be read (`GET notifications/whats-new`, `GET notifications/tips`, the release welcome, Tip of the day) | Logs the call so tests can see it, and shows the signature. |
+| hook | `announcements.after.read` | What's New and the tip pool are merged from every layer, before an answer is built from them | Logs the call so tests can see it, and shows the signature. |
 | hook | `example.before.explode` | a hook another plugin defines | Logs the call so tests can see it, and shows the signature. |
 | hook | `example.after.explode` | a hook another plugin defines | Logs the call so tests can see it, and shows the signature. |
 | hook | `example.before.awesomeSave` | a hook another plugin defines | Logs the call so tests can see it, and shows the signature. |

@@ -1079,6 +1079,54 @@ export default {
       log("schedule.after.run", ctx);
     },
     /**
+     * Implements hook notifications.before.read.
+     *
+     * Logs the call so tests can see it, and shows the signature. A real implementation would: leave out a core source this deployment does not want on the bell.
+     * Runs when the workbench bell's list is about to be gathered (GET notifications).
+     *
+     * @param {object} ctx  subject: { sources: [ids] }: the core sources that will be asked for items (core.page-check, core.release, core.tips); previous: none.
+     * @returns {Promise<*>}  the subject (may drop a core source).
+     */
+    "notifications.before.read": async (ctx) => {
+      log("notifications.before.read", ctx);
+    },
+    /**
+     * Implements hook notifications.after.read.
+     *
+     * Logs the call so tests can see it, and shows the signature. A real implementation would: add this plugin's own items to the bell (namespace their ids with the plugin id), or remove ones it replaces.
+     * Runs when the bell's items are gathered, before they are sent.
+     *
+     * @param {object} ctx  subject: { items: [item] }: every item, worst first ({ id, kind, severity, title, description, icon, fingerprint, dismiss, counts, toast, action, i18n, job }); previous: none.
+     * @returns {Promise<*>}  the subject with items added or removed; core checks every item again and drops what it refuses.
+     */
+    "notifications.after.read": async (ctx) => {
+      log("notifications.after.read", ctx);
+    },
+    /**
+     * Implements hook announcements.before.read.
+     *
+     * Logs the call so tests can see it, and shows the signature. A real implementation would: leave out a layer this deployment does not want.
+     * Runs when What's New and the tip pool are about to be read (GET notifications/whats-new, GET notifications/tips, the release welcome, Tip of the day).
+     *
+     * @param {object} ctx  subject: { layers: ["core", "platform", "install"] }: the layers that will be merged, in order; previous: none.
+     * @returns {Promise<*>}  the subject (may drop a layer).
+     */
+    "announcements.before.read": async (ctx) => {
+      log("announcements.before.read", ctx);
+    },
+    /**
+     * Implements hook announcements.after.read.
+     *
+     * Logs the call so tests can see it, and shows the signature. A real implementation would: hide entries about features this deployment lacks, or add entries about features only it has.
+     * Runs when What's New and the tip pool are merged from every layer, before an answer is built from them.
+     *
+     * @param {object} ctx  subject: { types, releases: [{ uuid, items }], tips }: entries in the pipeline's format, merged by uuid; previous: none.
+     * @returns {Promise<*>}  the subject with entries added or removed; core checks every entry again and drops what it refuses.
+     */
+    "announcements.after.read": async (ctx) => {
+      log("announcements.after.read", ctx);
+    },
+    /**
      * Implements hook example.before.explode.
      *
      * Logs the call so tests can see it, and shows the signature. A real implementation would: make the explosion smaller, or veto it.
