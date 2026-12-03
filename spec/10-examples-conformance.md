@@ -37,7 +37,7 @@ Before logging, the plumbing lands on its own, proved by one plugin that can onl
 | Loader | discover system core (`src/plugins/`, `system/plugins/`, empty) and system contrib (`<HAXCMS_ROOT>/_plugins/`); read and check `plugin.yaml` (required keys, unknown keys, `specVersion`, `runtimes`, `targets`, hook names); apply the registry (`enabled`, `locked`, `blocked`); order by tier then id |
 | Status | `available`, `active`, `inactive` (target ruled out, or a manifest key this landing does not load yet), `refused` (invalid, blocked, wrong runtime), `failed` (entry would not load); `limited` lists hooks this backend does not fire yet |
 | Code | the entry of an active plugin, loaded on first use; an embedding runtime may hand the module over already loaded (spec/13 section 3) |
-| `ctx` | `subject`, `haxcms` (`version`, `runtime`, `target`), `plugin`, `settings` (`config/defaults.yaml` under `_config/plugins/config/<id>.json`), `package.read`, `log`, `warn`, `now()`, `user`, `pluginEnabled` |
+| `ctx` | `subject`, `haxcms` (`version`, `runtime`, `target`), `plugin`, `settings` (`config/settings.defaults.json` under `_config/plugins/config/<id>.json`), `package.read` (text of a file under `data/`), `log`, `warn`, `now()`, `user`, `pluginEnabled` |
 | Routes | `GET /system/api/v1/plugins` (read only) |
 | Not yet | enable and disable routes, settings saves, stores, operations, contracts, schedules, entities, registries, assets, the site tier, and every other hook |
 
