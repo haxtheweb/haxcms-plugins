@@ -16,7 +16,7 @@ The folder name is the plugin id (kebab-case) and must be unique within a tier. 
     contracts.yaml       provider contracts this plugin defines
     datastores.yaml      data stores (4.2)
     settings.schema.json HAXSchema settings form (JSON)
-    defaults.yaml        default settings
+    settings.defaults.json default settings, next to the form (spec/07)
     admin.yaml           listing in the workbench Plugins area and the plugin's screen (spec/07 7.1a)
   registries/            declarative contributions to core registries (see 7)
     themes/  skeletons/  elements/  locales/  forms/  (later: deploy-targets/, import-platforms/)
