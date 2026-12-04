@@ -1352,7 +1352,7 @@ export class MemoryBackend {
         const r = await withTimeout(this.invoke(p, "hook", sub.name, ctx), limit, `${p.id} ${sub.name}`);
         warnings.push(...ctx.__warnings.map((w) => ({ ...w, plugin: p.id })));
         if (r.missing) continue;
-        const v = r.value;
+        let v = r.value;
         if (v && v.__veto) {
           if (phase === "after") { this.log.push({ level: "warn", plugin: p.id, message: `${sub.name}: after hooks cannot veto; ignored` }); continue; }
           return { subject: current, veto: { message: v.message, status: v.status || 409, plugin: p.id }, warnings, transaction: opts.transaction };
@@ -1361,6 +1361,12 @@ export class MemoryBackend {
         if (v !== undefined && v !== null) {
           const req = opts.entity && name.startsWith("entity.") ? this.requiredFieldsFor(opts.entity) : null;
           if (req && typeof v === "object" && req.some((f) => !(f in v))) { this.log.push({ level: "warn", plugin: p.id, message: `${sub.name}: returned ${opts.entity} is missing required fields; discarded` }); continue; }
+          // core's own check of what one subscriber returned, with that plugin's id (spec/06 core checks): it answers
+          // the value to keep, or null to discard this subscriber's change
+          if (typeof opts.check === "function") {
+            v = opts.check(v, p.id, structuredClone(current));
+            if (v === undefined || v === null) { this.log.push({ level: "warn", plugin: p.id, message: `${sub.name}: core refused what ${p.id} returned` }); continue; }
+          }
           if (v && typeof v === "object" && current && typeof current === "object" && !Array.isArray(v)) {
             for (const k of Object.keys(v)) {
               if (JSON.stringify(v[k]) !== JSON.stringify(current[k])) {

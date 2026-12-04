@@ -16,6 +16,7 @@ Entry format:
 
 ### Landing order: engine, then browser, then logging (0.1.0 draft)
 - Change: spec/10 replaces the browser-first and logging-first landing tables with one order. Step 1 lands the whole engine in both backends with every hook wired to the operation that triggers it and no plugins shipped, so every hook fires into an empty list and nothing changes on a server. Step 2 is haxcms-browser's `browser-notifications`, the only plugin that runs. Step 3 is the `log` plugin, which observes every hook before and after. The three teaching plugins move from `examples/` to `conformance/reference/`: they test the spec and never ship.
+- Change: spec/13 section 6 adds core checks per subscriber: a backend's check sees each plugin's return with the plugin's id and keeps what it answers. The reference engine's `fire` takes it as `opts.check(value, pluginId, subjectSoFar)`.
 - Upgrade recipe: nothing breaks for a plugin. Paths change: `examples/example`, `examples/data-store` and `examples/minimal-pack` are now `conformance/reference/<name>`, and the package export `./examples/*` is now `./conformance/reference/*`.
 - Fixture: `conformance/reference/example` (hooks-007), `conformance/reference/data-store` (entities cases).
 
