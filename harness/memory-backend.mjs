@@ -287,12 +287,14 @@ export class MemoryBackend {
       const m = p.manifest || {};
       const on = p.status === "active" || p.status === "inactive";
       return {
-        id: p.id, title: m.title || p.id, version: m.version || null, tier: p.tier, kind: m.kind || "plugin",
+        id: p.id, title: m.title || p.id, description: m.description || null, version: m.version || null, tier: p.tier, kind: m.kind || "plugin",
         status: p.status, reason: p.reason, enabled: on, required: m.required === true,
         unmet: p.unmet || [], limited: on ? p.limited || [] : [],
         needs: p.needs || [], targets: p.status === "refused" ? {} : targetSummary(m, p.needs || []),
         staticCapable: m.staticCapable === undefined ? !(p.needs || []).includes("backend") : m.staticCapable === true,
         dependencies: (m.dependencies || []).map((d) => d.split("@")[0]),
+        // works better with these (spec/02): a screen offers them, never turns them on
+        suggests: (m.suggests || []).map((d) => d.split("@")[0]),
         dependents: this.plugins.filter((x) => (x.status === "active" || x.status === "inactive") && (x.manifest.dependencies || []).some((d) => d.split("@")[0] === p.id)).map((x) => x.id),
       };
     });

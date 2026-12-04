@@ -14,6 +14,10 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### Registry entries carry description and suggests (0.1.0 draft)
+- Change: spec/03 registry entries add `description` (the manifest's, or null) and `suggests` (ids from the manifest's `suggests`), so the Plugins screen can describe a plugin and offer what works well with it. The reference engine's `registry()` returns both.
+- Upgrade recipe: nothing breaks; both fields are new.
+
 ### Landing order: engine, then browser, then logging (0.1.0 draft)
 - Change: spec/10 replaces the browser-first and logging-first landing tables with one order. Step 1 lands the whole engine in both backends with every hook wired to the operation that triggers it and no plugins shipped, so every hook fires into an empty list and nothing changes on a server. Step 2 is haxcms-browser's `browser-notifications`, the only plugin that runs. Step 3 is the `log` plugin, which observes every hook before and after. The three teaching plugins move from `examples/` to `conformance/reference/`: they test the spec and never ship.
 - Change: spec/13 section 6 adds core checks per subscriber: a backend's check sees each plugin's return with the plugin's id and keeps what it answers. The reference engine's `fire` takes it as `opts.check(value, pluginId, subjectSoFar)`.

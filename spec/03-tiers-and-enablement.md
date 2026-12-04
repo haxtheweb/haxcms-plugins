@@ -57,13 +57,14 @@ A site's file lists what that site turned on in addition to the system's list. A
 
 | Field | Meaning |
 |---|---|
-| `id`, `title`, `version`, `tier`, `kind` | identity and where the copy in use comes from |
+| `id`, `title`, `description`, `version`, `tier`, `kind` | identity and where the copy in use comes from; `description` is the manifest's, or null |
 | `status`, `reason` | `available`, `active`, `inactive`, `disabled`, `failed` or `refused`, with why |
 | `enabled`, `required` | whether it is on in this scope, and whether it can be turned off |
 | `unmet` | requirements that keep it inactive: settings to fill in, and what this backend's target cannot give it (spec/14) |
 | `limited` | what it cannot do on this backend's target while still running (spec/14) |
 | `needs`, `targets`, `staticCapable` | what it needs from a backend, how it fits each target (`full`, `limited`, `no`), and whether it works on a static copy |
 | `dependencies`, `dependents` | both directions, so a screen can say why something cannot be turned off |
+| `suggests` | plugin ids from the manifest's `suggests` (works better with these), so a screen can offer them when this one is turned on; never turned on for it |
 | `sites` | system scope only: the sites that enabled it themselves |
 
 **What changes it.** `POST /system/api/v1/plugins/<id>/enable` and `.../disable` (both credentials) for the system; `POST /x/api/v1/plugins/<id>/enable` and `.../disable` (site credentials) for one site. Each runs the lifecycle in spec/13 section 2 (install hooks on the first enable in a scope, `plugin.before.enable`, requirements), writes the registry file only when that succeeded, and answers with the plugin's registry entry. The refusals are the ones above: 409 with `dependencies` to enable first, 409 with `dependents`, 409 for a required, locked or blocked plugin, 404 for one that is not installed. The CLI's `hax plugin enable|disable|list|status` are these calls made in process.
