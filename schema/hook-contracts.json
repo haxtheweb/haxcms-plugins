@@ -513,13 +513,13 @@
     "phase": "after",
     "definedBy": "core",
     "when": "the transaction closed",
-    "subject": "the transaction: `{ id, origin, bulk, operations: [{ hook, entity?, id? }], marks: {} }` (origin is what started it: outline editor, import, CLI, a single save) plus `ok`",
+    "subject": "the transaction: `{ id, origin, bulk, operations: [{ hook, entity?, id? }], marks: {} }` (origin is what started it: outline editor, import, CLI, a single save) plus `ok`; a subscription with `trace: true` also gets `trace`, the ordered trace events of the transaction (Traces, below)",
     "previous": "none",
     "returns": "nothing",
     "veto": false,
     "detachable": true,
     "comment": "react once to the whole unit of work",
-    "example": "**search** re-indexes every page the import touched; **page-cache** clears once instead of per page"
+    "example": "**search** re-indexes every page the import touched; **page-cache** clears once instead of per page; **log** keeps the trace when its trace mode is on"
   },
   {
     "name": "rest.before.request",

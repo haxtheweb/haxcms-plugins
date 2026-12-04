@@ -81,7 +81,7 @@ A hook receives a context whose `subject` is the thing the hook is about, at tha
 | `transaction.before.start` | core | a unit of work is about to start; every operation runs in one (a single save gets an implicit one, the outline editor or an import opens an explicit bulk one) | the transaction: `{ id, origin, bulk, operations: [{ hook, entity?, id? }], marks: {} }` (origin is what started it: outline editor, import, CLI, a single save); operations is empty | none | the transaction | yes | n/a | **git** notes that a bulk outline edit is starting so it will commit once at the end |
 | `transaction.after.start` | core | the transaction is open | the transaction: `{ id, origin, bulk, operations: [{ hook, entity?, id? }], marks: {} }` (origin is what started it: outline editor, import, CLI, a single save) | none | nothing | no | no | **search** pauses per-page indexing for a bulk import |
 | `transaction.before.end` | core | the work is done and the transaction is about to close | the transaction: `{ id, origin, bulk, operations: [{ hook, entity?, id? }], marks: {} }` (origin is what started it: outline editor, import, CLI, a single save); operations lists everything that ran | none | the transaction | yes | n/a | **git** makes the single commit for everything marked during the transaction |
-| `transaction.after.end` | core | the transaction closed | the transaction: `{ id, origin, bulk, operations: [{ hook, entity?, id? }], marks: {} }` (origin is what started it: outline editor, import, CLI, a single save) plus `ok` | none | nothing | no | yes | **search** re-indexes every page the import touched; **page-cache** clears once instead of per page |
+| `transaction.after.end` | core | the transaction closed | the transaction: `{ id, origin, bulk, operations: [{ hook, entity?, id? }], marks: {} }` (origin is what started it: outline editor, import, CLI, a single save) plus `ok`; a subscription with `trace: true` also gets `trace`, the ordered trace events of the transaction (Traces, below) | none | nothing | no | yes | **search** re-indexes every page the import touched; **page-cache** clears once instead of per page; **log** keeps the trace when its trace mode is on |
 | `rest.before.request` (common) | core | a request to a plugin or core route is about to reach its handler | the request: `{ method, path, operationId, headers, query, body, user? }` | none | the request (may change headers, query or body) | yes | n/a | **rate-limit-plus** applies a stricter limit per token; **oauth** checks its tokens and asks the resource they were issued for (mcp) whether the call is allowed |
 | `rest.after.request` | core | the handler produced a response, before it is sent | the response: `{ status, headers, body }`, with the request in ctx.request | none | the response (add headers, trim fields) | no | no | **cors** adds headers for an allowed origin; **privacy** trims fields for anonymous callers |
 | `plugin.before.requirements` (common) | core | status is being calculated (enable, settings save, dashboard load) | the list of unmet requirements so far `[{ key, message }]`; it starts with one entry per `required` settings field that has no value (core adds these), so a hook only adds what the settings form cannot express | none | the list with this plugin's own unmet requirements added | no | n/a | **google-analytics** stays inactive until a measurement ID is set; a plugin that needs **cookie-consent** waits for it |
@@ -232,3 +232,30 @@ The pattern for expensive work is mark and defer: during a bulk transaction a ho
 - an atomic transaction cannot join an open non-atomic one: the request is refused before any write, so code never believes it got all-or-nothing when it did not. A non-atomic request inside an atomic transaction joins it and becomes atomic.
 
 Conformance: `hook-100` to `hook-103`.
+
+### Traces
+
+A trace is the ordered record of what one transaction did, from the request to the response, including the work below the hooks: which scope the resolver gave each write, when the site lock was taken and released, and which files were read and written. It exists so a person can watch real requests move through the system (the architecture visualization replays traces) and so conformance can compare what a backend did with what it should have done.
+
+**Who gets one.** A `transaction.after.end` subscription that sets `trace: true` also receives `ctx.subject.trace`. Only core and system-tier plugins may ask; a site-tier subscription with `trace: true` is reported as `limited` and gets no trace. With no such subscription enabled, core records nothing, so the no-plugin path does no extra work (`hook-105`).
+
+**What an event holds.** Events are plain objects in the order they happened:
+
+| Field | Value |
+|---|---|
+| `seq` | 0, 1, 2… within the transaction |
+| `ms` | milliseconds since the transaction started |
+| `kind` | `request`, `hook`, `resolve`, `lock`, `read`, `write`, `delete`, `response` |
+| `op` | the OpenAPI `operationId` that started the transaction (`request` and `response`) |
+| `hook` | the hook name (`hook` events), with `result`: `ok`, `veto` or `warn`, and `plugins`: the ids that ran |
+| `entity`, `id` | the entity type and primary key, when there is one |
+| `scope` | `site`, `siteData`, `system`, `user` or `package` (`resolve`, `read`, `write`, `delete`) |
+| `path` | the path relative to that scope's root, never absolute (`read`, `write`, `delete`) |
+| `lock` | `acquired` or `released`, with `waitedMs` (`lock` events) |
+| `status` | the HTTP status (`response` events) |
+
+**What it never holds.** No request or response bodies, no header values or tokens, no secret settings, no page or template content, no user names or emails, and no absolute paths. A site is named by its UUID. A path that would land outside its scope is recorded as `refused` before anything is written, which is how the rule that nothing private is written under a site folder shows up in a trace.
+
+**Same in both backends.** For the same request on the same fixture, haxcms-nodejs and haxcms-php produce the same events apart from `ms` and `waitedMs`, so a parity check can compare traces directly (`hook-106`, `hook-107`).
+
+**Format.** Exported as newline-delimited JSON, one transaction per line: `{ "trace": "<transaction id>", "origin": "...", "site": "<uuid>", "events": [...] }`.
