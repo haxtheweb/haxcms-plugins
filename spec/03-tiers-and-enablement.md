@@ -40,7 +40,7 @@ Load order is the reverse (lowest first), and a higher tier wins on a name colli
 
 Core keeps track of every installed plugin in one place per scope, and every surface (dashboard, CLI, agents, the publish step) reads that instead of looking at folders.
 
-**What is stored.** `_config/plugins/plugins.yaml`, at `<HAXCMS_ROOT>` for the system and in each site for that site (`schema/plugin-registry.schema.json`):
+**What is stored.** One `plugins.yaml` per scope (`schema/plugin-registry.schema.json`): the system's at `<HAXCMS_ROOT>/_config/plugins/plugins.yaml`, and each site's at `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/plugins/plugins.yaml`. A site's registry is kept at the system level, never in the site folder: a site's own `_config` folder is public (it is cloned, committed to git and published by static builds, https://github.com/haxtheweb/issues/issues/3447), and the registry records who enabled what and when (spec/13, Where things live):
 
 ```yaml
 version: 1

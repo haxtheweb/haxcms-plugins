@@ -69,7 +69,7 @@ What has to last, and where it already lives on a server:
 | secret settings | `_config/plugins/secrets/<id>.json` | system |
 | a plugin's system stores | `_config/data/<id>/` | system |
 | personal data per site | `_config/siteData/<site uuid>/<id>/` | system |
-| which plugins are on for one site, and its site settings | `<site>/_config/plugins/` | site, already saved with the site |
+| which plugins are on for one site, and its site settings | `_config/siteData/<site uuid>/plugins/` | system (a site's own `_config` is public, so nothing private is kept there) |
 
 **Proposed: keep `_config` the same way the sites are kept.** The code that mirrors the sites folder to a directory handle takes any folder, so a second mirror for `_config` is the same mechanism:
 

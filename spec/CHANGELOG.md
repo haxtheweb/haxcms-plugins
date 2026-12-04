@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### A site's _config is public; private site config is kept at the system level (0.1.0 draft)
+- Change: a site's `_config` folder is public. It is cloned with the site, committed to git and copied into static builds (https://github.com/haxtheweb/issues/issues/3447), so it holds only portable definitions (regions, templates, lineage, theme settings, `site` stores). Private site config moves to the system level: a site's plugin registry is `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/plugins/plugins.yaml` and its plugin settings are `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/plugins/config/<id>.json`, beside the site secrets that were already there (spec/03, spec/04, spec/13, spec/15). spec/04 no longer calls a site `_config` private, and a `site` store is only for data that is safe to publish.
+- Upgrade recipe: nothing changes for a plugin; it never builds paths. A backend that wrote a site's `plugins.yaml` or `config/<id>.json` under `<site>/_config/plugins/` moves them to `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/plugins/` on first load and removes the old copies. A plugin with a `site` store that holds anything private moves it to a `siteData` store with an upgrade step (spec/04 section 4.3).
+- Fixture: conformance cases entities-011 and entities-012.
+
 ### Registry entries carry description and suggests (0.1.0 draft)
 - Change: spec/03 registry entries add `description` (the manifest's, or null) and `suggests` (ids from the manifest's `suggests`), so the Plugins screen can describe a plugin and offer what works well with it. The reference engine's `registry()` returns both.
 - Upgrade recipe: nothing breaks; both fields are new.

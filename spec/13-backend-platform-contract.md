@@ -14,11 +14,14 @@ A backend conforms when it passes the conformance cases (`conformance/`) and run
 | System contrib (tier 4) | `<HAXCMS_ROOT>/_plugins/<id>/` | same |
 | Site plugins (tier 5) | `<site>/_plugins/<id>/` | same |
 | Deployment config: required, locked, blocked | `<HAXCMS_ROOT>/_config/plugins/plugins.yaml` | same |
-| Lock config (installed version, source, range, tested, signed), per scope | `_config/plugins/plugins.yaml` in that scope | same |
+| Lock config (installed version, source, range, tested, signed), system scope | `<HAXCMS_ROOT>/_config/plugins/plugins.yaml` | same |
+| Plugin registry and lock config, site scope | `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/plugins/plugins.yaml` | same |
 | Plugin settings (CMI), system scope | `<HAXCMS_ROOT>/_config/plugins/config/<id>.json` | same |
-| Plugin settings (CMI), site scope | `<site>/_config/plugins/config/<id>.json` | same |
+| Plugin settings (CMI), site scope | `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/plugins/config/<id>.json` | same |
 | Secret settings (never in a site folder, never in git) | `<HAXCMS_ROOT>/_config/plugins/secrets/<id>.json`; site scope under `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/plugins/<id>.secrets.json` | same |
 | Data stores | spec/04 table (`site`, `siteData`, `system`, `manifest`, `package`) | same |
+
+**A site's `_config` folder is public; private site config lives at the system level.** Everything in a site folder, its `_config` included, is cloned with the site, committed to git and copied into static builds (https://github.com/haxtheweb/issues/issues/3447). So a site's `_config` holds only portable definitions that are safe to publish: region and template entities, lineage, theme settings, and `site` stores (spec/04). Anything private about a site (its plugin registry, plugin settings, secret settings and `siteData` stores) is kept under `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/`, keyed by the site UUID so a rename cannot orphan it, and never served. A backend never builds these paths itself: it asks one resolver for a scope (`site`, `siteData`, `system`), so which side of the line a write lands on is decided in one place. A site run with no HAXcms root (a standalone site) keeps the same private tree outside the site folder; where exactly is open in https://github.com/haxtheweb/issues/issues/3447. Conformance: entities-011, entities-012.
 
 Core plugin folders are mirrored between the two backends (one folder per plugin with both `src/nodejs` and `src/php`). Work lands in Node first, then PHP passes the same cases.
 

@@ -1,5 +1,5 @@
 # Where this plugin keeps data. Four scopes exist (see conformance/reference/data-store for all of them):
-#   site      travels with the site folder (exported, git committed): <site>/_config/data/example/tally.json
+#   site      travels with the site folder (exported, git committed, published): <site>/_config/data/example/tally.json
 #   siteData  stays on the server, keyed by the site UUID (per-user or private data)
 #   system    one store for the whole deployment
 #   manifest  a small object inside site.json at metadata.plugins.example
