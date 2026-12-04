@@ -72,6 +72,10 @@ const broken = [
   ["CLI command calling an unknown operation", (d) => writeFileSync(join(d, "registries/cli/explosions.yaml"), readFileSync(join(d, "registries/cli/explosions.yaml"), "utf8").replace("operation: exampleListExplosions", "operation: exampleNope"))],
   ["Merlin api program calling an unknown operation", (d) => writeFileSync(join(d, "registries/merlin/list-explosions.yaml"), readFileSync(join(d, "registries/merlin/list-explosions.yaml"), "utf8").replace("operation: exampleListExplosions", "operation: exampleNope"))],
   ["CLI alias that shadows a core command", (d) => writeFileSync(join(d, "registries/cli/explosions.yaml"), readFileSync(join(d, "registries/cli/explosions.yaml"), "utf8").replace("command: explosions\n", "command: explosions\nalias: site\n"))],
+  ["admin screen naming an unknown operation", (d) => writeFileSync(join(d, "config/admin.yaml"), readFileSync(join(d, "config/admin.yaml"), "utf8") + "screen:\n  operation: exampleNope\n")],
+  ["admin screen on a POST operation", (d) => writeFileSync(join(d, "config/admin.yaml"), readFileSync(join(d, "config/admin.yaml"), "utf8") + "screen:\n  operation: exampleExplode\n")],
+  ["admin screen on a site-scope operation", (d) => writeFileSync(join(d, "config/admin.yaml"), readFileSync(join(d, "config/admin.yaml"), "utf8") + "screen:\n  operation: exampleListExplosions\n")],
+  ["unknown key in admin.yaml", (d) => writeFileSync(join(d, "config/admin.yaml"), readFileSync(join(d, "config/admin.yaml"), "utf8") + "html: <div></div>\n")],
   ["bad theme entry", (d) => writeFileSync(join(d, "registries/themes/awesome-explosions-theme.json"), "{\"element\":\"awesome-explosions-theme\"}\n")],
 ];
 for (const [label, mutate] of broken) {

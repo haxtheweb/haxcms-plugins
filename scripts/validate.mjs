@@ -37,6 +37,7 @@ const validators = {
   testCases: own("test-case.schema.json"),
   hookDefs: own("hook-contracts.schema.json"),
   dashboard: own("dashboard-contribution.schema.json"),
+  admin: own("admin.schema.json"),
   cli: own("cli-command.schema.json"),
   choices: own("skeleton-choices.schema.json"),
 };
@@ -366,7 +367,19 @@ function validatePlugin(manifestPath) {
   }
   const opIds = new Set();
   const opScope = {};
-  if (m.openapi && existsSync(join(dir, m.openapi))) { const api = readAny(join(dir, m.openapi)); for (const ops of Object.values(api.paths || {})) for (const op of Object.values(ops)) if (op && op.operationId) { opIds.add(op.operationId); opScope[op.operationId] = op["x-hax-scope"] || api["x-hax-scope"] || "site"; } }
+  const opVerb = {};
+  const opSecurity = {};
+  if (m.openapi && existsSync(join(dir, m.openapi))) { const api = readAny(join(dir, m.openapi)); for (const ops of Object.values(api.paths || {})) for (const [verb, op] of Object.entries(ops)) if (op && op.operationId) { opIds.add(op.operationId); opScope[op.operationId] = op["x-hax-scope"] || api["x-hax-scope"] || "site"; opVerb[op.operationId] = verb; opSecurity[op.operationId] = op.security || api.security || []; } }
+  // the plugin's own screen in the workbench (spec/07, Plugin screens): a system-scope GET that needs both credentials
+  const adminDoc = checkFile("admin", validators.admin);
+  if (adminDoc && adminDoc.screen) {
+    const o = adminDoc.screen.operation;
+    const both = (opSecurity[o] || []).some((req) => req && "bearerAuth" in req && "userTokenHeader" in req);
+    if (!opIds.has(o)) err(`${m.admin}/screen/operation`, `operation "${o}" is not in ${m.openapi || "the plugin's openapi"}`);
+    else if (opVerb[o] !== "get") err(`${m.admin}/screen/operation`, `screen operation "${o}" must be a GET (it is ${opVerb[o]})`);
+    else if (opScope[o] !== "system") err(`${m.admin}/screen/operation`, `screen operation "${o}" must be system scope; the Plugins area is the system admin's`);
+    else if (!both) err(`${m.admin}/screen/operation`, `screen operation "${o}" must require bearerAuth and userTokenHeader together`);
+  }
   for (const f of listFiles(join(dir, "registries/dashboard"), [".yaml", ".yml", ".json"])) {
     const d = readAny(f);
     if (!validators.dashboard(d)) { fmt(validators.dashboard.errors).forEach((e) => err(`${rel(f)}${e.path === "/" ? "" : e.path}`, e.message)); continue; }

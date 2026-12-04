@@ -17,7 +17,7 @@ The folder name is the plugin id (kebab-case) and must be unique within a tier. 
     datastores.yaml      data stores (4.2)
     settings.schema.json HAXSchema settings form (JSON)
     defaults.yaml        default settings
-    admin.yaml           dashboard panel and menu entry
+    admin.yaml           listing in the workbench Plugins area and the plugin's screen (spec/07 7.1a)
   registries/            declarative contributions to core registries (see 7)
     themes/  skeletons/  elements/  locales/  forms/  (later: deploy-targets/, import-platforms/)
   data/                  read-only shipped data
@@ -49,7 +49,7 @@ Unknown keys are rejected. Keys marked reserved are validated and documented but
 | `tags` | up to three free-form author tags for search and filtering (exactly one `category`, plus tags). **Derived tags** (`schema/derived-tags.json`: needs-server, needs-reachable-server, not-in-browser, not-on-desktop, runs-commands, sends-data-out, stores-secrets, injects-output, writes-files, reads-user-data, single-runtime, tracks-users, not-stable, untested) are computed from the manifest and always shown, because they carry security or longevity implications; authors cannot set or hide them |
 | `icon` | an iconset name or a path to an image in the plugin (see https://github.com/haxtheweb/issues/issues/3173); required by the audit |
 | `screenshots` | optional images (`src`, `alt`) for the dashboard and registry |
-| `docs` | `readme` (default `README.md`) and `agents` (default `AGENTS.md`), both required by the audit; optional `prompts` file and `help` URL (spec/07, Plugin screen) |
+| `docs` | `readme` (default `README.md`) and `agents` (default `AGENTS.md`), both required by the audit; optional `prompts` file and `help` URL (spec/07, Docs, skills and prompts on the plugin's page) |
 | `skills` | agent skills under `skills/<name>/SKILL.md` with an `audience` (spec/07, Skills) |
 | `tests`, `untested` | tests folder (default `tests`), required by the audit unless `untested: true`, shown as the derived tag `untested` (spec/07, Tests) |
 | `hidden` | not listed in the dashboard (helpers, test fixtures) |

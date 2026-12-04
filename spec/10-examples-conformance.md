@@ -28,4 +28,36 @@ Those three are `examples/` in this repository. Everything else that proves a ru
 
 **Reserve only (keys and docs, no behavior):** a scheduler that runs by itself (jobs run when `hax plugin schedule run` is called); importer progress; signing and integrity verification; mail transport; the search, consent and spam contracts (the contract mechanism and the import, log, privacy and insights contracts ship; these follow).
 
+## First landing: logging first
+
+Trace mode for the log plugin (spec/13 section 7b) follows the first landing, once `trace: true` on `transaction.after.end` is in the spec and both backends.
+
+The first backend landing (after 26.12.0 and the ubiquity sync step, https://github.com/haxtheweb/issues/issues/3450) carries the platform and one optional plugin, `log`. The backend moves in small steps while the front end is still changing a lot, so a backend-facing plugin goes first, and front-end plugins (announcements and the rest) wait for the UI to settle. The whole hook vocabulary stays defined (`schema/hook-contracts.json`); a backend fires the hooks below in the first landing and the rest from later landings.
+
+| Area | In the first landing |
+|---|---|
+| Loader | discover, validate, registry file, rescan, status, dependencies, cascade order (spec/03, spec/13 section 2) |
+| Tiers | system core and system contrib; site-tier plugins and per-site enablement come later |
+| Routes | `GET /system/api/v1/plugins`, `POST .../plugins/<id>/enable` and `.../disable`, settings read and save, and plugins' system-scope operations with their declared security |
+| Storage and settings | `system` and `package` stores; settings (CMI) and secrets at system scope |
+| Contracts | the contract mechanism and `log.sink`; core writes to the log (spec/13 section 7a) |
+| Schedules | run when `hax plugin schedule run` is called; no scheduler of its own yet |
+| Admin | the workbench Plugins area: plugin list, Configure, the plugin's page with its settings form and screen (spec/07 7.1a) |
+| Not yet | site tier, entity and page hooks, render pipeline, front-end assets, registries other than the plugin list, dashboard contributions, Merlin, CLI commands from plugins, `ctx.fetch` egress, `ctx.exec` |
+
+Hooks core fires in the first landing:
+
+| Hooks | When |
+|---|---|
+| `plugin.before.requirements`, `plugin.after.requirements` | status is worked out (boot, rescan, settings save) |
+| `plugin.before.install`, `plugin.after.install` | first enable in the system scope |
+| `plugin.before.enable`, `plugin.after.enable`, `plugin.before.disable`, `plugin.after.disable` | the Plugins area or `hax plugin enable` / `disable` |
+| `plugin.before.upgrade`, `plugin.after.upgrade` | a plugin's version changed since it was last enabled |
+| `config.before.read`, `config.after.read`, `config.before.save`, `config.after.save` | plugin settings are read or saved |
+| `register.before.routes`, `register.after.routes`, `register.before.contracts`, `register.after.contracts` | loader step 8 |
+| `rest.before.request`, `rest.after.request` | a call to a plugin operation |
+| `schedule.before.run`, `schedule.after.run` | a schedule run |
+
+A plugin that subscribes to a hook this backend does not fire yet still loads, and the registry reports it as `limited` with `hook <name> is not fired by this backend yet`, so nobody mistakes silence for a working hook. `log` subscribes to none: it implements `log.sink` and serves four operations.
+
 The scheduler needs a single-runner design in every runtime: Node can use an in-process timer with a lock to prevent duplicate runs across replicas, PHP needs a cron-called endpoint or a request-driven fallback; jobs are idempotent, time-bounded and logged.
