@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### Trace mode for the log plugin (0.1.0 draft)
+- Change: spec/13 section 7b specifies the log plugin's trace mode: a `traces` setting (off by default) subscribes it to `transaction.after.end` with `trace: true`, keeps one record per transaction in a `traces` store capped by `maxTraces`, lists them on its screen and exports NDJSON in the spec/06 trace format. It lands after the trace contract (haxtheweb/haxcms-plugins#21) is in both backends.
+- Upgrade recipe: none; text only until the contract lands.
+- Fixture: conformance cases hook-105 to hook-107 (in haxtheweb/haxcms-plugins#21).
+
 ### Plugin screens, core writes to the log, and the first landing (0.1.0 draft)
 - Change: the workbench gets one Plugins area (spec/07 7.1a): the plugin list with staged on/off switches and Save, a Configure button for active plugins, and each plugin's page with its settings form and an optional screen. `config/admin.yaml` now has a schema (`schema/admin.schema.json`) and may name `screen.operation`, a system-scope GET that answers a screen document (`schema/admin-screen.schema.json`) the workbench draws as plain text with HAX elements. Core hands its own server-side failures to the log (spec/13 section 7a). spec/10 lists what the first, logging-first landing implements and which hooks it fires. `core-plugins/log` is the first plugin with a screen: paging, filters, export (CSV, JSON, NDJSON, text) and delete; its default level is now `warn`.
 - Upgrade recipe: nothing breaks. `admin.yaml` files with keys other than `panel` and `screen` are now refused: move anything else into the plugin's settings form or a dashboard contribution. To give a plugin a screen, add a GET operation with `x-hax-scope: system` and `security: [{ bearerAuth: [], userTokenHeader: [] }]` that returns a screen document, name it in `admin.yaml` `screen.operation`, and add a test case that calls it; `npm test` runs `tests/check-admin-screens.mjs` over every runtime.

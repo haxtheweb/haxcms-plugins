@@ -148,6 +148,16 @@ Core hands its own server-side failures to the backend's log call, the same way 
 - **Never fails the request.** A log call that throws is swallowed; the request answers as it would have.
 - Both backends write the same entries for the same failure, checked by the parity tests with the fault-injection scenario ids (`FI-*`).
 
+## 7b. Traces in the log
+
+The log plugin's second job is watching every hook in real use. It does that with one subscription, not one per hook: `transaction.after.end` with `trace: true` (spec/06, Traces, added in https://github.com/haxtheweb/haxcms-plugins/pull/21), which hands it the ordered events of each transaction, including the resolver scope, the site lock and every file read and written. The trace mode below lands once that contract is in the spec and in both backends.
+
+- **Off by default.** A setting, `traces` (boolean), turns it on. It is meant for a local install or a test deployment while someone works; with it off the plugin does not subscribe to traces, so core records nothing (`hook-105`).
+- **Its own store.** Traces go in a `traces` store (system scope), one record per transaction, apart from `entries` and capped by a second setting, `maxTraces` (200 transactions by default). Turning the setting off keeps what was recorded until it is deleted.
+- **Screen.** The plugin's screen gains a Traces table: origin, operation, status, number of events and duration, filtered by operation and by whether a veto or a refused write happened, with delete and export actions like the entries table.
+- **Export.** Newline-delimited JSON in the spec/06 trace format, one transaction per line. The architecture visualization replays an exported file on its flow canvas, and a conformance case can compare it with the trace a request should produce.
+- **Same privacy rules as the entries.** A trace never holds bodies, header values, tokens, secret settings, page or template content, user names or emails, or absolute paths; sites are named by UUID (spec/06, Traces). The plugin stores what core hands it and adds nothing.
+
 ## 8. What the backend serves for other surfaces
 
 - `GET /x/api/v1/plugins/<id>/assets/<path>` and the same under `/system/api/v1/`: one of the plugin's front-end files (spec/07, assets), with no credentials, `X-Content-Type-Options: nosniff` and a content type from the extension. Served only for a plugin that is on, from `frontend/dist`, for the extensions pages load (scripts, styles, images, fonts, JSON), and, once `hax plugin build` has written the manifest's `assets`, only the files listed there whose hash still matches. Everything else is the same 404 (assets-001 to assets-003, assets-006).

@@ -30,6 +30,8 @@ Those three are `examples/` in this repository. Everything else that proves a ru
 
 ## First landing: logging first
 
+Trace mode for the log plugin (spec/13 section 7b) follows the first landing, once `trace: true` on `transaction.after.end` is in the spec and both backends.
+
 The first backend landing (after 26.12.0 and the ubiquity sync step, https://github.com/haxtheweb/issues/issues/3450) carries the platform and one optional plugin, `log`. The backend moves in small steps while the front end is still changing a lot, so a backend-facing plugin goes first, and front-end plugins (announcements and the rest) wait for the UI to settle. The whole hook vocabulary stays defined (`schema/hook-contracts.json`); a backend fires the hooks below in the first landing and the rest from later landings.
 
 | Area | In the first landing |
