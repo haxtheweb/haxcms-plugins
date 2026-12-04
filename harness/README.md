@@ -9,11 +9,11 @@ An in-memory implementation of the HAX backend platform contract (`spec/13-backe
 - `fixtures/`: helper plugins cases can load with `run.with` (for example `quiet-hours`, which vetoes a hook the example plugin defines).
 
 ```sh
-node harness/run-cases.mjs examples/example                       # both runtimes plus parity
-node harness/run-cases.mjs examples/example --runtime nodejs
-node harness/run-cases.mjs examples/example --json
-node harness/run-cases.mjs examples/example --json --outputs   # every step's output, to compare two backends case by case
-node harness/run-cases.mjs examples/example --runtime php --backend ../haxcms-php/test/plugins/haxcms-php-adapter.mjs
+node harness/run-cases.mjs conformance/reference/example                       # both runtimes plus parity
+node harness/run-cases.mjs conformance/reference/example --runtime nodejs
+node harness/run-cases.mjs conformance/reference/example --json
+node harness/run-cases.mjs conformance/reference/example --json --outputs   # every step's output, to compare two backends case by case
+node harness/run-cases.mjs conformance/reference/example --runtime php --backend ../haxcms-php/test/plugins/haxcms-php-adapter.mjs
 ```
 
 ## Writing an executable case

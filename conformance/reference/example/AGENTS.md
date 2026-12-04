@@ -12,7 +12,7 @@ A teaching fixture that exercises every hook and extension point in the spec. No
 - When a hook or extension point is added to the spec, implement it here in both runtimes in the same change.
 
 ## Build, test, validate
-- `hax plugin validate` (or `node scripts/validate.mjs examples/example`) and `npm test` from the repo root before finishing.
+- `hax plugin validate` (or `node scripts/validate.mjs conformance/reference/example`) and `npm test` from the repo root before finishing.
 
 ## Diagnose
 - Status comes from `hax plugin status example [--site]`; recent entries from `hax plugin log example`.

@@ -1,6 +1,6 @@
 # Plugins in the browser: design draft
 
-Part of the HAXcms plugin specification. **Status: a draft. The first piece is being built: shipped plugins in the bundle, through the browser-first landing (spec/10), with one plugin, `browser-notifications`.** Chapter 14 already says what the `browser` target provides and how a plugin's fit is derived; this chapter says what it would take to make plugins actually run in https://github.com/haxtheweb/haxcms-browser, what will not work there, and which decisions are open.
+Part of the HAXcms plugin specification. **Status: a draft. The first piece is being built: shipped plugins in the bundle, through step 2 of the landing order (spec/10), on top of the engine from step 1, with one plugin, `browser-notifications`.** Chapter 14 already says what the `browser` target provides and how a plugin's fit is derived; this chapter says what it would take to make plugins actually run in https://github.com/haxtheweb/haxcms-browser, what will not work there, and which decisions are open.
 
 ## What the browser is
 

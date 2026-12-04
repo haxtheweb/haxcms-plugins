@@ -11,7 +11,7 @@ The architecture decisions and their log live in https://github.com/haxtheweb/is
 | `scripts/validate.mjs` | `hax-plugin-validate`: validates a plugin folder and its registries |
 | `scripts/check-core-config.mjs` | checks a live HAXcms `coreConfig` folder against the schemas |
 | `core-plugins/`, `contrib-plugins/` | not in this base: plugins are added one at a time on top of it, each with its own tests, and land here once reviewed. Drafts that informed the spec are in https://github.com/haxtheweb/haxcms-plugins/pull/4 |
-| `examples/` | the comprehensive teaching `example`, `data-store`, `minimal-pack` |
+| `conformance/reference/` | the comprehensive teaching `example`, `data-store`, `minimal-pack` |
 | `skills/` | draft agent skills for building, auditing, upgrading and porting plugins |
 | `scripts/gen-example-hooks.py`, `scripts/hook-table.mjs` | regenerate the example's hook stubs and the spec/06 table from the hook contracts |
 | `harness/` | the reference harness: an in-memory implementation of the backend platform contract (spec/13) that runs plugins' executable cases in Node and PHP (`hax-plugin-test`) |

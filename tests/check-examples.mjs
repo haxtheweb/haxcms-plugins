@@ -1,4 +1,4 @@
-// Validates examples/* with the plugin validator and enforces hook coverage in the comprehensive example.
+// Validates conformance/reference/* with the plugin validator and enforces hook coverage in the comprehensive example.
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,7 +12,7 @@ const check = (ok, label, detail = "") => { if (!ok) failures++; console.log(`${
 const run = (dir) => spawnSync(process.execPath, [validator, "--json", dir], { encoding: "utf8" });
 
 // 1. every example validates cleanly
-const examples = ["examples", "core-plugins", "contrib-plugins"].filter((g) => existsSync(join(root, g))).flatMap((g) => readdirSync(join(root, g)).map((n) => `${g}/${n}`));
+const examples = ["conformance/reference", "core-plugins", "contrib-plugins"].filter((g) => existsSync(join(root, g))).flatMap((g) => readdirSync(join(root, g)).map((n) => `${g}/${n}`));
 for (const name of examples) {
   const r = run(join(root, name));
   const report = JSON.parse(r.stdout)[0];
@@ -21,7 +21,7 @@ for (const name of examples) {
 
 // 2. hook coverage in the comprehensive example
 const hooks = JSON.parse(readFileSync(join(root, "schema/hook-contracts.json"), "utf8")).map((c) => c.name);
-const ex = join(root, "examples/example");
+const ex = join(root, "conformance/reference/example");
 const manifest = readFileSync(join(ex, "plugin.yaml"), "utf8");
 const node = readFileSync(join(ex, "src/nodejs/index.js"), "utf8");
 const php = readFileSync(join(ex, "src/php/Plugin.php"), "utf8");

@@ -13,7 +13,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const validScreen = compileOwn("admin-screen.schema.json");
 let failed = 0;
 let checked = 0;
-const dirs = ["examples", "core-plugins", "contrib-plugins"].filter((g) => existsSync(join(root, g))).flatMap((g) => readdirSync(join(root, g)).map((n) => join(root, g, n)));
+const dirs = ["conformance/reference", "core-plugins", "contrib-plugins"].filter((g) => existsSync(join(root, g))).flatMap((g) => readdirSync(join(root, g)).map((n) => join(root, g, n)));
 for (const dir of dirs) {
   if (!existsSync(join(dir, "plugin.yaml"))) continue;
   const m = parse(readFileSync(join(dir, "plugin.yaml"), "utf8"));

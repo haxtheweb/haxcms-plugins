@@ -13,7 +13,7 @@ Example set to start:
 2. **Minimal declarative pack**: the smallest valid plugin.
 3. **Data-store plugin**: the writable store kinds, an upgrade step, `personalData`.
 
-Those three are `examples/` in this repository. Everything else that proves a rule is a conformance fixture (`conformance/fixtures/fx-*`): the provider-contract pair is `fx-definer` and `fx-dependent`, routes and credentials `fx-routes`, and so on. Real plugins, announcements first, are added one at a time on top of this base with their own tests; none is part of it.
+Those three are `conformance/reference/` in this repository. They are reference fixtures for the spec and conformance, not plugins that ship. Everything else that proves a rule is a conformance fixture (`conformance/fixtures/fx-*`): the provider-contract pair is `fx-definer` and `fx-dependent`, routes and credentials `fx-routes`, and so on. Real plugins, announcements first, are added one at a time on top of this base with their own tests; none is part of it.
 
 ## Shape checks against other plugins (informative; not built)
 
@@ -28,56 +28,16 @@ Those three are `examples/` in this repository. Everything else that proves a ru
 
 **Reserve only (keys and docs, no behavior):** a scheduler that runs by itself (jobs run when `hax plugin schedule run` is called); importer progress; signing and integrity verification; mail transport; the search, consent and spam contracts (the contract mechanism and the import, log, privacy and insights contracts ship; these follow).
 
-## Browser first: the zero-risk landing
+## Landing order: engine, then browser, then logging
 
-Before logging, the plumbing lands on its own, proved by one plugin that can only run in the browser (https://github.com/haxtheweb/issues/issues/3172). Both backends gain the loader, the registry file, targets, settings, `ctx.package.read` and hook dispatch, plus the four notification hooks below. No backend ships a plugin, so on every server nothing is discovered, nothing loads and every hook fires into an empty list. haxcms-browser ships `browser-notifications` (`targets: [browser]`), locks it on in its own deployment config, and gives it its settings at boot. If it works there, the logging landing below only adds what logging needs.
+The platform lands in three steps, each proved before the next (https://github.com/haxtheweb/issues/issues/3172).
 
-| Area | In the browser-first landing |
-|---|---|
-| Loader | discover system core (`src/plugins/`, `system/plugins/`, empty) and system contrib (`<HAXCMS_ROOT>/_plugins/`); read and check `plugin.yaml` (required keys, unknown keys, `specVersion`, `runtimes`, `targets`, hook names); apply the registry (`enabled`, `locked`, `blocked`); order by tier then id |
-| Status | `available`, `active`, `inactive` (target ruled out, or a manifest key this landing does not load yet), `refused` (invalid, blocked, wrong runtime), `failed` (entry would not load); `limited` lists hooks this backend does not fire yet |
-| Code | the entry of an active plugin, loaded on first use; an embedding runtime may hand the module over already loaded (spec/13 section 3) |
-| `ctx` | `subject`, `haxcms` (`version`, `runtime`, `target`), `plugin`, `settings` (`config/settings.defaults.json` under `_config/plugins/config/<id>.json`), `package.read` (text of a file under `data/`), `log`, `warn`, `now()`, `user`, `pluginEnabled` |
-| Routes | `GET /system/api/v1/plugins` (read only) |
-| Not yet | enable and disable routes, settings saves, stores, operations, contracts, schedules, entities, registries, assets, the site tier, and every other hook |
+**1. The engine, with no plugins.** Both backends land the whole platform this spec describes: the loader, the registry file, tiers, targets, status, dependencies and cascade order, settings and secrets, stores, routes and operations with their declared security, contracts, entities, registries, assets, schedules run by `hax plugin schedule run`, and hook dispatch. Every hook in `schema/hook-contracts.json` is wired to the core operation that triggers it, in both backends, the same way. No backend ships a plugin, so on every server nothing is discovered, nothing loads and every hook fires into an empty list: behaviour, responses, saves and failures are exactly what they were before. Each backend passes the whole conformance suite through its adapter (spec/13 section 9) and its own test suite unchanged. This repository lands first and alone: the spec, schemas, harness, conformance cases and fixtures, and the reference plugins in `conformance/reference/`, which test the spec and never ship.
 
-Hooks core fires in the browser-first landing (subscriptions run by `priority`, then the loading cascade; a hook that throws or runs past its timeout is logged and the subject goes on unchanged):
+**2. One plugin, in the browser.** haxcms-browser ships `browser-notifications` (`targets: [browser]`), locks it on in its own deployment config, and gives it its settings at boot. It is the only place a plugin runs. When a release with the engine reaches haxcms-browser and the plugin works there, the platform is proved end to end without changing anything on a server.
 
-| Hooks | When |
-|---|---|
-| `notifications.before.read`, `notifications.after.read` | the bell's list is gathered (`GET notifications`) |
-| `announcements.before.read`, `announcements.after.read` | What's New and the tip pool are read (`GET notifications/whats-new`, `GET notifications/tips`, the welcome and Tip of the day) |
+**3. Logging.** The optional `log` plugin implements `log.sink`, core writes to the log (spec/13 section 7a), and the workbench Plugins area shows its screen (spec/07 7.1a). With it on, every hook can be observed before and after each operation, which is how the wiring from step 1 is tested on real sites. Front-end plugins (announcements and the rest) follow once the UI settles.
 
-Core checks everything an `after.read` hook returns again, exactly as it checks its own layers, so a plugin can add an item or an entry but cannot get one past those checks.
-
-## First landing: logging first
-
-The first backend landing (after 26.12.0 and the ubiquity sync step, https://github.com/haxtheweb/issues/issues/3450) carries the platform and one optional plugin, `log`. The backend moves in small steps while the front end is still changing a lot, so a backend-facing plugin goes first, and front-end plugins (announcements and the rest) wait for the UI to settle. The whole hook vocabulary stays defined (`schema/hook-contracts.json`); a backend fires the hooks below in the first landing and the rest from later landings.
-
-| Area | In the first landing |
-|---|---|
-| Loader | discover, validate, registry file, rescan, status, dependencies, cascade order (spec/03, spec/13 section 2) |
-| Tiers | system core and system contrib; site-tier plugins and per-site enablement come later |
-| Routes | `GET /system/api/v1/plugins`, `POST .../plugins/<id>/enable` and `.../disable`, settings read and save, and plugins' system-scope operations with their declared security |
-| Storage and settings | `system` and `package` stores; settings (CMI) and secrets at system scope |
-| Contracts | the contract mechanism and `log.sink`; core writes to the log (spec/13 section 7a) |
-| Schedules | run when `hax plugin schedule run` is called; no scheduler of its own yet |
-| Admin | the workbench Plugins area: plugin list, Configure, the plugin's page with its settings form and screen (spec/07 7.1a) |
-| Not yet | site tier, entity and page hooks, render pipeline, front-end assets, registries other than the plugin list, dashboard contributions, Merlin, CLI commands from plugins, `ctx.fetch` egress, `ctx.exec` |
-
-Hooks core fires in the first landing:
-
-| Hooks | When |
-|---|---|
-| `plugin.before.requirements`, `plugin.after.requirements` | status is worked out (boot, rescan, settings save) |
-| `plugin.before.install`, `plugin.after.install` | first enable in the system scope |
-| `plugin.before.enable`, `plugin.after.enable`, `plugin.before.disable`, `plugin.after.disable` | the Plugins area or `hax plugin enable` / `disable` |
-| `plugin.before.upgrade`, `plugin.after.upgrade` | a plugin's version changed since it was last enabled |
-| `config.before.read`, `config.after.read`, `config.before.save`, `config.after.save` | plugin settings are read or saved |
-| `register.before.routes`, `register.after.routes`, `register.before.contracts`, `register.after.contracts` | loader step 8 |
-| `rest.before.request`, `rest.after.request` | a call to a plugin operation |
-| `schedule.before.run`, `schedule.after.run` | a schedule run |
-
-A plugin that subscribes to a hook this backend does not fire yet still loads, and the registry reports it as `limited` with `hook <name> is not fired by this backend yet`, so nobody mistakes silence for a working hook. `log` subscribes to none: it implements `log.sink` and serves four operations.
+Hook dispatch in every step: subscriptions run by `priority`, then the loading cascade; a hook that throws or runs past its timeout is logged and the subject goes on unchanged. Core checks everything an `after` hook returns again, exactly as it checks its own data, so a plugin can add to a result but cannot get anything past those checks. If a backend cannot yet fire a hook, the registry reports a plugin that subscribes to it as `limited` with `hook <name> is not fired by this backend yet`, so nobody mistakes silence for a working hook; for step 1 that list is empty.
 
 The scheduler needs a single-runner design in every runtime: Node can use an in-process timer with a lock to prevent duplicate runs across replicas, PHP needs a cron-called endpoint or a request-driven fallback; jobs are idempotent, time-bounded and logged.

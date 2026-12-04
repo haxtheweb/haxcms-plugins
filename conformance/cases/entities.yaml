@@ -40,7 +40,7 @@
   when: "erase user u1"
   then: "u1's records gone, others kept"
   run:
-    plugins: [examples/data-store]
+    plugins: [conformance/reference/data-store]
     load: { stores: { data-store: { notes: [{ uuid: n1, userId: u1, body: a }, { uuid: n2, userId: u2, body: b }] } } }
     steps:
       - exportUser: u1

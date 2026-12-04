@@ -71,13 +71,13 @@
       - fire: { hook: entity.before.create, entity: note, subject: { title: Hi } }
         expect: { veto: false, log: { contains: ["timed out after 200 ms", "fx-probe-b:entity.before.create"] } }
 - id: hooks-007
-  title: "every hook in schema/hook-contracts.json is implemented by examples/example"
+  title: "every hook in schema/hook-contracts.json is implemented by conformance/reference/example"
   spec: spec/10-examples-conformance.md
-  given: "examples/example"
+  given: "conformance/reference/example"
   when: "static check"
   then: "all present in manifest, nodejs and php"
   run:
-    validate: examples/example
+    validate: conformance/reference/example
     expect: { errors: [] }
 - id: hooks-008
   title: "install fires only the first time a plugin is enabled in a scope; enable fires every time"

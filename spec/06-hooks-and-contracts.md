@@ -178,7 +178,7 @@ Plugin operations are mounted once, under `/v1/plugins/<id>/`. These are emergin
 Hook definitions share one format (`schema/hook-contracts.schema.json`): the core list in `schema/hook-contracts.json`, and hooks a plugin defines in a file named by its manifest's `hookDefinitions`. Each entry gives the trigger, subject, previous, return, veto and detach rules, a stub comment and an example use, and records which plugin defines it (`definedBy`: `core`, or for example `git` for `git.*`, `files` for `file.*`).
 
 - **Aliases.** An entry with `aliasOf` is an alias: a list of target hooks, each optionally filtered by `entities` and by `changed` (dot paths that must differ from `ctx.previous`). The loader expands a subscription to an alias into subscriptions to its targets; it fires once per operation, and the plugin receives it under the name it subscribed with. Aliases may target core hooks, other aliases, or the plugin's own hooks.
-- **Plugin-defined hooks.** Names start with the plugin id (`example.before.explode`) and may not reuse a core name. The defining plugin fires them; other plugins subscribe like core hooks, normally after declaring a dependency on the definer. The example defines a pair and an alias (`examples/example/config/hooks.yaml`).
+- **Plugin-defined hooks.** Names start with the plugin id (`example.before.explode`) and may not reuse a core name. The defining plugin fires them; other plugins subscribe like core hooks, normally after declaring a dependency on the definer. The example defines a pair and an alias (`conformance/reference/example/config/hooks.yaml`).
 
 ## Subscribing to another plugin's hooks
 
