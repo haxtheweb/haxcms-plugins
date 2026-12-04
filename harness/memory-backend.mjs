@@ -15,11 +15,15 @@ import { createHash } from "node:crypto";
 import { parse } from "yaml";
 import { validateManifest } from "../scripts/manifest-schema.mjs";
 import { backendNeeds, targetFit, targetSummary, TARGETS } from "../scripts/backend-needs.mjs";
+// imported, not read from disk, so a bundle (haxcms-browser's Worker, where import.meta.url is empty) carries them
+import CORE_CONTRACTS_FILE from "../schema/core-contracts.json" with { type: "json" };
+import CORE_HOOKS from "../schema/hook-contracts.json" with { type: "json" };
+import SPEC_PACKAGE from "../package.json" with { type: "json" };
 
-const here = dirname(fileURLToPath(import.meta.url));
-const root = join(here, "..");
+// this module's folder, only where the PHP bridge needs it (Node on disk)
+const here = () => dirname(fileURLToPath(import.meta.url));
 const readAny = (p) => (p.endsWith(".json") ? JSON.parse(readFileSync(p, "utf8")) : parse(readFileSync(p, "utf8")));
-const CORE_CONTRACTS = parse(readFileSync(join(root, "schema/core-contracts.yaml"), "utf8")).contracts;
+const CORE_CONTRACTS = CORE_CONTRACTS_FILE.contracts;
 // core's shared HTML-to-pages step (haxcms-nodejs importHtmlToItems): site splits at the highest heading level and its
 // next level; branch at the highest level only; page keeps one page. Text before the first heading becomes a page
 // titled after the file, so nothing is lost.
@@ -92,8 +96,7 @@ export function readZip(b64, { match = ".*", maxEntries = 5000, maxBytes = 100 *
 // implements entries are a name or { name, accepts }
 const implEntry = (m, name) => (m.implements || []).map((e) => (typeof e === "string" ? { name: e } : e)).find((e) => e.name === name) || null;
 const contractMethod = (name, op) => camelHook(name) + op[0].toUpperCase() + op.slice(1);
-const CORE_HOOKS = JSON.parse(readFileSync(join(root, "schema/hook-contracts.json"), "utf8"));
-const SPEC_VERSION = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version;
+const SPEC_VERSION = SPEC_PACKAGE.version;
 const USER_TOKEN_REQUIRED = "X-HAXCMS-User-Token header is required for this endpoint";
 const TIERS = { "haxiam-core": 1, "haxiam-contrib": 2, "system-core": 3, "system-contrib": 4, site: 5 };
 
@@ -1141,7 +1144,7 @@ export class MemoryBackend {
   // each runs here through the same ctx a Node plugin would use, and the reply goes back on stdin.
   runPhp(input, p, ctx) {
     return new Promise((resolve, reject) => {
-      const child = spawn("php", [join(here, "php/bridge.php")], { stdio: ["pipe", "pipe", "pipe"] });
+      const child = spawn("php", [join(here(), "php/bridge.php")], { stdio: ["pipe", "pipe", "pipe"] });
       let buf = "", final = "", err = "", queue = Promise.resolve();
       const txEnds = [];
       const handle = async (msg) => {
