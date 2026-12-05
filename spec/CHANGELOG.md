@@ -14,6 +14,10 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### Landing order: logging waits for CMI (0.1.0 draft)
+- Change: spec/10 step 3 now says logging lands after the config entity (CMI) and the storage resolver (https://github.com/haxtheweb/issues/issues/3465, Phase 1B). The engine (step 1) and `browser-notifications` in haxcms-browser (step 2) store nothing and don't wait.
+- Upgrade recipe: none; ordering only.
+
 ### Traces: what a transaction did, for replay and conformance (0.1.0 draft)
 - Change: a `transaction.after.end` subscription may set `trace: true` and receive `ctx.subject.trace`, the ordered events of the transaction: request, hooks with their result, resolver scope, lock acquired and released, files read, written and deleted (scope-relative paths), and the response status. Core and system-tier plugins only; nothing is recorded unless such a subscription is enabled. Events never hold bodies, tokens, secrets, content or absolute paths (spec/06, Traces).
 - Upgrade recipe: nothing changes for existing plugins. The validator refuses `trace` on any other hook.
