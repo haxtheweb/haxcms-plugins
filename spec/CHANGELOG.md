@@ -14,6 +14,15 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### Candidates chapter: announcements is core, plugins land one pull request each (0.1.0 draft)
+- Change: spec/12 no longer lists an `announcements` plugin or an inventory of drafted plugin folders. What's New and tips are core and changed through the `announcements.*.read` and `notifications.*.read` hooks; the first plugin is haxcms-browser's `browser-notifications`, then `log`. Each plugin lands through its own pull request against `main` and does not edit spec/12. spec/15 names the same two plugins.
+- Upgrade recipe: none; documentation only.
+
+### Choosing an importer on every surface (0.1.0 draft)
+- Change: an implementer of a contract the caller chooses (`import.platform`) says what to ask for in its `implements` entry: `input` (url, upload, html, xml), `uploads` (file types for a picker) and optional `surfaces` (admin, cli, mcp). Both contributions responses carry `choices` for `admin`; the CLI and MCP list `cli` and `mcp`. A hidden plugin is never offered. Engines gain `contractImplementers(name, { surface })` and `contractChoices(surface)`; cases gain `choices` and `implementers: { name, surface }` steps.
+- Upgrade recipe: a plugin that implements `import.platform` replaces `implements: [import.platform]` with `- { name: import.platform, input: [...] }`, listing the inputs its convert reads (`input.url` → url, `input.files` → upload, `input.html` → html, `input.xml` → xml) and, for file inputs, `uploads: [.ext]`. The validator now refuses a chosen implementer without `input`, and one that is `hidden`. A backend adds `choices` to its contributions responses and the `contractChoices` adapter method.
+- Fixture: `conformance/fixtures/fx-chooser`, `fx-chooser-hidden` (plat-017, plat-018).
+
 ### Landing order: logging waits for CMI (0.1.0 draft)
 - Change: spec/10 step 3 now says logging lands after the config entity (CMI) and the storage resolver (https://github.com/haxtheweb/issues/issues/3465, Phase 1B). The engine (step 1) and `browser-notifications` in haxcms-browser (step 2) store nothing and don't wait.
 - Upgrade recipe: none; ordering only.
