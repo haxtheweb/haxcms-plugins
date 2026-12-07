@@ -1,0 +1,64 @@
+[
+  {
+    "id": "departmentName",
+    "label": "Department name",
+    "type": "text",
+    "required": true
+  },
+  {
+    "id": "colorVariant",
+    "label": "Color variant",
+    "type": "select",
+    "options": [
+      {
+        "value": "light",
+        "label": "Light"
+      },
+      {
+        "value": "dark",
+        "label": "Dark"
+      }
+    ],
+    "default": "light"
+  },
+  {
+    "id": "showNews",
+    "label": "Include a news feed",
+    "type": "boolean",
+    "default": true
+  },
+  {
+    "id": "pages",
+    "label": "Pages to include",
+    "type": "pages",
+    "options": [
+      {
+        "value": "about",
+        "label": "About"
+      },
+      {
+        "value": "people",
+        "label": "People"
+      }
+    ],
+    "default": [
+      "about"
+    ]
+  },
+  {
+    "id": "theme",
+    "label": "Look",
+    "type": "theme",
+    "options": [
+      {
+        "value": "polaris-flex-theme",
+        "label": "Polaris Flex"
+      },
+      {
+        "value": "clean-one",
+        "label": "Clean One"
+      }
+    ],
+    "default": "polaris-flex-theme"
+  }
+]
