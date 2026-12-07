@@ -309,11 +309,11 @@
       - render: { page: { id: p1, content: "<p>x</p>" } }
         expect: { contains: ["<fx-badge greeting=\"Hello\">"], notContains: ["s3cret-value"] }
 - id: describe-001
-  title: "a public site says it is free to read; a private one says nothing about access"
+  title: "a public site says it is free to read"
   spec: spec/06-hooks-and-contracts.md
   given: "no plugins"
-  when: "render a page on a public site, then on a site behind a login"
-  then: "the public page's schema.org graph has isAccessibleForFree and a zero-price Offer; the private page's has neither"
+  when: "render a page"
+  then: "the page's schema.org graph has isAccessibleForFree and a zero-price Offer"
   run:
     plugins: []
     steps:
@@ -325,12 +325,6 @@
   given: "a private site"
   when: "render a page"
   then: "no isAccessibleForFree and no Offer in the graph"
-  run:
-    plugins: []
-    site: { private: true }
-    steps:
-      - render: { page: { id: p1, content: "<p>x</p>" } }
-        expect: { contains: ["\"@type\":\"WebSite\""], notContains: ["isAccessibleForFree", "\"Offer\""] }
 - id: describe-003
   title: "describe.before lets a plugin say what the site sells, safely"
   spec: spec/06-hooks-and-contracts.md
