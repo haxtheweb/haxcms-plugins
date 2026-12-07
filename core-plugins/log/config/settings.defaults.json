@@ -1,1 +1,1 @@
-{ "maxEntries": 500, "level": "info" }
+{ "maxEntries": 2000, "level": "warn" }

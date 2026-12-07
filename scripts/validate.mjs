@@ -37,7 +37,9 @@ const validators = {
   testCases: own("test-case.schema.json"),
   hookDefs: own("hook-contracts.schema.json"),
   dashboard: own("dashboard-contribution.schema.json"),
+  admin: own("admin.schema.json"),
   cli: own("cli-command.schema.json"),
+  choices: own("skeleton-choices.schema.json"),
 };
 // the hook list is the names in hook-contracts.json; there is no second list to keep in step
 const hookContracts = Object.fromEntries(readJson(join(root, "schema/hook-contracts.json")).map((c) => [c.name, c]));
@@ -249,6 +251,7 @@ function validatePlugin(manifestPath) {
     for (const [i, d] of Object.entries(Object.values(ownHooks))) for (const a of d.aliasOf || []) if (!knownHooks.has(a.hook) && !ownHooks[a.hook]) err(`${m.hookDefinitions}/${i}/aliasOf`, `alias target "${a.hook}" is not a core hook or one this plugin defines`);
   }
   for (const [i, h] of (m.hooks || []).entries()) if (h.stage !== undefined) { const st = (hookContracts[h.name] || {}).stages; if (!st) err(`/hooks/${i}/stage`, `${h.name} has no stages`); else if (!st.includes(h.stage)) err(`/hooks/${i}/stage`, `${h.name} stages are ${st.join(", ")}`); }
+  for (const [i, h] of (m.hooks || []).entries()) if (h.trace && h.name !== "transaction.after.end") err(`/hooks/${i}/trace`, `${h.name} cannot carry trace; only transaction.after.end does (spec/06, Traces)`);
   for (const [i, h] of (m.hooks || []).entries()) if (h.detached && hookContracts[h.name] && !hookContracts[h.name].detachable) err(`/hooks/${i}/detached`, `${h.name} cannot be detached (${hookContracts[h.name].phase === "before" ? "before hooks run in the save path" : "the caller waits for its result"})`);
   const related = new Set([...(m.dependencies || []), ...(m.suggests || [])].map((d) => d.split("@")[0]));
   for (const [i, h] of (m.hooks || []).entries()) {
@@ -315,6 +318,23 @@ function validatePlugin(manifestPath) {
     }
   }
   for (const f of listFiles(join(dir, "registries/skeletons"), [".json"])) {
+    // a skeleton with choices is a Kit: createSite asks them before it builds the site (haxtheweb/issues#3434)
+    const sk = readJson(f);
+    if (sk && sk.choices !== undefined) {
+      if (!validators.choices(sk.choices)) fmt(validators.choices.errors).forEach((e) => err(`${rel(f)}/choices${e.path === "/" ? "" : e.path}`, e.message));
+      else {
+        const pageIds = new Set(((sk.build || {}).items || []).map((item) => item && item.id).filter(Boolean).map(String));
+        const seenIds = new Set();
+        for (const [i, c] of sk.choices.entries()) {
+          if (seenIds.has(c.id)) err(`${rel(f)}/choices/${i}/id`, `choice id "${c.id}" is used twice`);
+          seenIds.add(c.id);
+          const values = (c.options || []).map((o) => o.value);
+          if (c.type === "pages") for (const [j, v] of values.entries()) if (!pageIds.has(v)) err(`${rel(f)}/choices/${i}/options/${j}`, `page "${v}" is not in this skeleton's build.items`);
+          const defaults = c.default === undefined ? [] : Array.isArray(c.default) ? c.default : [c.default];
+          if (values.length && c.type !== "boolean" && c.type !== "text" && defaults.some((d) => !values.includes(d))) err(`${rel(f)}/choices/${i}/default`, "default must be one of the choice's option values");
+        }
+      }
+    }
     const v = extValidator("skeleton", "@haxtheweb/json-outline-schema-spec/schema/skeleton.schema.json", null, ["@haxtheweb/json-outline-schema-spec/schema/json-outline-schema.schema.json", "@haxtheweb/json-outline-schema-spec/schema/haxcms-site.schema.json"]);
     if (!v) { warn(rel(f), "@haxtheweb/json-outline-schema-spec not installed; skeleton not validated"); continue; }
     if (!v(readJson(f))) fmt(v.errors).forEach((e) => err(`${rel(f)}${e.path === "/" ? "" : e.path}`, e.message));
@@ -348,7 +368,19 @@ function validatePlugin(manifestPath) {
   }
   const opIds = new Set();
   const opScope = {};
-  if (m.openapi && existsSync(join(dir, m.openapi))) { const api = readAny(join(dir, m.openapi)); for (const ops of Object.values(api.paths || {})) for (const op of Object.values(ops)) if (op && op.operationId) { opIds.add(op.operationId); opScope[op.operationId] = op["x-hax-scope"] || api["x-hax-scope"] || "site"; } }
+  const opVerb = {};
+  const opSecurity = {};
+  if (m.openapi && existsSync(join(dir, m.openapi))) { const api = readAny(join(dir, m.openapi)); for (const ops of Object.values(api.paths || {})) for (const [verb, op] of Object.entries(ops)) if (op && op.operationId) { opIds.add(op.operationId); opScope[op.operationId] = op["x-hax-scope"] || api["x-hax-scope"] || "site"; opVerb[op.operationId] = verb; opSecurity[op.operationId] = op.security || api.security || []; } }
+  // the plugin's own screen in the workbench (spec/07, Plugin screens): a system-scope GET that needs both credentials
+  const adminDoc = checkFile("admin", validators.admin);
+  if (adminDoc && adminDoc.screen) {
+    const o = adminDoc.screen.operation;
+    const both = (opSecurity[o] || []).some((req) => req && "bearerAuth" in req && "userTokenHeader" in req);
+    if (!opIds.has(o)) err(`${m.admin}/screen/operation`, `operation "${o}" is not in ${m.openapi || "the plugin's openapi"}`);
+    else if (opVerb[o] !== "get") err(`${m.admin}/screen/operation`, `screen operation "${o}" must be a GET (it is ${opVerb[o]})`);
+    else if (opScope[o] !== "system") err(`${m.admin}/screen/operation`, `screen operation "${o}" must be system scope; the Plugins area is the system admin's`);
+    else if (!both) err(`${m.admin}/screen/operation`, `screen operation "${o}" must require bearerAuth and userTokenHeader together`);
+  }
   for (const f of listFiles(join(dir, "registries/dashboard"), [".yaml", ".yml", ".json"])) {
     const d = readAny(f);
     if (!validators.dashboard(d)) { fmt(validators.dashboard.errors).forEach((e) => err(`${rel(f)}${e.path === "/" ? "" : e.path}`, e.message)); continue; }

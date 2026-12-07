@@ -14,6 +14,50 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### Trace mode for the log plugin (0.1.0 draft)
+- Change: spec/13 section 7b specifies the log plugin's trace mode: a `traces` setting (off by default) subscribes it to `transaction.after.end` with `trace: true`, keeps one record per transaction in a `traces` store capped by `maxTraces`, lists them on its screen and exports NDJSON in the spec/06 trace format. It lands with `core-plugins/log` in step 3 of the landing order (spec/10), on the trace contract in spec/06.
+- Upgrade recipe: none; the setting is off by default.
+- Fixture: conformance cases hook-105 to hook-107; `core-plugins/log` (log-001 to log-009).
+
+### Landing order: logging waits for CMI (0.1.0 draft)
+- Change: spec/10 step 3 now says logging lands after the config entity (CMI) and the storage resolver (https://github.com/haxtheweb/issues/issues/3465, Phase 1B). The engine (step 1) and `browser-notifications` in haxcms-browser (step 2) store nothing and don't wait.
+- Upgrade recipe: none; ordering only.
+
+### Traces: what a transaction did, for replay and conformance (0.1.0 draft)
+- Change: a `transaction.after.end` subscription may set `trace: true` and receive `ctx.subject.trace`, the ordered events of the transaction: request, hooks with their result, resolver scope, lock acquired and released, files read, written and deleted (scope-relative paths), and the response status. Core and system-tier plugins only; nothing is recorded unless such a subscription is enabled. Events never hold bodies, tokens, secrets, content or absolute paths (spec/06, Traces).
+- Upgrade recipe: nothing changes for existing plugins. The validator refuses `trace` on any other hook.
+- Fixture: conformance cases hook-105 to hook-107; a rejection case in tests/check-examples.mjs.
+
+### A site's _config is public; private site config is kept at the system level (0.1.0 draft)
+- Change: a site's `_config` folder is public. It is cloned with the site, committed to git and copied into static builds (https://github.com/haxtheweb/issues/issues/3447), so it holds only portable definitions (regions, templates, lineage, theme settings, `site` stores). Private site config moves to the system level: a site's plugin registry is `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/plugins/plugins.yaml` and its plugin settings are `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/plugins/config/<id>.json`, beside the site secrets that were already there (spec/03, spec/04, spec/13, spec/15). spec/04 no longer calls a site `_config` private, and a `site` store is only for data that is safe to publish.
+- Upgrade recipe: nothing changes for a plugin; it never builds paths. A backend that wrote a site's `plugins.yaml` or `config/<id>.json` under `<site>/_config/plugins/` moves them to `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/plugins/` on first load and removes the old copies. A plugin with a `site` store that holds anything private moves it to a `siteData` store with an upgrade step (spec/04 section 4.3).
+- Fixture: conformance cases entities-011 and entities-012.
+
+### Registry entries carry description and suggests (0.1.0 draft)
+- Change: spec/03 registry entries add `description` (the manifest's, or null) and `suggests` (ids from the manifest's `suggests`), so the Plugins screen can describe a plugin and offer what works well with it. The reference engine's `registry()` returns both.
+- Upgrade recipe: nothing breaks; both fields are new.
+
+### Landing order: engine, then browser, then logging (0.1.0 draft)
+- Change: spec/10 replaces the browser-first and logging-first landing tables with one order. Step 1 lands the whole engine in both backends with every hook wired to the operation that triggers it and no plugins shipped, so every hook fires into an empty list and nothing changes on a server. Step 2 is haxcms-browser's `browser-notifications`, the only plugin that runs. Step 3 is the `log` plugin, which observes every hook before and after. The three teaching plugins move from `examples/` to `conformance/reference/`: they test the spec and never ship.
+- Change: spec/13 section 6 adds core checks per subscriber: a backend's check sees each plugin's return with the plugin's id and keeps what it answers. The reference engine's `fire` takes it as `opts.check(value, pluginId, subjectSoFar)`.
+- Upgrade recipe: nothing breaks for a plugin. Paths change: `examples/example`, `examples/data-store` and `examples/minimal-pack` are now `conformance/reference/<name>`, and the package export `./examples/*` is now `./conformance/reference/*`.
+- Fixture: `conformance/reference/example` (hooks-007), `conformance/reference/data-store` (entities cases).
+
+### Browser first: notification hooks and shipped plugins in the browser (0.1.0 draft)
+- Change: four core hooks for the workbench bell and What's New (`notifications.before.read`, `notifications.after.read`, `announcements.before.read`, `announcements.after.read`). What's New and tips are core now (https://github.com/haxtheweb/issues/issues/3172), so core defines these hooks and the announcements plugin candidate is not needed for them. spec/10 adds the browser-first landing: the loader, registry, targets, settings, `ctx.package.read` and these hooks, with no plugin shipped in either backend, proved by haxcms-browser's `browser-notifications`. spec/13 section 3 lets an embedded runtime hand the backend an already loaded entry module; spec/15 records how shipped plugins load in the browser and decides that haxcms-browser keeps the list of what it ships.
+- Upgrade recipe: nothing breaks. A plugin that adds items to the bell or entries to What's New subscribes to `notifications.after.read` or `announcements.after.read` and returns the subject with its additions; core checks them as it checks its own.
+- Fixture: `conformance/reference/example` implements the four hooks in both runtimes; haxcms-browser's `plugins/browser-notifications` and its tests.
+
+### Plugin screens, core writes to the log, and the first landing (0.1.0 draft)
+- Change: the workbench gets one Plugins area (spec/07 7.1a): the plugin list with staged on/off switches and Save, a Configure button for active plugins, and each plugin's page with its settings form and an optional screen. `config/admin.yaml` now has a schema (`schema/admin.schema.json`) and may name `screen.operation`, a system-scope GET that answers a screen document (`schema/admin-screen.schema.json`) the workbench draws as plain text with HAX elements. Core hands its own server-side failures to the log (spec/13 section 7a). spec/10 lists what the first, logging-first landing implements and which hooks it fires. `core-plugins/log` is the first plugin with a screen: paging, filters, export (CSV, JSON, NDJSON, text) and delete; its default level is now `warn`.
+- Upgrade recipe: nothing breaks. `admin.yaml` files with keys other than `panel` and `screen` are now refused: move anything else into the plugin's settings form or a dashboard contribution. To give a plugin a screen, add a GET operation with `x-hax-scope: system` and `security: [{ bearerAuth: [], userTokenHeader: [] }]` that returns a screen document, name it in `admin.yaml` `screen.operation`, and add a test case that calls it; `npm test` runs `tests/check-admin-screens.mjs` over every runtime.
+- Fixture: the `log` plugin (log-001 to log-009) lands with step 3 of the landing order, not in this repository's base; `tests/check-examples.mjs` (the four admin.yaml rejections).
+
+### Kits: choices on skeletons (0.1.0 draft)
+- Change: a skeleton may carry `choices` (`text`, `select`, `boolean`, `pages`, `theme`), the questions asked before `createSite` builds a site from it; `createSite` in both backends fills in the answers (spec/07 Kits, https://github.com/haxtheweb/issues/issues/3434). A pack ships Kits as skeletons; `plugin.yaml` has no `choices` key.
+- Upgrade recipe: nothing breaks; `choices` is optional. To make a skeleton a Kit, add `choices`, use `{{choices.<id>}}` where an answer goes, and run `hax-plugin-validate` on the pack that ships it.
+- Fixture: `tests/fixtures/skeleton-choices/valid/*.json` and `invalid/*.json`; `conformance/reference/example/registries/skeletons/awesome.json`.
+
 ### Stacks of plugins and the log (0.1.0 draft)
 - Change: spec/06 says how plugins stack and how to reach a plugin that may be off (a hook you define, a contract, or the log). Backends deliver log entries to `log.sink` implementers and have a log call for core.
 - Upgrade recipe: nothing breaks. A plugin that wrote to the log to be seen should keep doing so; it now reaches the `log` plugin when that is on. A plugin that fired another plugin's hook never worked and still does not: define a contract in the plugin that should be called, or a hook in the plugin where the event happens.
@@ -46,7 +90,7 @@ Entry format:
 
 ### Renames during the 0.1.0 draft (for anyone who wrote against an earlier draft)
 - Upgrade recipe: rename hook subscriptions and implementations: `rest.request` → `rest.before.request`; `rest.response` → `rest.after.request`; `plugin.requirements` → `plugin.before.requirements`; `register.routes|entities|contracts|prompts` → `register.before.*`; `render.head` → `render.before.head`; `render.content` → `render.before.content`; `render.body.start` → `render.before.body`; `render.body.end` → `render.after.body`; `schedule.run` → a `schedules` entry plus `schedule.before.run` / `schedule.after.run`; `output.alterHead` / `output.alterPage` → `render.before.head` / `render.after`. Remove `defaultEnabled`. Return `ctx.veto(message)` instead of `{ veto, message }`.
-- Fixture: `examples/example` (regenerated from `schema/hook-contracts.json`).
+- Fixture: `conformance/reference/example` (regenerated from `schema/hook-contracts.json`).
 
 ### Additions from the first community plugins (0.1.0 draft)
 - Change: `ctx.exec` (list-enforced, no shell, temp `files`); `privacy.consentSetting`; `staticFallback`; `optional` auth spelled `[{}, {bearerAuth: []}]`; response envelope rule (integer `status`, only `status`/`headers`/`body`); render context `mode`; hooks `user.before/after.export` and `user.before/after.erase`; save warnings returned to the caller.
@@ -66,7 +110,7 @@ Entry format:
 ### Additions during the 0.1.0 draft (round: importers and docblocks)
 - Change: every hook, operation, contract operation, schedule and upgrade implementation needs a docblock whose first line is `Implements hook <name>.` (or operation, contract, schedule, upgrade), directly above it. README "What it implements" tables are generated from them.
 - Upgrade recipe: run `node scripts/validate.mjs <plugin>`; for each "missing docblock" error add the block above the named function, then run `node scripts/plugin-docs.mjs <plugin>`.
-- Fixture: `examples/example` (every hook carries one).
+- Fixture: `conformance/reference/example` (every hook carries one).
 - Change: `open-media-apps` split into five contrib plugins; youtube, vimeo, giphy, unsplash and flickr are contrib (no `core: true`).
 - Upgrade recipe: a deployment that enabled `open-media-apps` enables `appstore-nasa`, `appstore-sketchfab`, `appstore-dailymotion`, `appstore-wikipedia` and `appstore-cc-mixter` instead.
 - Fixture: `contrib-plugins/appstore-nasa`.
@@ -77,4 +121,9 @@ Entry format:
 ### Additions from the Insights plan (0.1.0 draft)
 - Change: admin contributions take `surface: dashboard | site`; site placements `siteMenu` and `slot` with slots `site-settings.panel`, `insights.section`, `insights.action`; `order`; action kind `run`; `GET /x/api/v1/plugins/contributions`; reserved plugin id `contributions`. Core contracts gain `dispatch: provides`, `implements` entries `{ name, provides }`, and `advertise: true`, listed as `contracts` in both contributions responses; new core contract `insights.check`. Transactions gain opt-in `atomic` (`x-hax-transaction: atomic`, `ctx.transaction.run(fn, { atomic: true })`). Shared front-end/backend logic goes in `src/shared/`.
 - Upgrade recipe: nothing to change for existing plugins: `surface` defaults to `dashboard`, and transactions stay non-atomic unless asked. A plugin named `contributions` must be renamed. A plugin that rolled back its own partial writes by hand can declare `x-hax-transaction: atomic` on the operation and delete that code.
-- Fixture: `conformance/cases/hooks.yaml` (hook-100 to hook-103, `conformance/fixtures/fx-atomic`), `contrib-plugins/link-checker` (link-checker-002), `examples/example/registries/dashboard/explosions-insights.yaml`.
+- Fixture: `conformance/cases/hooks.yaml` (hook-100 to hook-103, `conformance/fixtures/fx-atomic`), `contrib-plugins/link-checker` (link-checker-002), `conformance/reference/example/registries/dashboard/explosions-insights.yaml`.
+
+### Describe hooks: what a site sells (0.1.0 draft)
+- Change: new hooks `describe.before` / `describe.after` (spec/06, Describe). Core's schema.org graph says a public site is free to read with a zero-price Offer; `describe.before` lets a plugin add what the site sells (a `Service` or `Product` with its own `Offer`) or change the free-access flag and Offer (a paywall). Core keeps a returned graph only while it is a list of typed nodes and writes it escaped.
+- Upgrade recipe: none for existing plugins. A plugin that added its own schema.org `<script type="application/ld+json">` tag in `render.before.head` to describe products or services moves those nodes into `describe.before`, so the page carries one graph and agents don't read two different answers about price.
+- Fixture: `conformance/cases/hooks.yaml` (describe-001 to describe-004; describe-002, a site behind a login, is prose: the backends' own tests cover it), `conformance/fixtures/fx-describe`.

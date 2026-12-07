@@ -4,10 +4,10 @@ Every check a plugin needs, in one command. A plugin can carry code for three pl
 
 ```sh
 npm run check                                     # every plugin in this repo
-node harness/check/run.mjs examples/example
-node harness/check/run.mjs --only manifest,cases examples/example
-node harness/check/run.mjs --haxcms ../haxcms-nodejs examples/example   # adds the live layer
-node harness/check/run.mjs --json examples/example                        # for agents and the CLI
+node harness/check/run.mjs conformance/reference/example
+node harness/check/run.mjs --only manifest,cases conformance/reference/example
+node harness/check/run.mjs --haxcms ../haxcms-nodejs conformance/reference/example   # adds the live layer
+node harness/check/run.mjs --json conformance/reference/example                        # for agents and the CLI
 ```
 
 Installed as the package's `hax-plugin-check` bin, next to `hax-plugin-validate` and `hax-plugin-test`.
@@ -42,7 +42,7 @@ class FeedsPluginTest extends PluginTestCase {
 - `ctx([...])` builds a `PluginTestCtx` (`harness/php/TestCtx.php`): the spec/13 PHP ctx in memory, with the manifest's capabilities, egress and exec lists applied. Stores, records, managed files and config live in the object for assertions. Hooks and contract calls answer from handlers the test passes. `fetch` and `exec` answer only from fakes, so the network stays off.
 - `assertVeto($result, 'message')` checks a hook's veto.
 
-The engine's part (route security, hook order across plugins, transactions) stays with the executable cases and the live layer. Run them with `hax-plugin-check --only php <plugin>`. PHPUnit comes from `PHPUNIT` (a binary or a `.phar`) or `phpunit` on the PATH; CI installs PHPUnit 11.5, the major version haxcms-php uses. `examples/example` has examples.
+The engine's part (route security, hook order across plugins, transactions) stays with the executable cases and the live layer. Run them with `hax-plugin-check --only php <plugin>`. PHPUnit comes from `PHPUNIT` (a binary or a `.phar`) or `phpunit` on the PATH; CI installs PHPUnit 11.5, the major version haxcms-php uses. `conformance/reference/example` has examples.
 
 ## The live layer
 

@@ -6,9 +6,12 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+// imported, not read from disk, so a bundle carries it (haxcms-browser's Worker)
+import PLUGIN_SCHEMA from "../schema/plugin.schema.json" with { type: "json" };
+
 export const ajv = new Ajv2020({ allErrors: true, strict: false });
 addFormats(ajv);
-/** Compile one of this package's schemas (schema/<name>). */
-export const compileOwn = (name) => ajv.compile(JSON.parse(readFileSync(join(root, "schema", name), "utf8")));
-export const validateManifest = compileOwn("plugin.schema.json");
+/** Compile one of this package's schemas (schema/<name>), read from disk: tools only, never the engine. */
+export const compileOwn = (name) =>
+  ajv.compile(JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "schema", name), "utf8")));
+export const validateManifest = ajv.compile(PLUGIN_SCHEMA);

@@ -377,6 +377,11 @@
             },
             "description": "config.* hooks only: which plugins' config this subscription sees. Omitted means the plugin's own config; plugin ids for specific others; [\"*\"] for every config read and write (uncommon: backups, auditing)."
           },
+          "trace": {
+            "type": "boolean",
+            "default": false,
+            "description": "transaction.after.end only: also receive the transaction's ordered trace events in ctx.subject.trace (spec/06, Traces). Honoured for core and system-tier plugins only; anywhere else the loader reports the subscription as limited and sends no trace."
+          },
           "stage": {
             "type": "string",
             "description": "For hooks whose contract lists stages (render.after: transform, seal, store): which stage this subscription belongs to. Stages run in the contract's order; priority orders subscriptions within a stage. Default: the contract's first stage."

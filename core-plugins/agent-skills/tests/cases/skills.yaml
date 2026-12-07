@@ -21,7 +21,7 @@
   when: "rebuild"
   then: "example-authoring is published; example-plugin-dev is not"
   run:
-    with: [examples/example]
+    with: [conformance/reference/example]
     steps:
       - config: { plugin: example, values: { greeting: Hi } }
         expect: { status_of: { example: active } }

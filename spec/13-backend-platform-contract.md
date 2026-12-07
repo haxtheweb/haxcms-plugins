@@ -14,11 +14,14 @@ A backend conforms when it passes the conformance cases (`conformance/`) and run
 | System contrib (tier 4) | `<HAXCMS_ROOT>/_plugins/<id>/` | same |
 | Site plugins (tier 5) | `<site>/_plugins/<id>/` | same |
 | Deployment config: required, locked, blocked | `<HAXCMS_ROOT>/_config/plugins/plugins.yaml` | same |
-| Lock config (installed version, source, range, tested, signed), per scope | `_config/plugins/plugins.yaml` in that scope | same |
+| Lock config (installed version, source, range, tested, signed), system scope | `<HAXCMS_ROOT>/_config/plugins/plugins.yaml` | same |
+| Plugin registry and lock config, site scope | `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/plugins/plugins.yaml` | same |
 | Plugin settings (CMI), system scope | `<HAXCMS_ROOT>/_config/plugins/config/<id>.json` | same |
-| Plugin settings (CMI), site scope | `<site>/_config/plugins/config/<id>.json` | same |
+| Plugin settings (CMI), site scope | `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/plugins/config/<id>.json` | same |
 | Secret settings (never in a site folder, never in git) | `<HAXCMS_ROOT>/_config/plugins/secrets/<id>.json`; site scope under `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/plugins/<id>.secrets.json` | same |
 | Data stores | spec/04 table (`site`, `siteData`, `system`, `manifest`, `package`) | same |
+
+**A site's `_config` folder is public; private site config lives at the system level.** Everything in a site folder, its `_config` included, is cloned with the site, committed to git and copied into static builds (https://github.com/haxtheweb/issues/issues/3447). So a site's `_config` holds only portable definitions that are safe to publish: region and template entities, lineage, theme settings, and `site` stores (spec/04). Anything private about a site (its plugin registry, plugin settings, secret settings and `siteData` stores) is kept under `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/`, keyed by the site UUID so a rename cannot orphan it, and never served. A backend never builds these paths itself: it asks one resolver for a scope (`site`, `siteData`, `system`), so which side of the line a write lands on is decided in one place. A site run with no HAXcms root (a standalone site) keeps the same private tree outside the site folder; where exactly is open in https://github.com/haxtheweb/issues/issues/3447. Conformance: entities-011, entities-012.
 
 Core plugin folders are mirrored between the two backends (one folder per plugin with both `src/nodejs` and `src/php`). Work lands in Node first, then PHP passes the same cases.
 
@@ -50,6 +53,8 @@ export default {
   async tidy(ctx) {},
 };
 ```
+
+**Embedded runtimes.** A runtime that bundles HAXcms (haxcms-browser bundles haxcms-nodejs into one Worker script) cannot import a plugin's entry from a file. It bundles the entries of the plugins it ships and hands each loaded module to the backend by plugin id before the first hook fires (haxcms-nodejs: `pluginSystem.provideModule(id, module)`). The backend uses a provided module instead of importing `entry.nodejs`; the manifest and the rest of the plugin's folder are still read from the plugin's folder, and nothing else changes.
 
 Plugins that implement a contract add `contracts: { "<contract>": { <operation>: async (ctx, input) => result } }`. Core contracts are listed in `schema/core-contracts.yaml` (`import.platform`, `import.file`, `log.sink`, `privacy.export`, `privacy.delete`, `insights.check`); core calls the active implementers its dispatch rule selects.
 
@@ -120,6 +125,7 @@ A plugin that changes its data shape between versions ships one step per version
 - **Subscriptions** come from `hooks` in `plugin.yaml`. An alias (core or plugin-defined) expands to its targets with their `entities` and `changed` filters; the plugin still receives it under the name it subscribed with, and it fires once per operation.
 - **Order**: `priority` (higher first, default 0), then the loading cascade.
 - **Calling**: the platform calls the hook with `ctx`. A returned value replaces the subject for the next hook after validation against the contract's subject schema; an invalid return is discarded and logged; returning nothing leaves the subject as it is. Fields a plugin adds to a schema it did not declare in `entities` are discarded with a warning. When a later hook overwrites a field an earlier hook set, the change stands and a warning names both plugins.
+- **Core checks** each subscriber's return as well, where the hook's contract says core checks it again (the bell and What's New, for example): the backend hands its own check the returned value, the plugin's id and the subject so far, and keeps what the check answers. A check can namespace what a plugin added by its id, or refuse the change, which is discarded and logged as a refusal.
 - **Veto** (before hooks only) stops the chain and fails the operation.
 - **Errors and timeouts**: a thrown error or a timeout (before hooks 5 s by default, up to 30 s with `timeout`; detached after hooks 60 s) is logged and the chain continues with the previous subject. PHP cannot stop a running function: a PHP backend lets a subscriber that runs past its limit finish, then discards its result and logs the same time-out a Node backend logs; one that never returns is bounded by `max_execution_time`. Either way the time-out is logged and the result is not used. `detached: true` after hooks run after the response is sent; they are refused where the contract says they cannot detach.
 - **Config hooks while inactive.** A plugin's own `config.*` hooks run even while it is inactive, so it can validate the setting that would activate it.
@@ -129,10 +135,40 @@ A plugin that changes its data shape between versions ships one step per version
 
 `ctx.settings` is assembled from the plugin's settings schema defaults, then the system-scope file, then the site-scope file (site wins), then secrets from the secrets file. Writes go through `config.before.save` / `config.after.save` and are validated against the settings schema; secret values are write-only through every API and CLI, and leave the server only towards the hosts their field's `x-secret-egress` names (spec/07). `plugin.before.requirements` is re-run after every save.
 
+## 7a. Core writes to the log
+
+Core hands its own server-side failures to the backend's log call, the same way plugins use `ctx.log`, so the log plugin sees what went wrong while someone works without core ever naming it. With no `log.sink` implementer on, the call does nothing and costs nothing (section 8c); core also keeps writing to the runtime's own error output as it does today.
+
+| Where | Level | What the entry says |
+|---|---|---|
+| An API route answers 5xx (the 500 ApiError envelope, in both backends) | `error` | method, route path, status, the error's message |
+| A write the fault-injection invariants cover fails (site.json, page content, create or delete page, site settings, upload) | `error` | the operation, the file's path inside the site, the error's message |
+| A plugin fails to load, enable, install or upgrade (status `failed`) | `error` | plugin id, the step, the reason |
+| A hook subscriber throws, times out or is discarded; a schedule run fails | `warn` | plugin id, hook or schedule, the reason |
+| A site's `site.json` is refused on load (does not parse to an outline) | `error` | the site's name, the reason |
+| A site lists a plugin that is missing or inactive here (spec/14) | `warn` | the site's name, the plugin id |
+
+- **Server-side only.** Browser console errors are not collected.
+- **Nothing private.** An entry never carries a request body, a token, a header value, a setting marked secret or page content. A person is named by user id only. Paths are relative to the site or `HAXCMS_ROOT`, never absolute.
+- **One line.** Messages are a single line, at most 2,000 characters; the plugin is `core`; `scope` is `system`, or the site's name when a site is involved.
+- **Never fails the request.** A log call that throws is swallowed; the request answers as it would have.
+- Both backends write the same entries for the same failure, checked by the parity tests with the fault-injection scenario ids (`FI-*`).
+
+## 7b. Traces in the log
+
+The log plugin's second job is watching every hook in real use. It does that with one subscription, not one per hook: `transaction.after.end` with `trace: true` (spec/06, Traces, added in https://github.com/haxtheweb/haxcms-plugins/pull/21), which hands it the ordered events of each transaction, including the resolver scope, the site lock and every file read and written. The trace mode below lands once that contract is in the spec and in both backends.
+
+- **Off by default.** A setting, `traces` (boolean), turns it on. It is meant for a local install or a test deployment while someone works; with it off the plugin does not subscribe to traces, so core records nothing (`hook-105`).
+- **Its own store.** Traces go in a `traces` store (system scope), one record per transaction, apart from `entries` and capped by a second setting, `maxTraces` (200 transactions by default). Turning the setting off keeps what was recorded until it is deleted.
+- **Screen.** The plugin's screen gains a Traces table: origin, operation, status, number of events and duration, filtered by operation and by whether a veto or a refused write happened, with delete and export actions like the entries table.
+- **Export.** Newline-delimited JSON in the spec/06 trace format, one transaction per line. The architecture visualization replays an exported file on its flow canvas, and a conformance case can compare it with the trace a request should produce.
+- **Same privacy rules as the entries.** A trace never holds bodies, header values, tokens, secret settings, page or template content, user names or emails, or absolute paths; sites are named by UUID (spec/06, Traces). The plugin stores what core hands it and adds nothing.
+
 ## 8. What the backend serves for other surfaces
 
 - `GET /x/api/v1/plugins/<id>/assets/<path>` and the same under `/system/api/v1/`: one of the plugin's front-end files (spec/07, assets), with no credentials, `X-Content-Type-Options: nosniff` and a content type from the extension. Served only for a plugin that is on, from `frontend/dist`, for the extensions pages load (scripts, styles, images, fonts, JSON), and, once `hax plugin build` has written the manifest's `assets`, only the files listed there whose hash still matches. Everything else is the same 404 (assets-001 to assets-003, assets-006).
 - `GET /system/api/v1/plugins` and `GET /x/api/v1/plugins`: the plugin registry (spec/03): status, needs, fit per target, limits, dependents. `POST .../plugins/<id>/enable` and `.../disable` in either scope change it.
+- A plugin's screen operation (`admin.yaml` `screen.operation`, spec/07 7.1a) is an ordinary system-scope operation under `/system/api/v1/plugins/<id>/`; core adds no route for it. An operation may answer `{ status, headers, body }` with a string body and its own `Content-Type` and `Content-Disposition` (a download).
 - `GET /system/api/v1/plugins/contributions`: dashboard contributions, Merlin declarations, `admin` elements, locale overlays and advertised `contracts` from active plugins. Both credentials.
 - `GET /x/api/v1/plugins/contributions`: the same for one site's admin screens: site-surface contributions, site-scope Merlin declarations, locale overlays and advertised `contracts` from plugins enabled for that site. Site credentials. `contributions` is therefore a reserved plugin id.
 - The site's appstore payload and `wc-registry.json` include plugin fragments at rebuild time (spec/07).

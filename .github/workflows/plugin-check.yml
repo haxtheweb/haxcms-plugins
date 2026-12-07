@@ -13,10 +13,10 @@ name: plugin-check
 #             list, contributions, its GET routes, a real page save
 #
 # The live job runs against haxcms-nodejs's plugin platform branch
-# (HAXCMS_NODEJS_REF; today draft/plugin-platform, haxcms-nodejs#138), with
+# (HAXCMS_NODEJS_REF; today feat/notifications-endpoint, haxcms-nodejs#406), with
 # this checkout installed as its @haxtheweb/haxcms-plugin-spec, so a change
 # here is tested in the server that will run it. haxcms-php's native engine
-# (haxcms-php#822) runs every conformance case and plugin case in the last job;
+# (haxcms-php#921) runs every conformance case and plugin case in the last job;
 # it has no boot-and-call-over-HTTP job yet, so PHP plugin code is also covered
 # by the php job (cases, parity, PHPStan, PHPUnit on PHP 8.3 to 8.6).
 on:
@@ -31,9 +31,11 @@ concurrency:
   group: plugin-check-${{ github.ref }}
   cancel-in-progress: true
 env:
-  HAXCMS_NODEJS_REF: draft/plugin-platform
-  # haxcms-php with the native plugin engine (its draft PR for haxtheweb/issues#3356)
-  HAXCMS_PHP_REF: draft/plugin-platform
+  # the engines this spec lands with (stack 2 of 3: haxcms-nodejs#406, haxcms-php#921); point these at each
+  # backend's default branch once those merge
+  HAXCMS_NODEJS_REF: feat/notifications-endpoint
+  # haxcms-php with the native plugin engine (haxtheweb/issues#3356)
+  HAXCMS_PHP_REF: feat/notifications-endpoint
 jobs:
   check:
     name: "hax-plugin-check (manifest, cases, node, php, frontend)"

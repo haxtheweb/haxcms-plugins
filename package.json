@@ -1,9 +1,9 @@
 {
   "name": "@haxtheweb/haxcms-plugin-spec",
   "type": "module",
-  "description": "Spec, schema, conformance fixtures and example plugins for HAXcms plugins",
+  "description": "Spec, schema, reference engine and conformance suite for HAXcms plugins",
   "scripts": {
-    "test": "node tests/validate-manifests.mjs && node tests/check-examples.mjs && node tests/check-conformance-cases.mjs && node scripts/hook-table.mjs --check && node scripts/plugin-docs.mjs --check && node tests/check-plugin-tests.mjs && node conformance/run.mjs && node harness/check/self-test.mjs",
+    "test": "node scripts/core-contracts-json.mjs --check && node tests/validate-manifests.mjs && node tests/check-examples.mjs && node tests/check-conformance-cases.mjs && node scripts/hook-table.mjs --check && node scripts/plugin-docs.mjs --check && node tests/check-plugin-tests.mjs && node tests/check-admin-screens.mjs && node conformance/run.mjs && node harness/check/self-test.mjs",
     "check": "node harness/check/run.mjs",
     "lint": "eslint ."
   },
@@ -26,7 +26,7 @@
     "scripts/validate.mjs",
     "spec/",
     "conformance/",
-    "examples/",
+    "conformance/reference/",
     "skills/",
     "harness/",
     "core-plugins/",
@@ -40,7 +40,7 @@
     "./scripts/*": "./scripts/*",
     "./core-plugins/*": "./core-plugins/*",
     "./contrib-plugins/*": "./contrib-plugins/*",
-    "./examples/*": "./examples/*",
+    "./conformance/reference/*": "./conformance/reference/*",
     "./package.json": "./package.json"
   },
   "dependencies": {

@@ -1,5 +1,5 @@
 # Test fixture: subscribes to a hook another plugin defines (example.before.explode) and vetoes it.
-# Used by examples/example/tests/cases to prove plugin-defined hooks reach other plugins.
+# Used by conformance/reference/example/tests/cases to prove plugin-defined hooks reach other plugins.
 specVersion: "0.1.0"
 id: quiet-hours
 uuid: 5e0d2c7a-1b4f-4e8a-9c3d-7f6a2b1e0d94

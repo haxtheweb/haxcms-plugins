@@ -1,0 +1,13 @@
+[
+  {
+    "id": "name",
+    "label": "Name",
+    "type": "text",
+    "options": [
+      {
+        "value": "a",
+        "label": "A"
+      }
+    ]
+  }
+]

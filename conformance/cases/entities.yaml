@@ -40,13 +40,25 @@
   when: "erase user u1"
   then: "u1's records gone, others kept"
   run:
-    plugins: [examples/data-store]
+    plugins: [conformance/reference/data-store]
     load: { stores: { data-store: { notes: [{ uuid: n1, userId: u1, body: a }, { uuid: n2, userId: u2, body: b }] } } }
     steps:
       - exportUser: u1
         expect: { body: { data-store.notes: [{ uuid: n1 }] }, notContains: ['"n2"'] }
       - eraseUser: u1
         expect: { body: { removed: 1 } }
+- id: entities-011
+  title: "nothing private about a site is written under the site folder"
+  spec: spec/13-backend-platform-contract.md
+  given: "a site with a plugin enabled, a plugin setting saved, a secret setting saved and a siteData store written"
+  when: "list every file under <site>/ and diff it against the same site before"
+  then: "none of the four is under <site>/; each is under <HAXCMS_ROOT>/_config/siteData/<siteUuid>/; the site's _config holds only portable definitions"
+- id: entities-012
+  title: "a site's _config is cloned and published; its private config is not"
+  spec: spec/04-entities-data-upgrades.md
+  given: "a site with a region entity in its _config and a plugin enabled for it"
+  when: "clone the site, then build it static"
+  then: "the clone and the static build carry the region entity; neither carries the site's plugin registry, settings, secrets or siteData; the clone has a new UUID and no plugins enabled until someone enables them"
 - id: entities-010
   title: "ctx.storage.update changes a store as one step: twenty at once all count"
   spec: spec/04-entities-data-upgrades.md

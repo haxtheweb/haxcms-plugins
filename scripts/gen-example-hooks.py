@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# Regenerates the hook sections of examples/example (plugin.yaml, Node, PHP) from schema/hook-contracts.json.
+# Regenerates the hook sections of conformance/reference/example (plugin.yaml, Node, PHP) from schema/hook-contracts.json.
 # Custom bodies below are kept; every other hook gets a logging stub with the contract's comment.
 import json, re, os
 root = os.path.join(os.path.dirname(__file__), "..")
 C = json.load(open(os.path.join(root, "schema/hook-contracts.json")))
 import yaml
-C = C + yaml.safe_load(open(os.path.join(root, "examples/example/config/hooks.yaml")))  # the example's own hooks
-ex = os.path.join(root, "examples/example")
+C = C + yaml.safe_load(open(os.path.join(root, "conformance/reference/example/config/hooks.yaml")))  # the example's own hooks
+ex = os.path.join(root, "conformance/reference/example")
 extras = {
   **{f"entity.{p}.{o}": "    entities: [awesomeFile]\n" for p in ("before","after") for o in ("create","read","update","delete")},
   "config.before.read": '    config: ["*"]\n', "config.after.read": '    config: ["*"]\n', "config.after.save": '    config: ["*"]\n',

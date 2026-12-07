@@ -1,12 +1,10 @@
 // What a plugin needs from the backend it runs on, and what one deployment target gives it (spec/14).
 // One implementation for the validator (derived tags, warnings), the reference engine (status) and the plugin
 // registry every backend serves; haxcms-php ports `backendNeeds` and `targetFit` and reads the same schema/targets.json.
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+// imported, not read from disk, so a bundle carries it (haxcms-browser's Worker)
+import TARGETS_FILE from "../schema/targets.json" with { type: "json" };
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const TARGETS = JSON.parse(readFileSync(join(root, "schema/targets.json"), "utf8"));
+export const TARGETS = TARGETS_FILE;
 export const TARGET_NAMES = Object.keys(TARGETS.targets);
 
 /** Every operation of an OpenAPI document as { public, optional }. */

@@ -18,14 +18,47 @@ Part of the HAXcms plugin specification (decision source: https://github.com/hax
 | later | deploy targets, import platforms | same pattern |
 
 ### 7.1 Plugin settings
-- A plugin's settings are a HAXSchema form (`config/settings.schema.json`) shown as its own panel in the admin area at **admin/plugins/`<id>`/settings**, at system level and, where the plugin is site-scoped, at site level.
+- A plugin's settings are a HAXSchema form (`config/settings.schema.json`) shown on the plugin's own page in the workbench at **admin/plugins/`<id>`** (7.1a), at system level and, where the plugin is site-scoped, at site level.
 - Save/read routes follow the same shape: `/system/api/v1/plugins/<id>/settings` and `/x/api/v1/plugins/<id>/settings` (site). Both require authentication; fields flagged secret are never returned.
 - **Where a secret may go.** A secret field (`x-secret: true`) names the egress entries its value belongs to with `x-secret-egress`, in the same shapes as `egress` (a host, or `{ setting }` for an address admins enter): `"x-secret-egress": [{ "setting": "apiBase" }]`. `ctx.fetch` and `x-hax-proxy` refuse a request whose URL, headers or body carry that value (as written, URL-encoded or base64) to any other host, checked on every redirect hop, so a mirror that redirects cannot take its key along even to a host the plugin may otherwise reach. A secret without `x-secret-egress` may go to any egress host; the validator warns when such a plugin has more than one egress entry (or an `any` / `input` entry), and refuses an `x-secret-egress` entry that is not in `egress` or one on a field that is not secret. The check is a backstop for mistakes and redirects, not a substitute for the plugin choosing its destination: pokeapi still leaves its key off requests to the public host, which needs none.
 - When a setting moves out of core into a plugin, it leaves the core form and appears only in that plugin's panel. Plugin settings are stored outside `site.json` by default (the `site` data store, 4.2), which keeps the manifest from growing further. The `manifest` store stays available for data that must travel inside `site.json`.
 - Defaults go in `config/settings.defaults.json` next to the form (`{ property: value }`), because haxProperties fields have no default key; the validator checks every key is a field in the form.
 - Settings are saved as part of the plugin's configuration (CMI). When a setting moves from core into a plugin, it is removed from the global form; core migrates the value from its old location (`legacy.settings`, spec/02) the first time the plugin is enabled for a site, before the plugin's own install hook runs.
 - Legacy: a plugin may read and interpret an old core location (such as `metadata.site.settings.gaID`) as a fallback, with a one-time `upgrade` step to move it.
-- Admin menu structure is not final; this area will be informed by the API structure and revised.
+- Plugins appear in one admin place, the workbench's Plugins area (7.1a); where the rest of the admin menu goes is not final.
+
+### 7.1a Plugin screens: the workbench Plugins area
+
+Plugins get admin UI in one place, the workbench's **Plugins** area, without shipping front-end code. Core ships the area and one generic screen renderer; each plugin's backend decides what its screen shows.
+
+**The plugin list (admin/plugins).** Core's own screen, in the workbench admin area (app-hax), for system admins.
+
+1. It loads `GET /system/api/v1/plugins` (spec/03) and lists every installed plugin, grouped by `admin.yaml` `panel.group`: title, version, tier, status, health chip, and why it cannot be turned off (required, locked, needed by a dependent) or on (blocked, unmet requirements, not available on this target).
+2. Each plugin that can change has an on/off switch. Switches are staged, not sent: a Save button applies them.
+3. Save sends `POST .../plugins/<id>/enable` or `.../disable` for each change, dependencies first. Turning on a plugin that needs others lists them and asks before enabling them too.
+4. When every call succeeds, the list reloads from the registry in place, at admin/plugins, with a confirmation naming what changed. Nothing else in the workbench moves.
+5. When a call is refused (409 with `dependencies` or `dependents`, a failed install), the list still reloads so it shows the real state, and the refusal is shown with its reason. Changes that did succeed stay.
+6. An **active** plugin with a settings form or a screen gets a **Configure** button (icon plus label) that opens admin/plugins/`<id>`. A plugin that is off, inactive or failed has none.
+
+**The plugin's page (admin/plugins/`<id>`).** Its `panel.title`, status and health, then its settings form (7.1) when it has one, then its screen when `admin.yaml` names one, then its README, skills and prompts (below).
+
+**The screen.** `admin.yaml` `screen.operation` names one of the plugin's own GET operations: system scope, both credentials (the validator checks all three). The workbench calls it and draws the answer, a screen document (`schema/admin-screen.schema.json`):
+
+| Block | What the workbench draws | What it sends back |
+|---|---|---|
+| `notice` | a message with its level | nothing |
+| `stats` | a row of labelled counts | nothing |
+| `filters` | `simple-fields` fields with their current `values` | the values as query values, page reset to 1 |
+| `table` | a table with its caption, typed columns (`time` in the viewer's locale, `level` as a pill, `code` monospace), optional row checkboxes, and paging | `page` and `pageSize` as query values; checked `rowKey` values to actions |
+| `actions` | buttons, each an icon plus a label, with an optional confirm dialog | calls the named operation (below) |
+
+- **The backend renders.** Paging, filtering and every action call the screen operation again with the new query, so what is shown is always what the plugin decided for that query. The screen's `query` echoes the values it used (after defaults and limits), and the workbench keeps them in the address, so a reload or a shared link returns to the same view.
+- **Actions** call one of the plugin's own operations: `body` as the request body, the checked rows as `ids` when `selection: required`, the current filter values when `filters: true`. A `download` action offers its formats and saves the answer under the name its `Content-Disposition` gives. Any other action shows the answer's `message`, or its `error` when refused, then redraws the screen with the same query.
+- **Plain text only.** Every string in a screen document is text. The workbench never renders a value as HTML, so a log message or a plugin's data cannot inject markup into the admin area. A plugin that needs more than these blocks ships a front-end `admin` element (Element roles, below) instead.
+- **One renderer.** Every screen is drawn by the same core code with the same HAX elements, so screens match the rest of the admin area in spacing, color, dark mode and keyboard use, and fixing the renderer fixes every screen.
+- **Checked twice.** The validator checks `admin.yaml` (`schema/admin.schema.json`) and the screen operation; `tests/check-admin-screens.mjs` checks that every screen a plugin's test cases draw matches the schema, in every runtime it ships, and fails a plugin with a screen that no case draws.
+
+The log plugin (`core-plugins/log`) is the first screen: counts by level, filters by level, source and text, export as CSV, JSON, NDJSON or text, and delete selected, matching or all entries, a page at a time.
 
 ### 7.2 Merlin options and programs
 
@@ -98,9 +131,9 @@ Rules the validator enforces: the name starts with the plugin id and a dash (one
 
 Every plugin ships an `AGENTS.md`, required by the audit like the README. Plugins are expected to be written and maintained mostly by agents, so it carries everything an agent needs to understand, extend and diagnose the plugin. Recommended sections: Purpose, Layout, Rules, Build/test/validate, Diagnose (what log entries and statuses mean and the commands that fix them), Upgrade notes.
 
-## Plugin screen
+## Docs, skills and prompts on the plugin's page
 
-Skills are for agents and docs for people. The plugin's screen in the dashboard shows the README, links to view each skill, and the plugin's **prompts** (`docs.prompts`, `schema/prompts.schema.json`): copyable prompts a person can paste into a web or local agent. `diagnose` prompts appear next to the health chip and are filled with the plugin's status, unmet requirements and recent log entries (secrets never included). Prompts are collected through the `register.before.prompts` hook, whose subject starts as the list in `docs/prompts.yaml`; a plugin can add prompts for its current state. The optional core MCP plugin (not required, enabled when wanted) fires the same hook and offers each prompt through MCP's prompts feature unless the prompt sets `mcp: false`, alongside the operations that opted in with `x-hax-mcp: true` (spec/05).
+Skills are for agents and docs for people. The plugin's page in the workbench (admin/plugins/`<id>`, 7.1a) also shows the README, links to view each skill, and the plugin's **prompts** (`docs.prompts`, `schema/prompts.schema.json`): copyable prompts a person can paste into a web or local agent. `diagnose` prompts appear next to the health chip and are filled with the plugin's status, unmet requirements and recent log entries (secrets never included). Prompts are collected through the `register.before.prompts` hook, whose subject starts as the list in `docs/prompts.yaml`; a plugin can add prompts for its current state. The optional core MCP plugin (not required, enabled when wanted) fires the same hook and offers each prompt through MCP's prompts feature unless the prompt sets `mcp: false`, alongside the operations that opted in with `x-hax-mcp: true` (spec/05).
 
 Upgrades rely on one generic upgrade skill and prompt from the spec package (the planned `hax-plugin-upgrade`); a plugin may add its own `kind: upgrade` prompts and Upgrade notes in AGENTS.md for anything specific.
 
@@ -115,6 +148,34 @@ Front-end assets are enabled in bunches, the way theme packs are: element packs 
 - **Disabling a pack whose blocks are in use.** Allowed. The blocks keep rendering; they just leave the block list, so authors can no longer insert or edit them. The disable step tells the owner which pages contain them ("you placed these blocks on these pages; they will stay but cannot be edited"), since locking complex content in place can be intentional.
 - **Skeletons choose packs.** A skeleton lists plugins to enable when a site is created from it (`site.plugins`, a proposed addition to the skeleton schema in https://github.com/haxtheweb/json-outline-schema). A blog skeleton turns on comments; a course skeleton turns on the instructional and quizzing packs, and either can opt into the other later. The example's `awesome` skeleton enables `example`.
 - **Recommendations.** Plugins may declare `siteTypes` (course, blog, portfolio, documentation, …). When a new pack or block ships that matches a site's type or the blocks it already uses, the site owner is told through `announcements` ("a new instructional block is available"; "sites like yours also use …"). Agents can make the same suggestions from the plugin's skills and prompts. The source is local first and remote plugin registries later; nothing beyond the `siteTypes` key is specified yet.
+
+### Kits (draft)
+
+**Kit** is the word people see for any starting point a Workbench offers when they create a site; it replaces "Template" in the UI. Under the hood a Kit builds from a **skeleton**, unchanged (https://github.com/haxtheweb/issues/issues/3434). Kits come from:
+
+- **Built-in Kits**: the site templates that ship with HAX (today's skeletons).
+- **The blank Kit**: replaces "Start from scratch". A theme and one blank page; its only choice is the theme.
+- **Your own Kits**: "Save as template" becomes "Save as Kit".
+- **Pack Kits**: a `kind: pack` plugin ships skeletons in `registries/skeletons/`, with what they need around them: a theme, elements, and stax in `registries/appstore/`. Example: a brand Kit with the brand theme, approved elements and department starters.
+- **Remote Kits**: Kits from a supplier, the store-of-Kits idea in https://github.com/haxtheweb/issues/issues/213. Which suppliers an install trusts uses the same signed trust lists as Waypoints (https://github.com/haxtheweb/issues/issues/3422).
+- **Hosted Kits**: a service with its own experience that builds a site and hands it to a Workbench through "Open in HAX", optionally installing a pack. Nothing in `plugin.yaml` describes it.
+
+A Kit and stax are not the same thing. Stax (`stax` in the appstore payload) are a series of blocks dropped into one page, like a page template. A Kit is a whole starting site, and it can include stax so its pages lay out the way they do today.
+
+**Choices.** A skeleton may carry a top-level `choices` array (`schema/skeleton-choices.schema.json`, proposed for the skeleton schema in https://github.com/haxtheweb/json-outline-schema): the questions asked before the site is created. They live on the skeleton, not on the plugin manifest, so a built-in Kit can ask without being wrapped in a pack.
+
+| `type` | Asks for | `options` | `default` |
+|---|---|---|---|
+| `text` | a short string | not allowed | string |
+| `select` | one of a list (colour variant) | required, `{ value, label }` | one option value |
+| `boolean` | yes or no | not allowed | `true` / `false` |
+| `pages` | which of the skeleton's pages to include | required; each `value` is a page `id` in `build.items` | list of option values |
+| `theme` | the site's theme | optional list of theme tags; left out, any installed theme | a theme tag |
+
+**Who fills the answers in: `createSite`.** The Workbench only draws the picker from `choices` (simple-fields). `createSite` in both backends takes the answers with the skeleton, checks them against its `choices`, and before building fills `{{choices.<id>}}` in the skeleton's text fields and page content, drops the pages a `pages` answer left out (with their children), and sets `site.theme` from a `theme` answer. Every Workbench already has a backend to do this (make runs haxcms-nodejs in a Worker, spec/15), and the CLI and MCP create sites through the same call, so there is one implementation with the usual parity. Missing answers take the `default`; a missing `required` answer without one is refused before anything is written.
+
+The validator checks a pack's skeleton `choices` against the schema, refuses a duplicate choice `id`, a `pages` option that names a page the skeleton does not have, and a `default` that is not one of the choice's options.
+
 
 ## Element roles
 

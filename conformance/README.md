@@ -23,4 +23,4 @@ Steps: `call` (operation, params, query, body, credentials), `fire` (hook, subje
 
 Run: `node conformance/run.mjs` (part of `npm test`). It runs against the in-memory reference harness (`harness/`); a backend runs the same cases through its own adapter (spec/13 section 9). Every executable case was checked by breaking the matching rule in the harness and watching it fail.
 
-Rule: a new hook or extension point adds cases here and an implementation in `examples/example` in the same change. Every spec change that alters behavior adds a case that fails before and passes after, and an entry in `spec/CHANGELOG.md`.
+Rule: a new hook or extension point adds cases here and an implementation in `conformance/reference/example` in the same change. Every spec change that alters behavior adds a case that fails before and passes after, and an entry in `spec/CHANGELOG.md`.

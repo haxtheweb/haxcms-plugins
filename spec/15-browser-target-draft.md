@@ -1,6 +1,6 @@
 # Plugins in the browser: design draft
 
-Part of the HAXcms plugin specification. **Status: a draft to react to. Nothing in this chapter is built.** Chapter 14 already says what the `browser` target provides and how a plugin's fit is derived; this chapter says what it would take to make plugins actually run in https://github.com/haxtheweb/haxcms-browser, what will not work there, and which decisions are open.
+Part of the HAXcms plugin specification. **Status: a draft. The first piece is being built: shipped plugins in the bundle, through step 2 of the landing order (spec/10), on top of the engine from step 1, with one plugin, `browser-notifications`.** Chapter 14 already says what the `browser` target provides and how a plugin's fit is derived; this chapter says what it would take to make plugins actually run in https://github.com/haxtheweb/haxcms-browser, what will not work there, and which decisions are open.
 
 ## What the browser is
 
@@ -46,6 +46,8 @@ The engine imports a plugin's entry by file URL. A Worker has no file URLs; the 
 
 **Decided: C.** It keeps the rule that a plugin is plain ES modules with relative imports, and the same folder runs on a server, the desktop app and the browser. The loader refuses a plugin over a size limit and reports it as `failed` with the reason.
 
+**Shipped plugins skip the loader.** A plugin that ships inside the build is already in the bundle: haxcms-browser's build bundles its entry with the rest of the Worker and hands the loaded module to the backend by id (spec/13 section 3), and its folder (manifest, `config/`, `data/`) is copied into the system contrib tier at boot. Everything else about the plugin (manifest checks, the registry, targets, settings, hooks) runs exactly as on a server. The small loader is only needed if plugins ever come from the volume, which decision 1 rules out for now.
+
 ### 3. Where plugins come from
 
 **Decided: only plugins that ship inside the build.** They are a read-only system tier; the person turns them on per site, and there will be many core plugins to choose from. Whoever wants a custom plugin installs HAXcms (the desktop app or a server) and adds it there. The browser has no way to add code.
@@ -67,7 +69,7 @@ What has to last, and where it already lives on a server:
 | secret settings | `_config/plugins/secrets/<id>.json` | system |
 | a plugin's system stores | `_config/data/<id>/` | system |
 | personal data per site | `_config/siteData/<site uuid>/<id>/` | system |
-| which plugins are on for one site, and its site settings | `<site>/_config/plugins/` | site, already saved with the site |
+| which plugins are on for one site, and its site settings | `_config/siteData/<site uuid>/plugins/` | system (a site's own `_config` is public, so nothing private is kept there) |
 
 **Proposed: keep `_config` the same way the sites are kept.** The code that mirrors the sites folder to a directory handle takes any folder, so a second mirror for `_config` is the same mechanism:
 
@@ -112,10 +114,11 @@ Taken:
 2. **The small loader (C)**, no author build step.
 3. **The desktop app keeps the file import.** It runs real Node, so its capabilities stay as close to a server's as they can.
 
+4. **Which plugins ship in the browser build: a list in haxcms-browser**, reviewed like its stub list. The first is haxcms-browser's own `browser-notifications`, locked on by haxcms-browser's deployment config (`_config/plugins/plugins.yaml`, written at boot), with its settings (what this tab can do) written at boot as well.
+
 Open:
 
-4. **Which plugins ship in the browser build?** A list in haxcms-browser, reviewed like its stub list, or every core plugin whose `browser` fit is not `no`.
-5. **`_config` in cloud storage:** next to the sites as proposed above, or kept only in the browser.
+5. **`_config` in cloud storage:** next to the sites as proposed above, or kept only in the browser. Not needed yet: what the first plugin needs is written fresh at every boot.
 
 ## Release order
 
