@@ -441,7 +441,7 @@ export default {
      * React once to the whole unit of work.
      * Runs when the transaction closed.
      *
-     * @param {object} ctx  subject: the transaction: { id, origin, bulk, operations: [{ hook, entity?, id? }], marks: {} } (origin is what started it: outline editor, import, CLI, a single save) plus ok; previous: none.
+     * @param {object} ctx  subject: the transaction: { id, origin, bulk, operations: [{ hook, entity?, id? }], marks: {} } (origin is what started it: outline editor, import, CLI, a single save) plus ok; a subscription with trace: true also gets trace, the ordered trace events of the transaction (Traces, below); previous: none.
      * @returns {Promise<*>}  nothing.
      */
     "transaction.after.end": async (ctx) => {
@@ -1029,6 +1029,30 @@ export default {
      */
     "render.after": async (ctx) => {
       log("render.after", ctx);
+    },
+    /**
+     * Implements hook describe.before.
+     *
+     * Logs the call so tests can see it, and shows the signature. A real implementation would: say what the site offers or how it can be read: add Service or Product nodes with their own Offers, or change the WebSite's free-access flag and its Offer. Core keeps the graph only when it is still a list of objects that each have an @type, and writes it as escaped JSON, so a hook cannot break out of the script tag.
+     * Runs when the site's machine-readable description is about to be written: the schema.org JSON-LD graph that goes in each page's head (live request, editor preview or static publish).
+     *
+     * @param {object} ctx  subject: { siteId, page, mode, private, graph: [nodes] }: graph is the schema.org @graph core built (the site's Organization or Person, the WebSite with, on a public site, isAccessibleForFree: true and a zero-price Offer, the BreadcrumbList and the WebPage); page is { id, slug } or null for site-wide output; private is true for a site behind a login; previous: none.
+     * @returns {Promise<*>}  the subject (may add, change or remove nodes in graph).
+     */
+    "describe.before": async (ctx) => {
+      log("describe.before", ctx);
+    },
+    /**
+     * Implements hook describe.after.
+     *
+     * Logs the call so tests can see it, and shows the signature. A real implementation would: read what agents and search engines will be told about this page.
+     * Runs when the site's machine-readable description was written into the page.
+     *
+     * @param {object} ctx  subject: { siteId, page, mode, private, graph: [nodes] } with the final graph; previous: none.
+     * @returns {Promise<*>}  nothing.
+     */
+    "describe.after": async (ctx) => {
+      log("describe.after", ctx);
     },
     /**
      * Implements hook rebuild.before.

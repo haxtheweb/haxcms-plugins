@@ -1401,9 +1401,34 @@ export class MemoryBackend {
     const before = await this.fire("render.before", ctx0);
     if (before.respond !== undefined) return { html: before.respond, cached: true };
     let c = before.subject;
+    c.head.push(await this.describe(page, mode));
     for (const stage of ["render.before.head", "render.after.head", "render.before.content", "render.after.content", "render.before.body", "render.after.body"]) c = (await this.fire(stage, c)).subject;
     c.html = `<!doctype html><html><head>${c.head.join("")}</head><body>${c.body.start.join("")}<main>${c.content}</main>${c.body.end.join("")}</body></html>`;
     c = (await this.fire("render.after", c)).subject;
     return { html: c.html, cached: false };
+  }
+
+  // the site's machine-readable description (spec/06 describe.*): core's schema.org graph, which plugins may extend,
+  // written into the head as JSON a hook cannot break out of. A public site says it is free to read; a plugin that
+  // sells something adds its own Offers, or changes that one
+  async describe(page, mode) {
+    const url = `https://${this.site.name}.example/`;
+    const priv = !!(this.site.private);
+    const webSite = { "@type": "WebSite", "@id": `${url}#website`, url, name: this.site.name };
+    if (!priv) {
+      webSite.isAccessibleForFree = true;
+      webSite.offers = { "@type": "Offer", price: "0", priceCurrency: "USD", availability: "https://schema.org/InStock", url, description: "Free to read; no account or payment needed." };
+    }
+    const graph = [webSite];
+    if (page) graph.push({ "@type": "WebPage", "@id": `${url}${page.slug || page.id}#webpage`, url: `${url}${page.slug || page.id}`, isPartOf: { "@id": webSite["@id"] } });
+    const subject = { siteId: this.site.id, page: page ? { id: page.id, slug: page.slug || null } : null, mode, private: priv, graph };
+    const out = (await this.fire("describe.before", subject)).subject;
+    // core keeps a changed graph only while it is still a list of typed nodes
+    const ok = out && Array.isArray(out.graph) && out.graph.every((n) => n && typeof n === "object" && !Array.isArray(n) && typeof n["@type"] === "string");
+    if (!ok) this.log.push({ level: "warn", plugin: "core", message: "describe.before: a hook returned a graph that is not a list of typed nodes; core's graph is used" });
+    const final = { ...subject, graph: ok ? out.graph : graph };
+    await this.fire("describe.after", final);
+    const json = JSON.stringify({ "@context": "https://schema.org", "@graph": final.graph }).replace(/</g, "\\u003c");
+    return `<script type="application/ld+json">${json}</script>`;
   }
 }

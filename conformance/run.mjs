@@ -34,6 +34,8 @@ async function runCase(c) {
   const opts = { haxcmsVersion: r.haxcmsVersion || "26.10.1", hookTimeout: r.hookTimeout || 5000, runtime, ...(r.user ? { user: r.user } : {}), ...(r.target ? { target: r.target } : {}), ...(r.system ? { site: null } : {}) };
   // --backend <module>: a real backend's adapter (spec/13 section 9) exporting createBackend(opts); default is the reference
   const backend = backendFactory ? await backendFactory.createBackend(opts) : new MemoryBackend(opts);
+  // site: { private: true } marks the test site as one behind a login (describe.*, spec/06)
+  if (r.site && backend.site) Object.assign(backend.site, r.site);
   // a case may hold for one runtime only (`runtimes: [php]`); the backend says which runtime it is
   const backendRuntime = backend.runtime || runtime;
   if (c.runtimes && !c.runtimes.includes(backendRuntime)) {

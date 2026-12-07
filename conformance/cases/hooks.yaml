@@ -308,6 +308,51 @@
     steps:
       - render: { page: { id: p1, content: "<p>x</p>" } }
         expect: { contains: ["<fx-badge greeting=\"Hello\">"], notContains: ["s3cret-value"] }
+- id: describe-001
+  title: "a public site says it is free to read; a private one says nothing about access"
+  spec: spec/06-hooks-and-contracts.md
+  given: "no plugins"
+  when: "render a page on a public site, then on a site behind a login"
+  then: "the public page's schema.org graph has isAccessibleForFree and a zero-price Offer; the private page's has neither"
+  run:
+    plugins: []
+    steps:
+      - render: { page: { id: p1, content: "<p>x</p>" } }
+        expect: { contains: ["\"isAccessibleForFree\":true", "\"price\":\"0\""] }
+- id: describe-002
+  title: "a site behind a login says nothing about free access"
+  spec: spec/06-hooks-and-contracts.md
+  given: "a private site"
+  when: "render a page"
+  then: "no isAccessibleForFree and no Offer in the graph"
+  run:
+    plugins: []
+    site: { private: true }
+    steps:
+      - render: { page: { id: p1, content: "<p>x</p>" } }
+        expect: { contains: ["\"@type\":\"WebSite\""], notContains: ["isAccessibleForFree", "\"Offer\""] }
+- id: describe-003
+  title: "describe.before lets a plugin say what the site sells, safely"
+  spec: spec/06-hooks-and-contracts.md
+  given: "a plugin that adds a Service with its own Offer, whose description tries to close the script tag"
+  when: "render a page"
+  then: "the graph has the Service and its Offer next to core's free-to-read one; the description cannot end the script; describe.after sees the final graph"
+  run:
+    plugins: [fx-describe]
+    steps:
+      - render: { page: { id: p1, content: "<p>x</p>" } }
+        expect: { contains: ["\"@type\":\"Service\"", "\"price\":\"75\"", "\"price\":\"0\"", "\\u003c/script>"], notContains: ["</script><b>"], log: { contains: ["fx-describe saw WebSite,WebPage,Service"] } }
+- id: describe-004
+  title: "a graph that is not a list of typed nodes is refused"
+  spec: spec/06-hooks-and-contracts.md
+  given: "a plugin whose describe.before returns something that is not a graph"
+  when: "render that page"
+  then: "core's graph is written and a warning is logged"
+  run:
+    plugins: [fx-describe]
+    steps:
+      - render: { page: { id: bad, content: "<p>x</p>" } }
+        expect: { contains: ["\"price\":\"0\""], notContains: ["not a graph"], log: { contains: ["describe.before: a hook returned a graph that is not a list of typed nodes"] } }
 - id: exec-001
   title: "a plugin that spawns a process without exec:run is rejected"
   spec: spec/08-capabilities-privacy.md

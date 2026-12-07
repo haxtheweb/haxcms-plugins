@@ -115,6 +115,8 @@ The hook sections of `plugin.yaml` and both entries are generated from `schema/h
 | hook | `render.before.body` | right after the opening body tag | Logs the call so tests can see it, and shows the signature. |
 | hook | `render.after.body` | right before the closing body tag | Inject singletons and scripts at the end of the body, with settings baked in from the plugin's config. |
 | hook | `render.after` | the document is complete | Logs the call so tests can see it, and shows the signature. |
+| hook | `describe.before` | the site's machine-readable description is about to be written: the schema.org JSON-LD graph that goes in each page's head (live request, editor preview or static publish) | Logs the call so tests can see it, and shows the signature. |
+| hook | `describe.after` | the site's machine-readable description was written into the page | Logs the call so tests can see it, and shows the signature. |
 | hook | `rebuild.before` | managed files are about to be regenerated (registries, page shells, static output) | Logs the call so tests can see it, and shows the signature. |
 | hook | `rebuild.after` | managed files were regenerated | Logs the call so tests can see it, and shows the signature. |
 | hook | `schedule.before.run` | a scheduled job is about to run (from `hax plugin schedule run` or the timer plugin) | Logs the call so tests can see it, and shows the signature. |

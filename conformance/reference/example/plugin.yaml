@@ -166,6 +166,8 @@ hooks:
   - name: render.before.body
   - name: render.after.body
   - name: render.after
+  - name: describe.before
+  - name: describe.after
   - name: rebuild.before
   - name: rebuild.after
   - name: schedule.before.run

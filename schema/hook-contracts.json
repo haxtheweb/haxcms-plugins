@@ -1156,6 +1156,32 @@
     ]
   },
   {
+    "name": "describe.before",
+    "phase": "before",
+    "definedBy": "core",
+    "when": "the site's machine-readable description is about to be written: the schema.org JSON-LD graph that goes in each page's head (live request, editor preview or static publish)",
+    "subject": "`{ siteId, page, mode, private, graph: [nodes] }`: `graph` is the schema.org `@graph` core built (the site's Organization or Person, the WebSite with, on a public site, `isAccessibleForFree: true` and a zero-price `Offer`, the BreadcrumbList and the WebPage); `page` is `{ id, slug }` or null for site-wide output; `private` is true for a site behind a login",
+    "previous": "none",
+    "returns": "the subject (may add, change or remove nodes in `graph`)",
+    "veto": false,
+    "detachable": false,
+    "comment": "say what the site offers or how it can be read: add Service or Product nodes with their own Offers, or change the WebSite's free-access flag and its Offer. Core keeps the graph only when it is still a list of objects that each have an `@type`, and writes it as escaped JSON, so a hook cannot break out of the script tag",
+    "example": "**services** adds a Service with an Offer for each service the site sells and leaves the free-to-read Offer in place; **paywall** sets `isAccessibleForFree: false` on the WebSite and replaces the zero-price Offer with its subscription"
+  },
+  {
+    "name": "describe.after",
+    "phase": "after",
+    "definedBy": "core",
+    "when": "the site's machine-readable description was written into the page",
+    "subject": "`{ siteId, page, mode, private, graph: [nodes] }` with the final graph",
+    "previous": "none",
+    "returns": "nothing",
+    "veto": false,
+    "detachable": true,
+    "comment": "read what agents and search engines will be told about this page",
+    "example": "**seo-report** records which published pages say what they cost"
+  },
+  {
     "name": "rebuild.before",
     "phase": "before",
     "definedBy": "core",
