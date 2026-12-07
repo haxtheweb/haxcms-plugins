@@ -14,6 +14,10 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### Validator notes: --strict fails on defects, not on disclosures (0.1.0 draft)
+- Change: `hax-plugin-validate` reports gain `notes`. Findings a derived tag already discloses (single runtime, egress to any host, egress to hosts from a setting) and findings about what could not be checked where the validator ran (a package specifier or haxProperties file that is not installed) move from `warnings` to `notes`. `--strict` fails on errors and warnings only (spec/09).
+- Upgrade recipe: nothing changes for a plugin. A tool that reads the JSON report and wants these facts reads `notes` or `derivedTags`.
+
 ### Candidates chapter: announcements is core, plugins land one pull request each (0.1.0 draft)
 - Change: spec/12 no longer lists an `announcements` plugin or an inventory of drafted plugin folders. What's New and tips are core and changed through the `announcements.*.read` and `notifications.*.read` hooks; the first plugin is haxcms-browser's `browser-notifications`, then `log`. Each plugin lands through its own pull request against `main` and does not edit spec/12. spec/15 names the same two plugins.
 - Upgrade recipe: none; documentation only.

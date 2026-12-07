@@ -88,4 +88,20 @@ for (const [label, mutate] of broken) {
   check(r.status === 1, `validator rejects: ${label}`, r.stdout.slice(0, 200));
   rmSync(tmp, { recursive: true, force: true });
 }
+// 4. --strict fails on warnings (the author's to fix) and never on notes (what a derived tag already discloses, or
+// what could not be checked here): a plugin that uses a feature as the spec designed it passes
+const strictCases = [
+  ["a single runtime is a note (derived tag single-runtime)", false, (d) => { writeFileSync(join(d, "plugin.yaml"), readFileSync(join(d, "plugin.yaml"), "utf8").replace(/^runtimes: .*$/m, "runtimes: [nodejs]").replace(/^  php: .*\n/m, "")); rmSync(join(d, "src/php"), { recursive: true }); rmSync(join(d, "tests/php"), { recursive: true, force: true }); }],
+  ["an unknown category is a warning", true, (d) => writeFileSync(join(d, "plugin.yaml"), readFileSync(join(d, "plugin.yaml"), "utf8").replace(/^category: \S+/m, "category: integrations"))],
+];
+for (const [label, failsStrict, mutate] of strictCases) {
+  const tmp = mkdtempSync(join(tmpdir(), "plugin-"));
+  const dir = join(tmp, "example");
+  cpSync(ex, dir, { recursive: true });
+  mutate(dir);
+  const r = spawnSync(process.execPath, [validator, "--json", "--strict", dir], { encoding: "utf8" });
+  const report = JSON.parse(r.stdout)[0];
+  check(report.errors.length === 0 && r.status === (failsStrict ? 1 : 0) && (failsStrict ? report.warnings.length > 0 : report.warnings.length === 0 && report.notes.length > 0), `--strict: ${label}`, JSON.stringify({ status: r.status, errors: report.errors, warnings: report.warnings, notes: report.notes }).slice(0, 400));
+  rmSync(tmp, { recursive: true, force: true });
+}
 if (failures) { console.error(`${failures} failure(s)`); process.exit(1); }
