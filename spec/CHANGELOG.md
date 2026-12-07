@@ -14,6 +14,10 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### The front-end check has the HAX pieces elements are built from (0.1.0 draft)
+- Change: `@haxtheweb/d-d-d`, `@haxtheweb/i18n-manager`, `@haxtheweb/simple-icon` and `@haxtheweb/user-action` are dev dependencies, next to `lit`, so `hax-plugin-check`'s front-end check loads a plugin element built with DDD, i18n, icons and xAPI the way a site's import map would. Before, those imports were answered with an empty module and any element importing a name from them failed to load.
+- Upgrade recipe: none. A plugin that imports another HAX package still points `HAX_PLUGIN_CHECK_MODULES` at a folder that has it.
+
 ### Validator notes: --strict fails on defects, not on disclosures (0.1.0 draft)
 - Change: `hax-plugin-validate` reports gain `notes`. Findings a derived tag already discloses (single runtime, egress to any host, egress to hosts from a setting) and findings about what could not be checked where the validator ran (a package specifier or haxProperties file that is not installed) move from `warnings` to `notes`. `--strict` fails on errors and warnings only (spec/09).
 - Upgrade recipe: nothing changes for a plugin. A tool that reads the JSON report and wants these facts reads `notes` or `derivedTags`.
