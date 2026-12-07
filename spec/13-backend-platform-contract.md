@@ -10,7 +10,8 @@ A backend conforms when it passes the conformance cases (`conformance/`) and run
 
 | What | Node | PHP |
 |---|---|---|
-| Core plugins (tier 3) | `src/plugins/<id>/` | `system/plugins/<id>/` |
+| This spec, its schemas, the reference engine and conformance suite | `src/lib/plugins/spec/` | `system/backend/php/lib/plugins/spec/` |
+| Core plugins (tier 3), shipped with HAXcms | `src/lib/plugins/spec/core-plugins/<id>/` | `system/backend/php/lib/plugins/spec/core-plugins/<id>/` |
 | System contrib (tier 4) | `<HAXCMS_ROOT>/_plugins/<id>/` | same |
 | Site plugins (tier 5) | `<site>/_plugins/<id>/` | same |
 | Deployment config: locked, blocked | `<systemConfig>/plugins/plugins.yaml` | same |
@@ -23,7 +24,9 @@ A backend conforms when it passes the conformance cases (`conformance/`) and run
 
 **A site's `_config` folder is public; private site config lives at the system level.** Everything in a site folder, its `_config` included, is cloned with the site, committed to git and copied into static builds (https://github.com/haxtheweb/issues/issues/3447). So a site's `_config` holds only portable definitions that are safe to publish: region and template entities, lineage, theme settings, and `site` stores (spec/04). Anything private about a site (its plugin records, secret settings and `siteData` stores) is kept under `<systemConfig>/siteData/<siteUuid>/`, keyed by the site UUID so a rename cannot orphan it, and never served. A backend never builds these paths itself: it asks one resolver for a scope (`site`, `siteData`, `system`), so which side of the line a write lands on is decided in one place. A site run with no HAXcms root (a standalone site) keeps the same private tree outside the site folder; where exactly is open in https://github.com/haxtheweb/issues/issues/3447. Conformance: entities-011, entities-012.
 
-Core plugin folders are mirrored between the two backends (one folder per plugin with both `src/nodejs` and `src/php`). Work lands in Node first, then PHP passes the same cases.
+**Each backend carries a copy of this package; neither installs it.** The ubiquity release copies what this package publishes (its `files`, which include `core-plugins/`) into both backends with `scripts/contract-copy.mjs`, beside the OpenAPI specs and compiled assets it already copies (https://github.com/haxtheweb/issues/issues/3450). The copy holds `CONTRACT.json`: the commit it came from and a SHA-256 for every file. Each backend's CI runs `node <copy>/scripts/contract-copy.mjs --check <copy>` on every change and fails when a file is missing, changed or added, so a copy is never edited by hand: a change lands here, then arrives with the next copy.
+
+Core plugin folders are mirrored between the two backends that way (one folder per plugin with both `src/nodejs` and `src/php`). Work lands in Node first, then PHP passes the same cases.
 
 ## 2. Loader lifecycle
 
