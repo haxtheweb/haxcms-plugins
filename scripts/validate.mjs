@@ -251,6 +251,7 @@ function validatePlugin(manifestPath) {
     for (const [i, d] of Object.entries(Object.values(ownHooks))) for (const a of d.aliasOf || []) if (!knownHooks.has(a.hook) && !ownHooks[a.hook]) err(`${m.hookDefinitions}/${i}/aliasOf`, `alias target "${a.hook}" is not a core hook or one this plugin defines`);
   }
   for (const [i, h] of (m.hooks || []).entries()) if (h.stage !== undefined) { const st = (hookContracts[h.name] || {}).stages; if (!st) err(`/hooks/${i}/stage`, `${h.name} has no stages`); else if (!st.includes(h.stage)) err(`/hooks/${i}/stage`, `${h.name} stages are ${st.join(", ")}`); }
+  for (const [i, h] of (m.hooks || []).entries()) if (h.trace && h.name !== "transaction.after.end") err(`/hooks/${i}/trace`, `${h.name} cannot carry trace; only transaction.after.end does (spec/06, Traces)`);
   for (const [i, h] of (m.hooks || []).entries()) if (h.detached && hookContracts[h.name] && !hookContracts[h.name].detachable) err(`/hooks/${i}/detached`, `${h.name} cannot be detached (${hookContracts[h.name].phase === "before" ? "before hooks run in the save path" : "the caller waits for its result"})`);
   const related = new Set([...(m.dependencies || []), ...(m.suggests || [])].map((d) => d.split("@")[0]));
   for (const [i, h] of (m.hooks || []).entries()) {

@@ -1,6 +1,6 @@
 <?php
 // PHPUnit tests for the example plugin's PHP side, the counterpart of tests/nodejs. They call the plugin's methods
-// directly with an in-memory ctx (PluginTestCase, harness/php). Run with: hax-plugin-check --only php examples/example
+// directly with an in-memory ctx (PluginTestCase, harness/php). Run with: hax-plugin-check --only php conformance/reference/example
 class ExamplePluginTest extends PluginTestCase {
   public function testListExplosionsFiltersByName() {
     $ctx = $this->ctx(['stores' => ['tally' => [['id' => 'e1', 'name' => 'Big boom'], ['id' => 'e2', 'name' => 'Small pop']]]]);

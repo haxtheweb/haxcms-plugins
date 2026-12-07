@@ -247,7 +247,7 @@ function parseAppSettings(source) {
 function dependencyDirs(pluginDir, notes) {
   const root = path.join(__dirname, "..", "..");
   const byId = new Map();
-  for (const tier of ["core-plugins", "contrib-plugins", "examples", "harness/fixtures"]) {
+  for (const tier of ["core-plugins", "contrib-plugins", "conformance/reference", "harness/fixtures"]) {
     const t = path.join(root, tier);
     if (!fs.existsSync(t)) continue;
     for (const name of fs.readdirSync(t)) {

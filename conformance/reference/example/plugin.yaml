@@ -166,10 +166,16 @@ hooks:
   - name: render.before.body
   - name: render.after.body
   - name: render.after
+  - name: describe.before
+  - name: describe.after
   - name: rebuild.before
   - name: rebuild.after
   - name: schedule.before.run
   - name: schedule.after.run
+  - name: notifications.before.read
+  - name: notifications.after.read
+  - name: announcements.before.read
+  - name: announcements.after.read
   - name: example.before.explode
   - name: example.after.explode
   - name: example.before.awesomeSave

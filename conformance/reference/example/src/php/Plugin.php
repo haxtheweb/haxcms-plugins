@@ -482,7 +482,7 @@ class ExamplePlugin {
    * React once to the whole unit of work.
    * Runs when the transaction closed.
    *
-   * @param object $ctx  subject: the transaction: { id, origin, bulk, operations: [{ hook, entity?, id? }], marks: {} } (origin is what started it: outline editor, import, CLI, a single save) plus ok; previous: none.
+   * @param object $ctx  subject: the transaction: { id, origin, bulk, operations: [{ hook, entity?, id? }], marks: {} } (origin is what started it: outline editor, import, CLI, a single save) plus ok; a subscription with trace: true also gets trace, the ordered trace events of the transaction (Traces, below); previous: none.
    * @return mixed  nothing.
    */
   public function transactionAfterEnd($ctx) {
@@ -1123,6 +1123,32 @@ class ExamplePlugin {
   }
 
   /**
+   * Implements hook describe.before.
+   *
+   * Logs the call so tests can see it, and shows the signature. A real implementation would: say what the site offers or how it can be read: add Service or Product nodes with their own Offers, or change the WebSite's free-access flag and its Offer. Core keeps the graph only when it is still a list of objects that each have an @type, and writes it as escaped JSON, so a hook cannot break out of the script tag.
+   * Runs when the site's machine-readable description is about to be written: the schema.org JSON-LD graph that goes in each page's head (live request, editor preview or static publish).
+   *
+   * @param object $ctx  subject: { siteId, page, mode, private, graph: [nodes] }: graph is the schema.org @graph core built (the site's Organization or Person, the WebSite with, on a public site, isAccessibleForFree: true and a zero-price Offer, the BreadcrumbList and the WebPage); page is { id, slug } or null for site-wide output; private is true for a site behind a login; previous: none.
+   * @return mixed  the subject (may add, change or remove nodes in graph).
+   */
+  public function describeBefore($ctx) {
+    $this->log("describe.before", $ctx);
+  }
+
+  /**
+   * Implements hook describe.after.
+   *
+   * Logs the call so tests can see it, and shows the signature. A real implementation would: read what agents and search engines will be told about this page.
+   * Runs when the site's machine-readable description was written into the page.
+   *
+   * @param object $ctx  subject: { siteId, page, mode, private, graph: [nodes] } with the final graph; previous: none.
+   * @return mixed  nothing.
+   */
+  public function describeAfter($ctx) {
+    $this->log("describe.after", $ctx);
+  }
+
+  /**
    * Implements hook rebuild.before.
    *
    * Logs the call so tests can see it, and shows the signature. A real implementation would: prepare for a rebuild, mark fragment pages, or veto it.
@@ -1172,6 +1198,58 @@ class ExamplePlugin {
    */
   public function scheduleAfterRun($ctx) {
     $this->log("schedule.after.run", $ctx);
+  }
+
+  /**
+   * Implements hook notifications.before.read.
+   *
+   * Logs the call so tests can see it, and shows the signature. A real implementation would: leave out a core source this deployment does not want on the bell.
+   * Runs when the workbench bell's list is about to be gathered (GET notifications).
+   *
+   * @param object $ctx  subject: { sources: [ids] }: the core sources that will be asked for items (core.page-check, core.release, core.tips); previous: none.
+   * @return mixed  the subject (may drop a core source).
+   */
+  public function notificationsBeforeRead($ctx) {
+    $this->log("notifications.before.read", $ctx);
+  }
+
+  /**
+   * Implements hook notifications.after.read.
+   *
+   * Logs the call so tests can see it, and shows the signature. A real implementation would: add this plugin's own items to the bell (namespace their ids with the plugin id), or remove ones it replaces.
+   * Runs when the bell's items are gathered, before they are sent.
+   *
+   * @param object $ctx  subject: { items: [item] }: every item, worst first ({ id, kind, severity, title, description, icon, fingerprint, dismiss, counts, toast, action, i18n, job }); previous: none.
+   * @return mixed  the subject with items added or removed; core checks every item again and drops what it refuses.
+   */
+  public function notificationsAfterRead($ctx) {
+    $this->log("notifications.after.read", $ctx);
+  }
+
+  /**
+   * Implements hook announcements.before.read.
+   *
+   * Logs the call so tests can see it, and shows the signature. A real implementation would: leave out a layer this deployment does not want.
+   * Runs when What's New and the tip pool are about to be read (GET notifications/whats-new, GET notifications/tips, the release welcome, Tip of the day).
+   *
+   * @param object $ctx  subject: { layers: ["core", "platform", "install"] }: the layers that will be merged, in order; previous: none.
+   * @return mixed  the subject (may drop a layer).
+   */
+  public function announcementsBeforeRead($ctx) {
+    $this->log("announcements.before.read", $ctx);
+  }
+
+  /**
+   * Implements hook announcements.after.read.
+   *
+   * Logs the call so tests can see it, and shows the signature. A real implementation would: hide entries about features this deployment lacks, or add entries about features only it has.
+   * Runs when What's New and the tip pool are merged from every layer, before an answer is built from them.
+   *
+   * @param object $ctx  subject: { types, releases: [{ uuid, items }], tips }: entries in the pipeline's format, merged by uuid; previous: none.
+   * @return mixed  the subject with entries added or removed; core checks every entry again and drops what it refuses.
+   */
+  public function announcementsAfterRead($ctx) {
+    $this->log("announcements.after.read", $ctx);
   }
 
   /**

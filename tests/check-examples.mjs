@@ -1,4 +1,4 @@
-// Validates examples/* with the plugin validator and enforces hook coverage in the comprehensive example.
+// Validates conformance/reference/* with the plugin validator and enforces hook coverage in the comprehensive example.
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,7 +12,7 @@ const check = (ok, label, detail = "") => { if (!ok) failures++; console.log(`${
 const run = (dir) => spawnSync(process.execPath, [validator, "--json", dir], { encoding: "utf8" });
 
 // 1. every example validates cleanly
-const examples = ["examples", "core-plugins", "contrib-plugins"].filter((g) => existsSync(join(root, g))).flatMap((g) => readdirSync(join(root, g)).map((n) => `${g}/${n}`));
+const examples = ["conformance/reference", "core-plugins", "contrib-plugins"].filter((g) => existsSync(join(root, g))).flatMap((g) => readdirSync(join(root, g)).map((n) => `${g}/${n}`));
 for (const name of examples) {
   const r = run(join(root, name));
   const report = JSON.parse(r.stdout)[0];
@@ -21,7 +21,7 @@ for (const name of examples) {
 
 // 2. hook coverage in the comprehensive example
 const hooks = JSON.parse(readFileSync(join(root, "schema/hook-contracts.json"), "utf8")).map((c) => c.name);
-const ex = join(root, "examples/example");
+const ex = join(root, "conformance/reference/example");
 const manifest = readFileSync(join(ex, "plugin.yaml"), "utf8");
 const node = readFileSync(join(ex, "src/nodejs/index.js"), "utf8");
 const php = readFileSync(join(ex, "src/php/Plugin.php"), "utf8");
@@ -63,6 +63,7 @@ const broken = [
   ["users:full without privacy contracts", (d) => writeFileSync(join(d, "plugin.yaml"), readFileSync(join(d, "plugin.yaml"), "utf8").replace('"items:read",', '"items:read", "users:full",'))],
   ["schedule handler missing from an entry", (d) => writeFileSync(join(d, "plugin.yaml"), readFileSync(join(d, "plugin.yaml"), "utf8").replace("handler: tidy", "handler: sweep"))],
   ["detached hook where the caller waits", (d) => writeFileSync(join(d, "plugin.yaml"), readFileSync(join(d, "plugin.yaml"), "utf8").replace("  - name: rest.after.request\n", "  - name: rest.after.request\n    detached: true\n"))],
+  ["trace on a hook other than transaction.after.end", (d) => writeFileSync(join(d, "plugin.yaml"), readFileSync(join(d, "plugin.yaml"), "utf8").replace("  - name: rest.after.request\n", "  - name: rest.after.request\n    trace: true\n"))],
   ["alias pointing at an unknown hook", (d) => writeFileSync(join(d, "config/hooks.yaml"), readFileSync(join(d, "config/hooks.yaml"), "utf8").replace("{ hook: entity.before.update, entities: [awesomeFile] }", "{ hook: entity.before.nope }"))],
   ["defined hook outside the plugin namespace", (d) => writeFileSync(join(d, "config/hooks.yaml"), readFileSync(join(d, "config/hooks.yaml"), "utf8").replace("name: example.after.explode", "name: other.after.explode"))],
   ["dashboard contribution calling an unknown operation", (d) => writeFileSync(join(d, "registries/dashboard/explosions.yaml"), readFileSync(join(d, "registries/dashboard/explosions.yaml"), "utf8").replace("operation: exampleListExplosions", "operation: exampleNope"))],

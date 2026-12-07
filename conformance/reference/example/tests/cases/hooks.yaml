@@ -1,4 +1,4 @@
-# Behavior cases for the example plugin. Cases with a `run` block are executable: `node harness/run-cases.mjs examples/example`
+# Behavior cases for the example plugin. Cases with a `run` block are executable: `node harness/run-cases.mjs conformance/reference/example`
 # runs them in Node and PHP and checks both give the same result.
 - id: example-001
   title: "a boring file is vetoed"

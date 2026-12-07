@@ -14,11 +14,14 @@ A backend conforms when it passes the conformance cases (`conformance/`) and run
 | System contrib (tier 4) | `<HAXCMS_ROOT>/_plugins/<id>/` | same |
 | Site plugins (tier 5) | `<site>/_plugins/<id>/` | same |
 | Deployment config: required, locked, blocked | `<HAXCMS_ROOT>/_config/plugins/plugins.yaml` | same |
-| Lock config (installed version, source, range, tested, signed), per scope | `_config/plugins/plugins.yaml` in that scope | same |
+| Lock config (installed version, source, range, tested, signed), system scope | `<HAXCMS_ROOT>/_config/plugins/plugins.yaml` | same |
+| Plugin registry and lock config, site scope | `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/plugins/plugins.yaml` | same |
 | Plugin settings (CMI), system scope | `<HAXCMS_ROOT>/_config/plugins/config/<id>.json` | same |
-| Plugin settings (CMI), site scope | `<site>/_config/plugins/config/<id>.json` | same |
+| Plugin settings (CMI), site scope | `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/plugins/config/<id>.json` | same |
 | Secret settings (never in a site folder, never in git) | `<HAXCMS_ROOT>/_config/plugins/secrets/<id>.json`; site scope under `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/plugins/<id>.secrets.json` | same |
 | Data stores | spec/04 table (`site`, `siteData`, `system`, `manifest`, `package`) | same |
+
+**A site's `_config` folder is public; private site config lives at the system level.** Everything in a site folder, its `_config` included, is cloned with the site, committed to git and copied into static builds (https://github.com/haxtheweb/issues/issues/3447). So a site's `_config` holds only portable definitions that are safe to publish: region and template entities, lineage, theme settings, and `site` stores (spec/04). Anything private about a site (its plugin registry, plugin settings, secret settings and `siteData` stores) is kept under `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/`, keyed by the site UUID so a rename cannot orphan it, and never served. A backend never builds these paths itself: it asks one resolver for a scope (`site`, `siteData`, `system`), so which side of the line a write lands on is decided in one place. A site run with no HAXcms root (a standalone site) keeps the same private tree outside the site folder; where exactly is open in https://github.com/haxtheweb/issues/issues/3447. Conformance: entities-011, entities-012.
 
 Core plugin folders are mirrored between the two backends (one folder per plugin with both `src/nodejs` and `src/php`). Work lands in Node first, then PHP passes the same cases.
 
@@ -50,6 +53,8 @@ export default {
   async tidy(ctx) {},
 };
 ```
+
+**Embedded runtimes.** A runtime that bundles HAXcms (haxcms-browser bundles haxcms-nodejs into one Worker script) cannot import a plugin's entry from a file. It bundles the entries of the plugins it ships and hands each loaded module to the backend by plugin id before the first hook fires (haxcms-nodejs: `pluginSystem.provideModule(id, module)`). The backend uses a provided module instead of importing `entry.nodejs`; the manifest and the rest of the plugin's folder are still read from the plugin's folder, and nothing else changes.
 
 Plugins that implement a contract add `contracts: { "<contract>": { <operation>: async (ctx, input) => result } }`. Core contracts are listed in `schema/core-contracts.yaml` (`import.platform`, `import.file`, `log.sink`, `privacy.export`, `privacy.delete`, `insights.check`); core calls the active implementers its dispatch rule selects.
 
@@ -120,6 +125,7 @@ A plugin that changes its data shape between versions ships one step per version
 - **Subscriptions** come from `hooks` in `plugin.yaml`. An alias (core or plugin-defined) expands to its targets with their `entities` and `changed` filters; the plugin still receives it under the name it subscribed with, and it fires once per operation.
 - **Order**: `priority` (higher first, default 0), then the loading cascade.
 - **Calling**: the platform calls the hook with `ctx`. A returned value replaces the subject for the next hook after validation against the contract's subject schema; an invalid return is discarded and logged; returning nothing leaves the subject as it is. Fields a plugin adds to a schema it did not declare in `entities` are discarded with a warning. When a later hook overwrites a field an earlier hook set, the change stands and a warning names both plugins.
+- **Core checks** each subscriber's return as well, where the hook's contract says core checks it again (the bell and What's New, for example): the backend hands its own check the returned value, the plugin's id and the subject so far, and keeps what the check answers. A check can namespace what a plugin added by its id, or refuse the change, which is discarded and logged as a refusal.
 - **Veto** (before hooks only) stops the chain and fails the operation.
 - **Errors and timeouts**: a thrown error or a timeout (before hooks 5 s by default, up to 30 s with `timeout`; detached after hooks 60 s) is logged and the chain continues with the previous subject. PHP cannot stop a running function: a PHP backend lets a subscriber that runs past its limit finish, then discards its result and logs the same time-out a Node backend logs; one that never returns is bounded by `max_execution_time`. Either way the time-out is logged and the result is not used. `detached: true` after hooks run after the response is sent; they are refused where the contract says they cannot detach.
 - **Config hooks while inactive.** A plugin's own `config.*` hooks run even while it is inactive, so it can validate the setting that would activate it.

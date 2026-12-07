@@ -15,11 +15,15 @@ import { createHash } from "node:crypto";
 import { parse } from "yaml";
 import { validateManifest } from "../scripts/manifest-schema.mjs";
 import { backendNeeds, targetFit, targetSummary, TARGETS } from "../scripts/backend-needs.mjs";
+// imported, not read from disk, so a bundle (haxcms-browser's Worker, where import.meta.url is empty) carries them
+import CORE_CONTRACTS_FILE from "../schema/core-contracts.json" with { type: "json" };
+import CORE_HOOKS from "../schema/hook-contracts.json" with { type: "json" };
+import SPEC_PACKAGE from "../package.json" with { type: "json" };
 
-const here = dirname(fileURLToPath(import.meta.url));
-const root = join(here, "..");
+// this module's folder, only where the PHP bridge needs it (Node on disk)
+const here = () => dirname(fileURLToPath(import.meta.url));
 const readAny = (p) => (p.endsWith(".json") ? JSON.parse(readFileSync(p, "utf8")) : parse(readFileSync(p, "utf8")));
-const CORE_CONTRACTS = parse(readFileSync(join(root, "schema/core-contracts.yaml"), "utf8")).contracts;
+const CORE_CONTRACTS = CORE_CONTRACTS_FILE.contracts;
 // core's shared HTML-to-pages step (haxcms-nodejs importHtmlToItems): site splits at the highest heading level and its
 // next level; branch at the highest level only; page keeps one page. Text before the first heading becomes a page
 // titled after the file, so nothing is lost.
@@ -92,8 +96,7 @@ export function readZip(b64, { match = ".*", maxEntries = 5000, maxBytes = 100 *
 // implements entries are a name or { name, accepts }
 const implEntry = (m, name) => (m.implements || []).map((e) => (typeof e === "string" ? { name: e } : e)).find((e) => e.name === name) || null;
 const contractMethod = (name, op) => camelHook(name) + op[0].toUpperCase() + op.slice(1);
-const CORE_HOOKS = JSON.parse(readFileSync(join(root, "schema/hook-contracts.json"), "utf8"));
-const SPEC_VERSION = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version;
+const SPEC_VERSION = SPEC_PACKAGE.version;
 const USER_TOKEN_REQUIRED = "X-HAXCMS-User-Token header is required for this endpoint";
 const TIERS = { "haxiam-core": 1, "haxiam-contrib": 2, "system-core": 3, "system-contrib": 4, site: 5 };
 
@@ -284,12 +287,14 @@ export class MemoryBackend {
       const m = p.manifest || {};
       const on = p.status === "active" || p.status === "inactive";
       return {
-        id: p.id, title: m.title || p.id, version: m.version || null, tier: p.tier, kind: m.kind || "plugin",
+        id: p.id, title: m.title || p.id, description: m.description || null, version: m.version || null, tier: p.tier, kind: m.kind || "plugin",
         status: p.status, reason: p.reason, enabled: on, required: m.required === true,
         unmet: p.unmet || [], limited: on ? p.limited || [] : [],
         needs: p.needs || [], targets: p.status === "refused" ? {} : targetSummary(m, p.needs || []),
         staticCapable: m.staticCapable === undefined ? !(p.needs || []).includes("backend") : m.staticCapable === true,
         dependencies: (m.dependencies || []).map((d) => d.split("@")[0]),
+        // works better with these (spec/02): a screen offers them, never turns them on
+        suggests: (m.suggests || []).map((d) => d.split("@")[0]),
         dependents: this.plugins.filter((x) => (x.status === "active" || x.status === "inactive") && (x.manifest.dependencies || []).some((d) => d.split("@")[0] === p.id)).map((x) => x.id),
       };
     });
@@ -1141,7 +1146,7 @@ export class MemoryBackend {
   // each runs here through the same ctx a Node plugin would use, and the reply goes back on stdin.
   runPhp(input, p, ctx) {
     return new Promise((resolve, reject) => {
-      const child = spawn("php", [join(here, "php/bridge.php")], { stdio: ["pipe", "pipe", "pipe"] });
+      const child = spawn("php", [join(here(), "php/bridge.php")], { stdio: ["pipe", "pipe", "pipe"] });
       let buf = "", final = "", err = "", queue = Promise.resolve();
       const txEnds = [];
       const handle = async (msg) => {
@@ -1352,7 +1357,7 @@ export class MemoryBackend {
         const r = await withTimeout(this.invoke(p, "hook", sub.name, ctx), limit, `${p.id} ${sub.name}`);
         warnings.push(...ctx.__warnings.map((w) => ({ ...w, plugin: p.id })));
         if (r.missing) continue;
-        const v = r.value;
+        let v = r.value;
         if (v && v.__veto) {
           if (phase === "after") { this.log.push({ level: "warn", plugin: p.id, message: `${sub.name}: after hooks cannot veto; ignored` }); continue; }
           return { subject: current, veto: { message: v.message, status: v.status || 409, plugin: p.id }, warnings, transaction: opts.transaction };
@@ -1361,6 +1366,12 @@ export class MemoryBackend {
         if (v !== undefined && v !== null) {
           const req = opts.entity && name.startsWith("entity.") ? this.requiredFieldsFor(opts.entity) : null;
           if (req && typeof v === "object" && req.some((f) => !(f in v))) { this.log.push({ level: "warn", plugin: p.id, message: `${sub.name}: returned ${opts.entity} is missing required fields; discarded` }); continue; }
+          // core's own check of what one subscriber returned, with that plugin's id (spec/06 core checks): it answers
+          // the value to keep, or null to discard this subscriber's change
+          if (typeof opts.check === "function") {
+            v = opts.check(v, p.id, structuredClone(current));
+            if (v === undefined || v === null) { this.log.push({ level: "warn", plugin: p.id, message: `${sub.name}: core refused what ${p.id} returned` }); continue; }
+          }
           if (v && typeof v === "object" && current && typeof current === "object" && !Array.isArray(v)) {
             for (const k of Object.keys(v)) {
               if (JSON.stringify(v[k]) !== JSON.stringify(current[k])) {
@@ -1390,9 +1401,34 @@ export class MemoryBackend {
     const before = await this.fire("render.before", ctx0);
     if (before.respond !== undefined) return { html: before.respond, cached: true };
     let c = before.subject;
+    c.head.push(await this.describe(page, mode));
     for (const stage of ["render.before.head", "render.after.head", "render.before.content", "render.after.content", "render.before.body", "render.after.body"]) c = (await this.fire(stage, c)).subject;
     c.html = `<!doctype html><html><head>${c.head.join("")}</head><body>${c.body.start.join("")}<main>${c.content}</main>${c.body.end.join("")}</body></html>`;
     c = (await this.fire("render.after", c)).subject;
     return { html: c.html, cached: false };
+  }
+
+  // the site's machine-readable description (spec/06 describe.*): core's schema.org graph, which plugins may extend,
+  // written into the head as JSON a hook cannot break out of. A public site says it is free to read; a plugin that
+  // sells something adds its own Offers, or changes that one
+  async describe(page, mode) {
+    const url = `https://${this.site.name}.example/`;
+    const priv = !!(this.site.private);
+    const webSite = { "@type": "WebSite", "@id": `${url}#website`, url, name: this.site.name };
+    if (!priv) {
+      webSite.isAccessibleForFree = true;
+      webSite.offers = { "@type": "Offer", price: "0", priceCurrency: "USD", availability: "https://schema.org/InStock", url, description: "Free to read; no account or payment needed." };
+    }
+    const graph = [webSite];
+    if (page) graph.push({ "@type": "WebPage", "@id": `${url}${page.slug || page.id}#webpage`, url: `${url}${page.slug || page.id}`, isPartOf: { "@id": webSite["@id"] } });
+    const subject = { siteId: this.site.id, page: page ? { id: page.id, slug: page.slug || null } : null, mode, private: priv, graph };
+    const out = (await this.fire("describe.before", subject)).subject;
+    // core keeps a changed graph only while it is still a list of typed nodes
+    const ok = out && Array.isArray(out.graph) && out.graph.every((n) => n && typeof n === "object" && !Array.isArray(n) && typeof n["@type"] === "string");
+    if (!ok) this.log.push({ level: "warn", plugin: "core", message: "describe.before: a hook returned a graph that is not a list of typed nodes; core's graph is used" });
+    const final = { ...subject, graph: ok ? out.graph : graph };
+    await this.fire("describe.after", final);
+    const json = JSON.stringify({ "@context": "https://schema.org", "@graph": final.graph }).replace(/</g, "\\u003c");
+    return `<script type="application/ld+json">${json}</script>`;
   }
 }
