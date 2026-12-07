@@ -1,0 +1,5 @@
+{
+  "configure": [
+    { "property": "publishableKey", "title": "Stripe publishable key", "description": "From the Stripe dashboard, Developers, then API keys. Starts with pk_live_ or pk_test_. Never a secret key (sk_ or rk_). Every Stripe buy button on this site uses it.", "inputMethod": "textfield", "required": true }
+  ]
+}
