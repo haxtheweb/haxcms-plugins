@@ -120,13 +120,15 @@ async function runChild(pluginDir) {
     const base = runtime.baseUrl;
     // Settings: required settings would leave a plugin inactive and its routes
     // unreachable. The values its own test cases use (run.settings) are written to
-    // <HAXCMS_ROOT>/_config/plugins/config/<id>.json, where the deployment keeps them.
+    // the plugin's system record on the plugin entity, <systemConfig>/plugins/<id>.json
+    // (spec/03, The plugin registry), as a settings save would leave them.
+    const systemConfig = runtime.runtimeConfigRoot || path.join(runtime.runtimeRoot, "_config");
     for (const dir of [pluginDir, ...deps.dirs]) {
       const seeded = caseSettings(dir);
       if (!Object.keys(seeded.settings).length) continue;
-      const cfgDir = path.join(runtime.runtimeRoot, "_config", "plugins", "config");
-      fs.mkdirSync(cfgDir, { recursive: true });
-      fs.writeFileSync(path.join(cfgDir, `${seeded.id}.json`), JSON.stringify(seeded.settings, null, 2));
+      const recordDir = path.join(systemConfig, "plugins");
+      fs.mkdirSync(recordDir, { recursive: true });
+      fs.writeFileSync(path.join(recordDir, `${seeded.id}.json`), JSON.stringify({ settings: seeded.settings }, null, 2) + "\n");
       if (dir === pluginDir) notes.push(`settings from its test cases: ${Object.keys(seeded.settings).join(", ")}`);
     }
     const authHeaders = {

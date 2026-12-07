@@ -15,7 +15,7 @@ Part of the HAXcms plugin specification (decision source: https://github.com/hax
 Load order is the reverse (lowest first), and a higher tier wins on a name collision.
 
 - **Enabled by default** means core and required, nothing else: required core plugins are always on; every other plugin, core or not, is off until enabled (when `google-analytics` is extracted it ships in core but is opt-in). There is no `defaultEnabled` key. Enabling a plugin on every site at once is a CLI convenience (`hax plugin enable <id> --all-sites`), not a manifest setting.
-- **Required** is for core plugins only. A contrib plugin cannot declare itself required; an administrator locks it in deployment config (`_config/plugins/plugins.yaml`, `locked: true`), and the dashboard shows it as required. The opposite is `blocked: true`: the plugin cannot be enabled anywhere in that deployment, shown with the reason (HAXiam blocks the MCP plugin this way until it is tested further). A dependency can also make a plugin needed by another plugin.
+- **Required** is for core plugins only. A contrib plugin cannot declare itself required; an administrator locks it in deployment config (`<systemConfig>/plugins/plugins.yaml`, its `locked` list), and the dashboard shows it as required. The opposite is the `blocked` list: the plugin cannot be enabled anywhere in that deployment, shown with the reason (HAXiam blocks the MCP plugin this way until it is tested further). A dependency can also make a plugin needed by another plugin.
 - **Required plugins cannot be disabled or supplanted.** For other plugins, a same-named plugin at a higher tier loads in priority and the loader warns (log plus a registry entry). A core importer cannot be overridden by a plugin.
 - **Auth** may be supplied only by the highest-order context of the deployment profile: HAXiam when `haxiam-managed`, the system when `self-hosted-multi-site`, the site itself only when `single-site`. A site plugin never supplies auth in a multi-site or multi-tenant deployment. Delegated access (the `oauth` plugin issuing tokens for what an already signed-in person may do) is not auth in this sense: it signs no one in (spec/05, OAuth).
 - **Enablement** happens in the system dashboard (plugin list: tier, version, enabled, required, locked, lifecycle, warnings), per site where applicable, and from the CLI. Enabling a plugin auto-enables its dependencies after confirmation (`--y` in the CLI). Disabling a plugin that others depend on is refused (409 with the dependents), and the dashboard shows the dependency in both directions (A requires B, so B cannot be disabled until A is), as Drupal's module list does. If anything fails while enabling (install hook, upgrade step, dependency check), the plugin is turned back off with the reason recorded; no rollback of partial store changes is specified, because failures there are expected to be rare. Disabling a plugin that supplies a theme still in use by any site is also refused (409 listing the sites): the theme must be changed first. This is one reason themes can ship as stand-alone `pack` plugins instead of inside a larger plugin. A plugin that was only enabled because of a dependent is not auto-disabled when the dependent goes away; the dashboard marks it "enabled, not in use" and suggests disabling.
@@ -40,18 +40,29 @@ Load order is the reverse (lowest first), and a higher tier wins on a name colli
 
 Core keeps track of every installed plugin in one place per scope, and every surface (dashboard, CLI, agents, the publish step) reads that instead of looking at folders.
 
-**What is stored.** One `plugins.yaml` per scope (`schema/plugin-registry.schema.json`): the system's at `<HAXCMS_ROOT>/_config/plugins/plugins.yaml`, and each site's at `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/plugins/plugins.yaml`. A site's registry is kept at the system level, never in the site folder: a site's own `_config` folder is public (it is cloned, committed to git and published by static builds, https://github.com/haxtheweb/issues/issues/3447), and the registry records who enabled what and when (spec/13, Where things live):
+**What is stored.** Each plugin has one record per scope on the plugin entity, a config entity in HAXcms's entity layer (https://github.com/haxtheweb/json-outline-schema/blob/master/ENTITIES.md#the-plugin-entity, `schema/plugin-record.schema.json`): the system's at `<systemConfig>/plugins/<id>.json`, and a site's at `<systemConfig>/siteData/<siteUuid>/plugins/<id>.json`. `<systemConfig>` is HAXcms's system config folder (spec/13, Where things live). A site's records are kept at the system level, never in the site folder: a site's own `_config` folder is public (it is cloned, committed to git and published by static builds, https://github.com/haxtheweb/issues/issues/3447), and a record says who enabled what and when. One record per plugin means enabling or setting one plugin never rewrites another's, and every write is atomic and inside the site or system write lock.
+
+```json
+{
+  "enabled": true,
+  "version": "26.11.1",
+  "enabledAt": "2026-11-16T21:00:00.000Z",
+  "by": "btopro",
+  "settings": { "question": "Which era next?" }
+}
+```
+
+`enabled` is what core recorded on enable (`version`, `enabledAt` and `by` with it) and disable (`false`; the settings stay, so enabling it again finds them). `settings` holds the plugin's non-secret settings for that scope (spec/07); secret fields are never in a record. A record with settings and no `enabled: true` is not enabled.
+
+The deployment's policy is not a plugin record: `<systemConfig>/plugins/plugins.yaml` (`schema/plugin-deployment.schema.json`) holds `locked` (enabled, and cannot be turned off here or in any site) and `blocked` (cannot be enabled anywhere in this deployment). Core only reads it; the deployment writes it.
 
 ```yaml
 version: 1
-enabled: [announcements, quick-poll]   # ids enabled in this scope; required and locked plugins are on without being listed
-locked: []                             # deployment config: enabled, and cannot be turned off here or in any site
-blocked: [mcp]                         # deployment config: cannot be enabled anywhere in this deployment
-plugins:                               # what core recorded when each was enabled
-  quick-poll: { version: 26.11.1, enabledAt: "2026-11-16T21:00:00Z", by: btopro }
+locked: []
+blocked: [mcp]
 ```
 
-A site's file lists what that site turned on in addition to the system's list. A plugin is enabled for a site when the system list or that site's list names it, unless the deployment blocked it.
+A plugin is enabled for a site when its system record or that site's record says `enabled: true`, or the deployment locks it, unless the deployment blocked it.
 
 **What is served.** `GET /system/api/v1/plugins` (both credentials) and `GET /x/api/v1/plugins` (site credentials, for that site) return one entry per installed plugin:
 

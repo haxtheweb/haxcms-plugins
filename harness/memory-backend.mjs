@@ -281,7 +281,7 @@ export class MemoryBackend {
     return view;
   }
   // The plugin registry (spec/03): one entry per installed plugin with what the system needs to keep track of it.
-  // Backends serve it at GET .../plugins and keep the enabled list it reflects in _config/plugins/plugins.yaml.
+  // Backends serve it at GET .../plugins; what is enabled is each plugin's record on the plugin entity (spec/03).
   registry() {
     return this.plugins.map((p) => {
       const m = p.manifest || {};
