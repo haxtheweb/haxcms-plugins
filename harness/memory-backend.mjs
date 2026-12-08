@@ -247,6 +247,8 @@ export class MemoryBackend {
       const fit = targetFit(m, p.needs, this.target);
       p.targetUnmet = fit.unmet;
       p.limited = fit.limited;
+      // traces are for core and system plugins (spec/06, Traces): a site plugin that asks runs without one
+      if (p.tier === "site" && (m.hooks || []).some((h) => h && h.trace === true)) p.limited = [...p.limited, { key: "hook.trace", message: "Traces are for core and system plugins; this site plugin gets no trace." }];
       if (api) {
         for (const [path, verbs] of Object.entries(api.paths || {})) for (const [verb, op] of Object.entries(verbs)) {
           if (!op || !op.operationId) continue;
@@ -695,6 +697,8 @@ export class MemoryBackend {
     if (before.veto) return { status: before.veto.status || 409, body: { error: before.veto.message } };
     const prev = { ...p.settings };
     p.settings = { ...before.subject.values };
+    // the plugin's record (spec/03): one JSON document per plugin in the system config folder
+    this.trace("write", { scope: "system", path: `plugins/${id}.json` });
     for (const k of Object.keys(values)) p.explicit.add(k);
     await this.fire("config.after.save", { ...before.subject }, { previous: prev, configOf: id });
     if (p.status === "active" || p.status === "inactive") await this.refreshStatus(p);
@@ -719,6 +723,12 @@ export class MemoryBackend {
   }
   writeStore(p, id, value) {
     if (p.stores[id] && p.stores[id].scope === "package") throw new Error(`${p.id}: store "${id}" is read-only (package scope)`);
+    if (this.currentTx && this.currentTx.__trace && p.stores[id]) {
+      const place = this.storePlace(p, id);
+      // the resolver decides where a site-bound store goes; without a site there is nowhere, and nothing is written
+      if (SITE_SCOPES.includes(p.stores[id].scope) && !this.site) { this.trace("write", { ...place, result: "refused" }); }
+      else { if (SITE_SCOPES.includes(p.stores[id].scope)) this.trace("resolve", { scope: place.scope }); this.trace("write", place); }
+    }
     if (p.storeOverrides) delete p.storeOverrides[id];
     if (p.stores[id] && p.stores[id].scope === "manifest") { this.requireSite(`${p.id}: store "${id}" (manifest scope)`); this.bump("site", this.site.id); const site = this.records.site[this.site.id]; site.metadata = site.metadata || {}; site.metadata.plugins = site.metadata.plugins || {}; site.metadata.plugins[p.id] = { ...(site.metadata.plugins[p.id] || {}), [id]: structuredClone(value) }; return; }
     this.memory.set(this.storeKey(p, id), structuredClone(value));
@@ -734,12 +744,16 @@ export class MemoryBackend {
     let release;
     const mine = before.then(() => new Promise((r) => { release = r; }));
     this.storeLocks.set(key, mine);
+    const waitFrom = Date.now();
     await before;
+    const place = this.currentTx && this.currentTx.__trace ? this.storePlace(p, id) : null;
+    if (place) this.trace("lock", { lock: "acquired", scope: place.scope, path: place.path, waitedMs: Date.now() - waitFrom });
     try {
       const next = await fn(this.readStore(p, id));
       if (next !== undefined) this.writeStore(p, id, next);
       return next === undefined ? this.readStore(p, id) : structuredClone(next);
     } finally {
+      if (place) this.trace("lock", { lock: "released", scope: place.scope, path: place.path });
       release();
       if (this.storeLocks.get(key) === mine) this.storeLocks.delete(key);
     }
@@ -795,7 +809,8 @@ export class MemoryBackend {
       warn: (message, severity = "warning") => { warnings.push({ message, severity }); },
       respond: (html) => ({ __respond: html }),
       settings: Object.freeze(backend.effectiveSettings(p)),
-      storage: { read: async (id) => backend.readStore(p, id), write: async (id, v) => backend.writeStore(p, id, v), update: async (id, fn) => backend.updateStore(p, id, fn) },
+      // a plugin's own read is traced here, not in readStore, which core also uses to hand state to other runtimes
+      storage: { read: async (id) => { if (backend.currentTx && backend.currentTx.__trace && p.stores[id]) backend.trace("read", backend.storePlace(p, id)); return backend.readStore(p, id); }, write: async (id, v) => backend.writeStore(p, id, v), update: async (id, fn) => backend.updateStore(p, id, fn) },
       package: {
         read: async (path, { binary = false } = {}) => {
           const full = normalize(join(p.dir, path));
@@ -1020,9 +1035,17 @@ export class MemoryBackend {
     const before = await this.fire(`entity.before.${op}`, { ...record, id }, { entity: type, previous });
     if (before.veto) return { record: previous || null, veto: before.veto, warnings: before.warnings || [] };
     const metaWarnings = this.checkPluginMetadata(type, before.subject);
+    const tracing = this.currentTx && this.currentTx.__trace;
+    const place = tracing ? this.entityPlace(type, before.subject) : null;
+    // site records are written under the site's write lock (spec/04)
+    if (place && place.scope === "site") this.trace("lock", { lock: "acquired", scope: "site", waitedMs: 0 });
     store[id] = structuredClone(before.subject);
     this.bump(type, id);
     await this.writeToDisk(type, store[id]); // a host may write asynchronously
+    if (place) {
+      this.trace("write", { entity: type, id: String(id), ...place });
+      if (place.scope === "site") this.trace("lock", { lock: "released", scope: "site" });
+    }
     const after = await this.fire(`entity.after.${op}`, structuredClone(store[id]), { entity: type, previous });
     // before-hook warnings travel back to whoever saved (the editor shows them; spec/06)
     return { record: after.subject, warnings: [...(before.warnings || []), ...metaWarnings] };
@@ -1034,8 +1057,14 @@ export class MemoryBackend {
     if (!previous) return { deleted: false };
     const before = await this.fire("entity.before.delete", structuredClone(previous), { entity: type });
     if (before.veto) return { deleted: false, veto: before.veto };
+    const place = this.currentTx && this.currentTx.__trace ? this.entityPlace(type, previous) : null;
+    if (place && place.scope === "site") this.trace("lock", { lock: "acquired", scope: "site", waitedMs: 0 });
     delete store[id];
     this.bump(type, id);
+    if (place) {
+      this.trace("delete", { entity: type, id: String(id), ...place });
+      if (place.scope === "site") this.trace("lock", { lock: "released", scope: "site" });
+    }
     await this.fire("entity.after.delete", structuredClone(previous), { entity: type });
     return { deleted: true };
   }
@@ -1110,6 +1139,40 @@ export class MemoryBackend {
     }
   }
 
+  // ---- traces (spec/06, Traces) ----
+  // A trace is recorded only while an active core or system plugin subscribes to transaction.after.end with
+  // trace: true; with none, nothing below does any work. Events never hold bodies, header values, tokens, secret
+  // settings, content, user names or absolute paths: only kinds, hook names, plugin ids, entity types and ids,
+  // scopes, paths relative to their scope's root, lock steps and statuses.
+  traceWanted() {
+    return this.plugins.some((p) => p.status === "active" && p.tier !== "site" && (p.manifest.hooks || []).some((h) => h && h.name === "transaction.after.end" && h.trace === true));
+  }
+  trace(kind, fields = {}) {
+    const tx = this.currentTx;
+    const events = tx && tx.__trace;
+    if (!events) return;
+    const ev = { seq: events.length, ms: Math.max(0, Date.now() - tx.__traceStart), kind };
+    for (const [k, v] of Object.entries(fields)) if (v !== undefined && v !== null) ev[k] = v;
+    events.push(ev);
+  }
+  // where a store lives, relative to its scope's root (spec/04): the scope and path a trace names
+  storePlace(p, id) {
+    const s = p.stores[id] || { scope: "system", file: `${id}.json` };
+    const file = s.file || `${id}.json`;
+    if (s.scope === "site") return { scope: "site", path: `_config/data/${p.id}/${file}` };
+    if (s.scope === "manifest") return { scope: "site", path: "site.json" };
+    if (s.scope === "package") return { scope: "package", path: `data/${file}` };
+    if (s.scope === "system") return { scope: "system", path: `systemData/${p.id}/${file}` };
+    return { scope: s.scope, path: `${p.id}/${file}` };
+  }
+  // where a core record lives, relative to the site folder; a host with real files answers its own
+  entityPlace(type, record) {
+    if (type === "page") return { scope: "site", path: record && typeof record.location === "string" && record.location ? record.location : `pages/${record && record.id}/index.html` };
+    if (type === "site") return { scope: "site", path: "site.json" };
+    if (type === "file") return { scope: "site", path: `files/${record && (record.name || record.id)}` };
+    return { scope: this.site ? "siteData" : "system", path: `entities/${type}/${record && record.id}.json` };
+  }
+
   // ---- transactions (spec/06): nested ones join the outer one ----
   // atomic (opt-in): every record, store and site file the transaction wrote is put back if it fails, and no commit is
   // made; the default stays as before (writes that happened stay), which is what the outline editor relies on
@@ -1119,6 +1182,12 @@ export class MemoryBackend {
       return fn(this.currentTx);
     }
     const tx = { id: `t${this.log.length}-${Date.now()}`, origin, bulk, atomic, operations: [], marks: {} };
+    // the trace is not part of the transaction object plugins see: only a trace subscriber is handed it
+    if (this.traceWanted()) {
+      Object.defineProperty(tx, "__trace", { value: [], enumerable: false });
+      Object.defineProperty(tx, "__traceStart", { value: Date.now(), enumerable: false });
+    }
+    const op = String(origin).startsWith("operation:") ? String(origin).slice("operation:".length) : undefined;
     const snap = atomic ? { records: structuredClone(this.records), memory: new Map([...this.memory].map(([k, v]) => [k, structuredClone(v)])), revs: new Map(this.revs), managed: new Map(this.managed), files: new Map() } : null;
     Object.defineProperty(tx, "__snap", { value: snap, enumerable: false });
     this.currentTx = tx;
@@ -1130,10 +1199,12 @@ export class MemoryBackend {
       for (const [full, before] of snap.files) { if (before === null) rmSync(full, { force: true }); else { mkdirSync(dirname(full), { recursive: true }); writeFileSync(full, before); } }
       tx.ok = false; tx.failed = { message, status };
       tx.marks = {}; // marked work (a commit, a reindex) is dropped with the writes
+      this.trace("response", { op, status });
       await this.fire("transaction.after.end", tx, { transaction: tx });
       const e = new Error(message); e.rolledBack = true; e.status = status; throw e;
     };
     try {
+      this.trace("request", { op });
       await this.fire("transaction.before.start", tx, { transaction: tx });
       await this.fire("transaction.after.start", tx, { transaction: tx });
       let result;
@@ -1142,6 +1213,7 @@ export class MemoryBackend {
       const end = await this.fire("transaction.before.end", tx, { transaction: tx });
       if (atomic && end.veto) return await rollBack(end.veto.message, end.veto.status || 409);
       tx.ok = !end.veto;
+      this.trace("response", { op, status: tx.ok ? 200 : (end.veto && end.veto.status) || 409 });
       await this.fire("transaction.after.end", tx, { transaction: tx });
       return result;
     } finally {
@@ -1397,6 +1469,19 @@ export class MemoryBackend {
   async fire(name, subject, opts = {}) {
     let current = structuredClone(subject);
     const warnings = [];
+    // a trace event for this hook: which plugins ran and how it ended (spec/06, Traces); transaction.after.end
+    // is the delivery, not part of the trace
+    const traced = name !== "transaction.after.end" && this.currentTx && this.currentTx.__trace;
+    const ran = [];
+    let traceResult = "ok";
+    const traceEnd = () => {
+      if (!traced) return;
+      const entityId = opts.entity && current && typeof current === "object" && current.id !== undefined ? String(current.id) : undefined;
+      if (warnings.length && traceResult === "ok") traceResult = "warn";
+      this.trace("hook", { hook: name, result: traceResult, plugins: ran.slice(), entity: opts.entity, id: entityId });
+    };
+    // only a core or system subscriber that asked for it is handed the trace
+    const fullTrace = name === "transaction.after.end" && subject && subject.__trace ? subject.__trace : null;
     const setBy = {}; // top-level field -> plugin that last set it
     const phase = (this.hookContract(name) || {}).phase || (name.includes(".after") || name.endsWith(".after") ? "after" : "before");
     for (const { p, sub } of this.subscribers(name, { ...opts, subject })) {
@@ -1406,18 +1491,24 @@ export class MemoryBackend {
       this.running = this.running || new Set();
       if (this.running.has(key)) { this.log.push({ level: "info", plugin: p.id, message: `${sub.name}: not re-entered while it is already running` }); continue; }
       this.running.add(key);
-      const ctx = this.makeCtx(p, { subject: structuredClone(current), previous: opts.previous, transaction: opts.transaction, entityType: opts.entity });
+      const handed = structuredClone(current);
+      if (fullTrace && sub.trace === true && p.tier !== "site" && handed && typeof handed === "object") handed.trace = structuredClone(fullTrace);
+      const ctx = this.makeCtx(p, { subject: handed, previous: opts.previous, transaction: opts.transaction, entityType: opts.entity });
       try {
         const limit = sub.timeout || this.hookTimeout;
         const r = await withTimeout(this.invoke(p, "hook", sub.name, ctx), limit, `${p.id} ${sub.name}`);
         warnings.push(...ctx.__warnings.map((w) => ({ ...w, plugin: p.id })));
         if (r.missing) continue;
+        ran.push(p.id);
         let v = r.value;
         if (v && v.__veto) {
           if (phase === "after") { this.log.push({ level: "warn", plugin: p.id, message: `${sub.name}: after hooks cannot veto; ignored` }); continue; }
+          traceResult = "veto";
+          traceEnd();
           return { subject: current, veto: { message: v.message, status: v.status || 409, plugin: p.id }, warnings, transaction: opts.transaction };
         }
-        if (v && v.__respond !== undefined) return { subject: current, respond: v.__respond, warnings };
+        if (v && v.__respond !== undefined) { traceEnd(); return { subject: current, respond: v.__respond, warnings }; }
+        if (fullTrace && v && typeof v === "object" && "trace" in v) { v = { ...v }; delete v.trace; }
         if (v !== undefined && v !== null) {
           const req = opts.entity && name.startsWith("entity.") ? this.requiredFieldsFor(opts.entity) : null;
           if (req && typeof v === "object" && req.some((f) => !(f in v))) { this.log.push({ level: "warn", plugin: p.id, message: `${sub.name}: returned ${opts.entity} is missing required fields; discarded` }); continue; }
@@ -1444,6 +1535,7 @@ export class MemoryBackend {
         this.running.delete(key);
       }
     }
+    traceEnd();
     return { subject: current, warnings, transaction: opts.transaction };
   }
 

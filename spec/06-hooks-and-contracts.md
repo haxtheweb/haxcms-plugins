@@ -242,7 +242,7 @@ Conformance: `hook-100` to `hook-103`.
 
 A trace is the ordered record of what one transaction did, from the request to the response, including the work below the hooks: which scope the resolver gave each write, when the site lock was taken and released, and which files were read and written. It exists so a person can watch real requests move through the system (the architecture visualization replays traces) and so conformance can compare what a backend did with what it should have done.
 
-**Who gets one.** A `transaction.after.end` subscription that sets `trace: true` also receives `ctx.subject.trace`. Only core and system-tier plugins may ask; a site-tier subscription with `trace: true` is reported as `limited` and gets no trace. With no such subscription enabled, core records nothing, so the no-plugin path does no extra work (`hook-105`).
+**Who gets one.** A `transaction.after.end` subscription that sets `trace: true` also receives `ctx.subject.trace`; no other subscriber is handed it, and a subscriber that returns it is not taken as a change to the subject. Only core and system-tier plugins may ask; a site-tier subscription with `trace: true` runs without one and the registry lists it under `limited` with the key `hook.trace` (`hook-108`). With no such subscription active, core keeps no recorder, so the no-plugin path does no extra work (`hook-105`).
 
 **What an event holds.** Events are plain objects in the order they happened:
 
@@ -259,8 +259,18 @@ A trace is the ordered record of what one transaction did, from the request to t
 | `lock` | `acquired` or `released`, with `waitedMs` (`lock` events) |
 | `status` | the HTTP status (`response` events) |
 
+**What is recorded.** Every event happens inside the transaction, between `request` (first) and `response` (last); `transaction.after.end`, which delivers the trace, is not in it.
+
+- **`hook`**: one event for every hook fired inside the transaction, whether or not anything subscribed, so a trace shows the order hooks fire in. `plugins` lists the subscribers that ran, in order (empty when none did); `result` is `veto` when one vetoed, `warn` when one warned, otherwise `ok`.
+- **`read`, `write`, `delete`**: each file core or a plugin touches, as a path relative to the root of its `scope`. The roots are the site folder (`site`); `<system config>/siteData/<site uuid>` (`siteData`); the system config folder (`system`), where a plugin's record is `plugins/<id>.json` and its system stores are `systemData/<id>/<file>`; and the plugin's folder (`package`). A plugin's site store is `_config/data/<id>/<file>` under the site folder and its siteData store `<id>/<file>`. A plugin's own reads are recorded when it reads through `ctx.storage`.
+- **`resolve`**: before a write to a site-bound store, the scope the storage resolver gave it.
+- **`lock`**: the site write lock around writes to the site folder, and the queue lock of `ctx.storage.update`, each `acquired` (with `waitedMs`) and then `released`.
+- **`response`**: `status` is the transaction's outcome: 200, or the status of the veto or failure that ended it.
+
+A write that would land outside its scope is recorded as a `write` with `result: "refused"`, and nothing is written.
+
 **What it never holds.** No request or response bodies, no header values or tokens, no secret settings, no page or template content, no user names or emails, and no absolute paths. A site is named by its UUID. A path that would land outside its scope is recorded as `refused` before anything is written, which is how the rule that nothing private is written under a site folder shows up in a trace.
 
-**Same in both backends.** For the same request on the same fixture, haxcms-nodejs and haxcms-php produce the same events apart from `ms` and `waitedMs`, so a parity check can compare traces directly (`hook-106`, `hook-107`).
+**Same in both backends.** For the same request on the same fixture, haxcms-nodejs and haxcms-php produce the same events apart from `ms` and `waitedMs`, so a parity check can compare traces directly (`hook-106`, `hook-107`). The reference engine records them the same way (`harness/memory-backend.mjs`), and a backend whose host extends it inherits the hook, lock and store events; it adds the events for the files it really writes.
 
 **Format.** Exported as newline-delimited JSON, one transaction per line: `{ "trace": "<transaction id>", "origin": "...", "site": "<uuid>", "events": [...] }`.

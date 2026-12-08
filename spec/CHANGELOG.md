@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### Traces are recorded (0.1.0 draft)
+- Change: the reference engine records the spec/06 trace for a transaction while a core or system plugin subscribes to `transaction.after.end` with `trace: true`, and hands it to that subscriber only. spec/06 now says what is recorded: one `hook` event per hook fired (with the plugins that ran), file events with scope-relative paths and the scope roots, `resolve` before site-bound writes, the site lock and the `ctx.storage.update` lock, a `response` with the transaction's status, and `result: "refused"` for a write outside its scope. A site-tier plugin that asks is listed under `limited` (`hook.trace`). Work for the backends: https://github.com/haxtheweb/issues/issues/3485.
+- Upgrade recipe: nothing changes for a plugin. A backend records the same events in its host (haxcms-nodejs inherits the reference's hook, lock and store events) and adds the files it writes.
+- Fixture: conformance/fixtures/fx-trace and fx-trace-plain; conformance/cases/hooks.yaml hook-105 to hook-108 (105 to 107 were prose).
+
 ### Configure for a plugin waiting on a setting (0.1.0 draft)
 - Change: spec/07 7.1a step 6 gives an inactive plugin with a settings form a Configure button too. Inactive usually means a requirement is unmet, most often a setting such as an API key, and the plugin's page is the only place to fill it in; the screen is still drawn only while the plugin is active. The workbench does this in https://github.com/haxtheweb/webcomponents/pull/1761.
 - Upgrade recipe: nothing changes for a plugin. A workbench offers Configure when `status` is `inactive` and `settingsForm` is true.
