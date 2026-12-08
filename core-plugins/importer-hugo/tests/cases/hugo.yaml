@@ -176,3 +176,31 @@
         expect: { contains: [importer-hugo, importer-astro, importer-grav], notContains: [importer-jekyll] }
       - implementers: { name: import.platform, surface: cli }
         expect: { notContains: [importer-jekyll] }
+- id: importer-hugo-005
+  title: "turning the importer on needs its two hidden helpers on first; they cannot be turned off under it"
+  given: "importer-hugo with import-frontmatter and import-source (both hidden), all on"
+  when: "turn the helpers off (refused), the importer off, the helpers off; offer the import choices; turn the importer on (refused, naming the helpers); the helpers on; the importer on"
+  then: "a helper is not turned off while the importer depends on it; the importer is not offered while off; turning it on names both helpers, the way a screen asks before turning them on with it; once they are on it turns on and is offered, and the helpers never are"
+  run:
+    with: [core-plugins/import-frontmatter, core-plugins/import-source]
+    steps:
+      - disable: import-source
+        expect: { status: 409, body: { dependents: [importer-hugo] }, status_of: { import-source: active } }
+      - disable: importer-hugo
+        expect: { status: 200 }
+      - disable: import-source
+        expect: { status: 200 }
+      - disable: import-frontmatter
+        expect: { status: 200 }
+      - choices: admin
+        expect: { notContains: [importer-hugo, import-source, import-frontmatter] }
+      - enable: importer-hugo
+        expect: { status: 409, body: { dependencies: [import-frontmatter, import-source] }, status_of: { importer-hugo: disabled } }
+      - enable: import-frontmatter
+        expect: { status: 200, status_of: { import-frontmatter: active } }
+      - enable: import-source
+        expect: { status: 200, status_of: { import-source: active } }
+      - enable: importer-hugo
+        expect: { status: 200, status_of: { importer-hugo: active } }
+      - choices: admin
+        expect: { body: { import.platform: [{ id: importer-hugo, title: Import from Hugo, input: [url, upload], uploads: [.zip] }] }, notContains: [import-source, import-frontmatter] }

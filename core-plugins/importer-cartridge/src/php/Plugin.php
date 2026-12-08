@@ -1,8 +1,22 @@
 <?php
 // Common Cartridge importer (PHP). Mirrors src/nodejs/index.js.
 class ImporterCartridgePlugin {
-  const KINDS = ['syllabus', 'page', 'assignment', 'discussion', 'announcement', 'quiz', 'link'];
-  const GROUPS = [['assignment', 'Assignments'], ['discussion', 'Discussions'], ['announcement', 'Announcements'], ['quiz', 'Quizzes'], ['link', 'Links']];
+  // announcements are not imported: dated messages to one class have no place in a site yet; they are counted in
+  // stats.skipped.announcement (an announcement entity type is a follow-up)
+  const KINDS = ['syllabus', 'page', 'assignment', 'discussion', 'quiz', 'link'];
+  const GROUPS = [['assignment', 'Assignments'], ['discussion', 'Discussions'], ['quiz', 'Quizzes'], ['link', 'Links']];
+  // QTI question types (Canvas question_type or IMS CC cc_profile) and the HAX question element each becomes
+  const QTYPES = [
+    'multiple_choice_question' => 'mc', 'cc.multiple_choice.v0p1' => 'mc',
+    'multiple_answers_question' => 'ma', 'cc.multiple_response.v0p1' => 'ma',
+    'true_false_question' => 'tf', 'cc.true_false.v0p1' => 'tf',
+    'short_answer_question' => 'sa', 'cc.fib.v0p1' => 'sa', 'cc.pattern_match.v0p1' => 'sa',
+    'numerical_question' => 'num',
+    'matching_question' => 'match',
+    'fill_in_multiple_blanks_question' => 'fimb',
+    'multiple_dropdowns_question' => 'dd',
+    'text_only_question' => 'text',
+  ];
   const MEDIA = '\\.(png|jpe?g|gif|webp|svg|pdf|mp3|m4a|mp4|webm|vtt|srt|docx?|pptx?|xlsx?|csv|txt)$';
   // ---- HTML clean-up by scanning, not by regex replacement (twin of the helpers in src/nodejs/index.js) ----
   // the ">" closing the tag that opens at $lt (quoted attribute values may hold ">"); -1 when it never closes, -2
@@ -171,12 +185,171 @@ class ImporterCartridgePlugin {
     return array_values(array_filter($out, function ($n) { return $n['title'] !== ''; }));
   }
 
+  // ---- Quizzes: QTI 1.2 items become HAX question elements (twin of the helpers in src/nodejs/index.js) ----
+  private static function escAttr($s) {
+    return str_replace(['&', '"', '<', '>'], ['&amp;', '&quot;', '&lt;', '&gt;'], (string) $s);
+  }
+  // a number as the shortest text that reads back the same, integers without a decimal point (as JavaScript writes it)
+  private static function num($n) {
+    $n = $n + 0;
+    if (is_float($n) && floor($n) === $n && abs($n) < 1e15) { return (string) (int) $n; }
+    return is_int($n) ? (string) $n : json_encode($n);
+  }
+  // a QTI value as a number, or null when it is empty or not numeric
+  private static function toNum($v) {
+    $v = trim((string) ($v ?? ''));
+    return preg_match('/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/', $v) ? (float) $v : null;
+  }
+  private static function mattext($xml) {
+    return preg_match('/<mattext\b[^>]*>([\s\S]*?)<\/mattext>/', (string) ($xml ?? ''), $m) ? trim(self::decode($m[1])) : '';
+  }
+  private static function qtiType($item) {
+    return preg_match('/<fieldlabel>\s*(question_type|cc_profile)\s*<\/fieldlabel>\s*<fieldentry>([^<]*)<\/fieldentry>/', $item, $m) ? trim($m[2]) : '';
+  }
+  /** What the item's scoring conditions accept: [pairs => [[respident, value]], gte, lte]; values under <not> left out. */
+  private static function qtiCorrect($item) {
+    $out = ['pairs' => [], 'gte' => null, 'lte' => null];
+    preg_match_all('/<respcondition\b[^>]*>([\s\S]*?)<\/respcondition>/', (string) $item, $conds, PREG_SET_ORDER);
+    foreach ($conds as $c) {
+      if (!preg_match('/<setvar\b[^>]*>([^<]*)<\/setvar>/', $c[1], $set)) { continue; }
+      $score = self::toNum($set[1]);
+      if ($score === null || !($score > 0)) { continue; }
+      $cv = self::tag($c[1], 'conditionvar');
+      $cond = preg_replace('/<not>[\s\S]*?<\/not>/', '', $cv !== '' ? $cv : $c[1]);
+      preg_match_all('/<varequal\b([^>]*)>([^<]*)<\/varequal>/', $cond, $vs, PREG_SET_ORDER);
+      foreach ($vs as $v) { $out['pairs'][] = ['respident' => self::attr($v[1], 'respident'), 'value' => trim(self::decode($v[2]))]; }
+      if ($out['gte'] === null && preg_match('/<vargte\b[^>]*>([^<]*)<\/vargte>/', $cond, $g)) { $out['gte'] = trim(self::decode($g[1])); }
+      if ($out['lte'] === null && preg_match('/<varlte\b[^>]*>([^<]*)<\/varlte>/', $cond, $l)) { $out['lte'] = trim(self::decode($l[1])); }
+    }
+    return $out;
+  }
+  /** The item's response_lid blocks in order: [ident, label (its own material), choices => [[ident, text]]]. */
+  private static function qtiLids($item) {
+    preg_match_all('/<response_lid\b([^>]*)>([\s\S]*?)<\/response_lid>/', (string) $item, $ms, PREG_SET_ORDER);
+    $out = [];
+    foreach ($ms as $m) {
+      $own = preg_replace('/<render_choice\b[\s\S]*<\/render_choice>/', '', $m[2], 1);
+      preg_match_all('/<response_label\b([^>]*)>([\s\S]*?)<\/response_label>/', $m[2], $ls, PREG_SET_ORDER);
+      $choices = [];
+      foreach ($ls as $l) { $choices[] = ['ident' => self::attr($l[1], 'ident'), 'text' => self::text(self::mattext($l[2]))]; }
+      $out[] = ['ident' => self::attr($m[1], 'ident'), 'label' => self::text(self::mattext(self::tag($own, 'material'))), 'choices' => $choices];
+    }
+    return $out;
+  }
+  private static function feedbackOf($item, $ident) {
+    return preg_match('/<itemfeedback\b[^>]*ident="' . preg_quote($ident, '/') . '"[^>]*>([\s\S]*?)<\/itemfeedback>/', (string) $item, $m) ? self::clean(self::mattext($m[1])) : '';
+  }
+  private static function input($value, $correct) {
+    return '<input type="checkbox" value="' . self::escAttr($value) . '"' . ($correct ? ' data-correct="true"' : '') . '>';
+  }
+  /** One QTI item as HAX markup: [html, type] or [html, type, unconverted => true] (the prompt is kept). */
+  private static function qtiItem($item) {
+    $type = self::qtiType($item);
+    $kind = self::QTYPES[$type] ?? '';
+    $promptHtml = self::clean(self::mattext(self::tag(self::tag($item, 'presentation'), 'material')));
+    $prompt = self::text($promptHtml);
+    $keep = ['html' => $promptHtml, 'type' => $type !== '' ? $type : 'unknown', 'unconverted' => true];
+    if ($kind === 'text') { return ['html' => $promptHtml, 'type' => $type]; }
+    if ($kind === '') { return $keep; }
+    $correct = self::qtiCorrect($item);
+    $lids = self::qtiLids($item);
+    $slots = '';
+    if (preg_match('/<(img|video|audio|iframe|table|ul|ol|pre|figure|math|a|object|embed)\b/i', $promptHtml)) { $slots .= '<div slot="content">' . $promptHtml . '</div>'; }
+    $good = self::feedbackOf($item, 'correct_fb');
+    $bad = self::feedbackOf($item, 'general_incorrect_fb');
+    if ($good !== '') { $slots .= '<div slot="feedbackCorrect">' . $good . '</div>'; }
+    if ($bad !== '') { $slots .= '<div slot="feedbackIncorrect">' . $bad . '</div>'; }
+    $el = function ($tagName, $attrs, $inner) use ($prompt, $slots, $type) {
+      return ['html' => '<' . $tagName . ' question="' . self::escAttr($prompt) . '"' . $attrs . '>' . $slots . $inner . '</' . $tagName . '>', 'type' => $type];
+    };
+    $isRight = function ($lid, $choice) use ($correct) {
+      foreach ($correct['pairs'] as $p) { if ($p['respident'] === $lid && $p['value'] === $choice) { return true; } }
+      return false;
+    };
+    if ($kind === 'mc' || $kind === 'ma' || $kind === 'tf') {
+      $lid = $lids[0] ?? null;
+      if (!$lid || !$lid['choices']) { return $keep; }
+      $any = false;
+      $inner = '';
+      foreach ($lid['choices'] as $c) { $ok = $isRight($lid['ident'], $c['ident']); $any = $any || $ok; $inner .= self::input($c['text'], $ok); }
+      if (!$any) { return $keep; }
+      return $el($kind === 'tf' ? 'true-false-question' : 'multiple-choice', $kind === 'mc' ? ' single-option' : '', $inner);
+    }
+    if ($kind === 'sa') {
+      $answers = [];
+      foreach ($correct['pairs'] as $p) { if ($p['value'] !== '' && !in_array($p['value'], $answers, true)) { $answers[] = $p['value']; } }
+      if (!$answers) { return $keep; }
+      return $el('short-answer-question', '', implode('', array_map(function ($a) { return self::input($a, true); }, $answers)));
+    }
+    if ($kind === 'num') {
+      $exact = null;
+      foreach ($correct['pairs'] as $p) { if (self::toNum($p['value']) !== null) { $exact = $p; break; } }
+      $lo = self::toNum($correct['gte']);
+      $hi = self::toNum($correct['lte']);
+      $tolerance = 0;
+      if ($exact !== null) {
+        $value = $exact['value'];
+        if ($lo !== null && $hi !== null) { $x = self::toNum($exact['value']); $tolerance = max($x - $lo, $hi - $x); }
+      } elseif ($lo !== null && $hi !== null) {
+        $value = self::num(($lo + $hi) / 2);
+        $tolerance = ($hi - $lo) / 2;
+      } else { return $keep; }
+      return $el('numeric-question', ' tolerance="' . self::num($tolerance) . '" tolerance-type="absolute"', self::input($value, true));
+    }
+    if ($kind === 'match') {
+      $pairs = '';
+      foreach ($lids as $lid) {
+        $right = null;
+        foreach ($lid['choices'] as $c) { if ($isRight($lid['ident'], $c['ident'])) { $right = $c; break; } }
+        if ($lid['label'] !== '' && $right) { $pairs .= str_replace(' type="checkbox"', '', self::input($lid['label'], true) . self::input($right['text'], false)); }
+      }
+      if ($pairs === '') { return $keep; }
+      return $el('matching-question', '', $pairs);
+    }
+    // fill in blanks and dropdowns: [name] in the prompt becomes [a~b] (any of these) or [right|wrong|wrong] (pick one);
+    // fill-in-the-blanks splits its statement on spaces, so a blank whose answer has a space cannot be written yet
+    $statement = $prompt;
+    foreach ($lids as $lid) {
+      $name = $lid['label'] !== '' ? $lid['label'] : preg_replace('/^response_/', '', $lid['ident']);
+      $right = [];
+      foreach ($lid['choices'] as $c) { if ($isRight($lid['ident'], $c['ident'])) { $right[] = $c['text']; } }
+      if (!$right) { return $keep; }
+      $words = $right;
+      if ($kind === 'dd') {
+        $words = [$right[0]];
+        foreach ($lid['choices'] as $c) { if ($c['text'] !== $right[0]) { $words[] = $c['text']; } }
+      }
+      foreach ($words as $w) { if ($w === '' || preg_match('/[\s\[\]|~]/', $w)) { return $keep; } }
+      if (strpos($statement, '[' . $name . ']') === false) { return $keep; }
+      $statement = str_replace('[' . $name . ']', '[' . implode($kind === 'dd' ? '|' : '~', $words) . ']', $statement);
+    }
+    if (!$lids) { return $keep; }
+    return ['html' => '<fill-in-the-blanks question="' . self::escAttr($kind === 'dd' ? 'Choose the right words' : 'Fill in the blanks') . '" statement="' . self::escAttr($statement) . '">' . $slots . '</fill-in-the-blanks>', 'type' => $type];
+  }
+  /** A quiz's page: its description, then each item as a question element; what converted. */
+  private static function quizPage($qti, $description) {
+    $blocks = [];
+    $unconverted = [];
+    $converted = 0;
+    if ($description !== '') { $blocks[] = $description; }
+    preg_match_all('/<item\b([^>]*)>([\s\S]*?)<\/item>/', (string) $qti, $ms, PREG_SET_ORDER);
+    foreach ($ms as $m) {
+      $q = self::qtiItem($m[2]);
+      if (!empty($q['unconverted'])) { $unconverted[$q['type']] = ($unconverted[$q['type']] ?? 0) + 1; }
+      elseif ($q['type'] !== 'text_only_question') { $converted++; }
+      if ($q['html'] !== '') { $blocks[] = $q['html']; }
+    }
+    $left = array_sum($unconverted);
+    if ($left) { $blocks[] = '<p>' . ($left === 1 ? '1 question' : $left . ' questions') . ' could not be made into question elements; ' . ($left === 1 ? 'its prompt is' : 'their prompts are') . ' above.</p>'; }
+    return ['content' => implode("\n", $blocks), 'converted' => $converted, 'unconverted' => $unconverted];
+  }
+
   /** One entry per importable resource: [id, kind, title, content, published, position, seq]. */
   private static function classify($resources, $texts) {
     $byId = [];
     foreach ($resources as $r) { $byId[$r['id']] = $r; }
     $entries = [];
-    $skipped = ['lti' => 0];
+    $skipped = ['lti' => 0, 'announcement' => 0];
     foreach ($resources as $seq => $r) {
       $main = $r['href'] !== '' ? $r['href'] : ($r['files'][0] ?? '');
       $e = ['id' => $r['id'], 'kind' => '', 'title' => '', 'content' => '', 'published' => true, 'position' => 0, 'seq' => $seq];
@@ -195,10 +368,29 @@ class ImporterCartridgePlugin {
           if ($state !== '' && $state !== 'active') { $e['published'] = false; }
         }
       } elseif (strpos($r['type'], 'imsqti_') === 0) {
-        $qti = $texts[$main] ?? '';
+        // Canvas keeps its full question types (matching, numbers, blanks) in non_cc_assessments/<id>.xml.qti and its
+        // description in assessment_meta.xml, both in a dependency; the cartridge's own QTI is the fallback
+        $depFiles = [];
+        foreach ($r['deps'] as $d) {
+          $dep = $byId[$d] ?? null;
+          if (!$dep) { continue; }
+          foreach (array_merge([$dep['href']], $dep['files']) as $f) { if ($f !== '') { $depFiles[] = $f; } }
+        }
+        $full = null;
+        $metaFile = null;
+        foreach ($depFiles as $f) {
+          if ($full === null && preg_match('/^non_cc_assessments\/.*\.qti$/', $f) && isset($texts[$f])) { $full = $f; }
+          if ($metaFile === null && preg_match('/assessment_meta\.xml$/', $f)) { $metaFile = $f; }
+        }
+        $qti = $texts[$full ?? $main] ?? '';
+        $meta = $metaFile !== null ? ($texts[$metaFile] ?? '') : '';
         $e['kind'] = 'quiz';
-        $e['title'] = preg_match('/<assessment\b([^>]*)>/', $qti, $m) ? self::attr($m[1], 'title') : '';
-        $e['content'] = '<p>This quiz has ' . preg_match_all('/<item\b/', $qti) . ' questions that were not converted. Rebuild it with question elements.</p>';
+        $title = self::text(self::tag($meta, 'title'));
+        $e['title'] = $title !== '' ? $title : (preg_match('/<assessment\b([^>]*)>/', $qti, $m) ? self::attr($m[1], 'title') : '');
+        $page = self::quizPage($qti, self::clean(self::decode(self::tag($meta, 'description'))));
+        $e['content'] = $page['content'];
+        $e['questions'] = ['converted' => $page['converted'], 'unconverted' => $page['unconverted']];
+        if (self::tag($meta, 'available') === 'false') { $e['published'] = false; }
       } elseif (strpos($r['type'], 'imswl_') === 0) {
         $wl = $texts[$main] ?? '';
         $url = preg_match('/<url\b([^>]*)>/', $wl, $m) ? self::attr($m[1], 'href') : '';
@@ -234,6 +426,7 @@ class ImporterCartridgePlugin {
           if ($state !== '' && $state !== 'published') { $e['published'] = false; }
         } elseif (preg_match('/<meta name="workflow_state" content="unpublished"/', $html)) { $e['published'] = false; }
       }
+      if ($e['kind'] === 'announcement') { $skipped['announcement']++; continue; }
       if ($e['title'] === '') { $e['title'] = 'Untitled'; }
       $entries[] = $e;
     }
@@ -263,7 +456,8 @@ class ImporterCartridgePlugin {
     $slugs = [];
     $counts = [];
     foreach (self::KINDS as $k) { $counts[$k] = 0; }
-    $add = function ($title, $content, $parent, $published, $kind) use (&$items, &$slugs, &$counts) {
+    $itemSource = [];
+    $add = function ($title, $content, $parent, $published, $kind, $source = '') use (&$items, &$slugs, &$counts, &$itemSource) {
       $slug = self::slugify($title);
       if ($slug === '') { $slug = 'page'; }
       if (isset($slugs[$slug])) { $n = 2; while (isset($slugs["$slug-$n"])) { $n++; } $slug = "$slug-$n"; }
@@ -271,6 +465,7 @@ class ImporterCartridgePlugin {
       $item = ['id' => 'item-' . (count($items) + 1), 'title' => $title, 'slug' => $slug, 'parent' => $parent, 'order' => count($items), 'content' => $content];
       if (!$published) { $item['metadata'] = ['published' => false]; }
       $items[] = $item;
+      if ($source !== '') { $itemSource[$item['id']] = $source; }
       if ($kind !== '') { $counts[$kind]++; }
       return $item['id'];
     };
@@ -285,17 +480,25 @@ class ImporterCartridgePlugin {
       $e = $byId[$n['ref']] ?? null;
       if (!$e || isset($used[$e['id']]) || !$want($e['kind'])) { continue; }
       $used[$e['id']] = true;
-      $parents[$n['depth']] = $add($n['title'] !== '' ? $n['title'] : $e['title'], $e['content'], $parent, $e['published'], $e['kind']);
+      $parents[$n['depth']] = $add($n['title'] !== '' ? $n['title'] : $e['title'], $e['content'], $parent, $e['published'], $e['kind'], $e['id']);
     }
     // then whatever no module holds: pages at the top, the rest under one parent page per kind, in the course's order
     $rest = array_values(array_filter($entries, function ($e) use ($used, $want) { return !isset($used[$e['id']]) && $want($e['kind']); }));
     usort($rest, function ($a, $b) { return ($a['position'] <=> $b['position']) ?: ($a['seq'] <=> $b['seq']); });
-    foreach ($rest as $e) { if ($e['kind'] === 'page') { $add($e['title'], $e['content'], null, $e['published'], $e['kind']); } }
+    foreach ($rest as $e) { if ($e['kind'] === 'page') { $add($e['title'], $e['content'], null, $e['published'], $e['kind'], $e['id']); } }
     foreach (self::GROUPS as $g) {
       $group = array_values(array_filter($rest, function ($e) use ($g) { return $e['kind'] === $g[0]; }));
       if (!$group) { continue; }
       $parent = $add($g[1], '', null, true, '');
-      foreach ($group as $e) { $add($e['title'], $e['content'], $parent, $e['published'], $e['kind']); }
+      foreach ($group as $e) { $add($e['title'], $e['content'], $parent, $e['published'], $e['kind'], $e['id']); }
+    }
+    $converted = 0;
+    $unconverted = [];
+    foreach ($items as $it) {
+      $e = isset($itemSource[$it['id']]) ? ($byId[$itemSource[$it['id']]] ?? null) : null;
+      if (!$e || !isset($e['questions'])) { continue; }
+      $converted += $e['questions']['converted'];
+      foreach ($e['questions']['unconverted'] as $k => $n) { $unconverted[$k] = ($unconverted[$k] ?? 0) + $n; }
     }
     $paths = array_values(array_filter(array_map('strval', array_keys($media)), function ($p) { return strpos($p, 'course_settings/') !== 0; }));
     sort($paths, SORT_STRING);
@@ -308,14 +511,14 @@ class ImporterCartridgePlugin {
     $out = ['title' => $title, 'items' => $items];
     if ($files) { $out['files'] = $files; }
     if ($course !== '') { $out['site'] = ['description' => $course]; }
-    $out['stats'] = ['flavor' => $canvas ? 'canvas' : 'ims', 'version' => self::tag($manifest, 'schemaversion'), 'kinds' => $counts, 'files' => count($files), 'skipped' => $skipped];
+    $out['stats'] = ['flavor' => $canvas ? 'canvas' : 'ims', 'version' => self::tag($manifest, 'schemaversion'), 'kinds' => $counts, 'files' => count($files), 'questions' => ['converted' => $converted, 'unconverted' => $unconverted ?: new \stdClass()], 'skipped' => $skipped];
     return $out;
   }
 
   /**
    * Implements contract import.platform, operation convert (dispatch: chosen).
    *
-   * Turns a Common Cartridge (.imscc) into pages: the syllabus, the module outline, then pages, assignments, discussions, announcements, quizzes and links that no module holds, grouped by kind. Media goes to files for core to write.
+   * Turns a Common Cartridge (.imscc) into pages: the syllabus, the module outline, then pages, assignments, discussions, quizzes and links that no module holds, grouped by kind. Quiz questions become HAX question elements; announcements are counted, not imported. Media goes to files for core to write.
    *
    * @param object $ctx    Platform context (spec/13); archive->read unpacks the cartridge.
    * @param array  $input  [files => [[name, data (base64)]], include? => [kinds]] with one .imscc.
@@ -325,7 +528,7 @@ class ImporterCartridgePlugin {
     $f = (is_array($input['files'] ?? null) && count($input['files'])) ? ($input['files'][0] ?? []) : null;
     if ($f === null) { return ['error' => 'a Common Cartridge (.imscc) file is required']; }
     try {
-      $texts = $ctx->archive->read((string) ($f['data'] ?? ''), ['match' => '(^imsmanifest\\.xml|\\.xml|\\.html?)$']);
+      $texts = $ctx->archive->read((string) ($f['data'] ?? ''), ['match' => '(^imsmanifest\\.xml|\\.xml|\\.qti|\\.html?)$']);
       $media = $ctx->archive->read((string) ($f['data'] ?? ''), ['match' => self::MEDIA, 'binary' => true]);
     } catch (\Throwable $e) { return ['error' => 'the file is not a zip archive']; }
     $include = is_array($input['include'] ?? null) ? array_values(array_filter($input['include'], function ($k) { return in_array($k, self::KINDS, true); })) : [];

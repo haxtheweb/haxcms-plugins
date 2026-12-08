@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### The registry says which plugins are hidden helpers (0.1.0 draft)
+- Change: each plugin registry entry (`GET /system/api/v1/plugins`, `GET /x/api/v1/plugins`) carries `hidden`, the manifest's `hidden: true`. A plugin list leaves a hidden helper out (`import-source`, `import-frontmatter`), and when enabling a plugin answers 409 with a hidden helper among its `dependencies`, the screen turns it on with that plugin after the same confirmation, naming it by its title. Without the field a screen could neither hide the helpers nor tell them apart in a confirmation. spec/03, What is served.
+- Upgrade recipe: nothing for a plugin. A backend adds `hidden: manifest.hidden === true` to each registry entry and `hidden` (boolean) to `PluginRegistryEntry` in both OpenAPI documents (haxcms-nodejs inherits it from the reference engine with its next spec copy).
+- Fixture: conformance/fixtures/fx-helper-hidden and fx-needs-helper; conformance/cases/targets.yaml load-123. core-plugins/importer-hugo/tests/cases importer-hugo-005 runs the same flow with the real helpers.
+
 ### Core answers import.file for the file types it imports (0.1.0 draft)
 - Change: `import.file` in `schema/core-contracts.yaml` lists `core: [.md, .markdown]`. Core answers those itself, for an upload and for a plugin's `ctx.contracts.call` alike, with its own Markdown import (markdown-it 14, html on, linkify off, footnotes; front matter `title`), and the result names `plugin: "core"`. The validator refuses a plugin that implements `import.file` for a core extension. The reference engine gains `coreImportFile(input)`, which a host replaces with its own core code; markdown-it and markdown-it-footnote (MIT) are dependencies and load only when it runs. spec/06 6.2 and spec/13 describe it.
 - Upgrade recipe: a plugin that implemented `import.file` for `.md` or `.markdown` drops that entry and lets core answer.
