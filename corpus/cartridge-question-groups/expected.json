@@ -15,7 +15,10 @@
       "slug": "grouped-questions",
       "parent": "item-1",
       "order": 1,
-      "content": "<p>This quiz has 5 questions that were not converted. Rebuild it with question elements.</p>"
+      "content": "<true-false-question question=\"T/F 1\"><input type=\"checkbox\" value=\"True\" data-correct=\"true\"><input type=\"checkbox\" value=\"False\"></true-false-question>\n<div><p>EQ 3</p></div>\n<multiple-choice question=\"MA 2\"><input type=\"checkbox\" value=\"True\" data-correct=\"true\"><input type=\"checkbox\" value=\"False\"></multiple-choice>\n<matching-question question=\"FQ 4\"><div slot=\"feedbackCorrect\"><p>A1 A</p></div><div slot=\"feedbackIncorrect\"><p>A2</p></div><input value=\"A\" data-correct=\"true\"><input value=\"B\"><input value=\"C\" data-correct=\"true\"><input value=\"D\"></matching-question>\n<div><p>EQ 5</p></div>\n<p>2 questions could not be made into question elements; their prompts are above.</p>",
+      "metadata": {
+        "published": false
+      }
     },
     {
       "id": "item-3",
@@ -23,7 +26,10 @@
       "slug": "mixed-quiz",
       "parent": "item-1",
       "order": 2,
-      "content": "<p>This quiz has 3 questions that were not converted. Rebuild it with question elements.</p>"
+      "content": "<div><p>EQ</p></div>\n<multiple-choice question=\"MCH\" single-option><input type=\"checkbox\" value=\"A\" data-correct=\"true\"><input type=\"checkbox\" value=\"B\"></multiple-choice>\n<true-false-question question=\"TF\"><input type=\"checkbox\" value=\"True\" data-correct=\"true\"><input type=\"checkbox\" value=\"False\"></true-false-question>\n<p>1 question could not be made into question elements; its prompt is above.</p>",
+      "metadata": {
+        "published": false
+      }
     },
     {
       "id": "item-4",
@@ -31,7 +37,10 @@
       "slug": "ungrouped-quiz",
       "parent": "item-1",
       "order": 3,
-      "content": "<p>This quiz has 2 questions that were not converted. Rebuild it with question elements.</p>"
+      "content": "<short-answer-question question=\"AB\"><input type=\"checkbox\" value=\"C\" data-correct=\"true\"><input type=\"checkbox\" value=\"D\" data-correct=\"true\"></short-answer-question>\n<div><p>MDD</p></div>\n<p>1 question could not be made into question elements; its prompt is above.</p>",
+      "metadata": {
+        "published": false
+      }
     }
   ],
   "site": {
@@ -45,7 +54,6 @@
       "page": 0,
       "assignment": 0,
       "discussion": 0,
-      "announcement": 0,
       "quiz": 3,
       "link": 0
     },
@@ -56,8 +64,16 @@
       "unresolved": 0,
       "missingFiles": 0
     },
+    "questions": {
+      "converted": 6,
+      "unconverted": {
+        "essay_question": 3,
+        "multiple_dropdowns_question": 1
+      }
+    },
     "skipped": {
-      "lti": 0
+      "lti": 0,
+      "announcement": 0
     }
   }
 }

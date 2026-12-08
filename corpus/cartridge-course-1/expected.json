@@ -15,7 +15,7 @@
       "slug": "first-module-quiz-1",
       "parent": "item-1",
       "order": 1,
-      "content": "<p>This quiz has 1 question that was not converted. Rebuild it with question elements.</p>"
+      "content": "<p><strong>This is RCE content for Quiz 1</strong></p>\n<multiple-choice question=\"The correct answer is D\" single-option><input type=\"checkbox\" value=\"A\"><input type=\"checkbox\" value=\"B\"><input type=\"checkbox\" value=\"C\"><input type=\"checkbox\" value=\"D\" data-correct=\"true\"></multiple-choice>"
     },
     {
       "id": "item-3",
@@ -101,7 +101,6 @@
       "page": 4,
       "assignment": 0,
       "discussion": 1,
-      "announcement": 0,
       "quiz": 1,
       "link": 1
     },
@@ -112,8 +111,13 @@
       "unresolved": 6,
       "missingFiles": 0
     },
+    "questions": {
+      "converted": 1,
+      "unconverted": {}
+    },
     "skipped": {
-      "lti": 0
+      "lti": 0,
+      "announcement": 0
     }
   }
 }

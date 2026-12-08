@@ -76,7 +76,8 @@ function invariants(result) {
   for (const it of items) {
     const text = prose(it.content);
     for (const [re, what] of LEAKS) { const m = re.exec(text); if (m) errs.push(`${it.slug}: ${what} left in the content: ${JSON.stringify(text.slice(Math.max(0, m.index - 30), m.index + 50))}`); }
-    const token = /(?:\$|%24)(?:IMS[-_]CC[-_]FILEBASE|WIKI_REFERENCE|CANVAS_(?:OBJECT|COURSE)_REFERENCE)(?:\$|%24)|\sdata-api-[a-z-]+=/.exec(String(it.content || ""));
+    // in a link (an author's own text may name one; that is the course's wording, not a link)
+    const token = /\s(?:href|src|poster|data)="(?:\$|%24)(?:IMS[-_]CC[-_]FILEBASE|WIKI_REFERENCE|CANVAS_(?:OBJECT|COURSE)_REFERENCE)(?:\$|%24)|\sdata-api-[a-z-]+=/.exec(String(it.content || ""));
     if (token) errs.push(`${it.slug}: an LMS link token or API attribute left in the content: ${token[0].trim()}`);
     for (const m of String(it.content || "").matchAll(/(?:src|source|href)="files\/([^"#?]+)"/g)) if (!listed.has(decodeURIComponent(m[1]))) errs.push(`${it.slug}: links files/${m[1]}, which is not in files`);
   }

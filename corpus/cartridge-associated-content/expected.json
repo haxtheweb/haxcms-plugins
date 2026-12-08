@@ -31,7 +31,7 @@
       "slug": "new-quiz",
       "parent": "item-1",
       "order": 3,
-      "content": "<p>This quiz has 1 question that was not converted. Rebuild it with question elements.</p>"
+      "content": "<p>This is a new quiz</p>\n<multiple-choice question=\"What is up?\" single-option><input type=\"checkbox\" value=\"Yep\" data-correct=\"true\"><input type=\"checkbox\" value=\"Nope\"></multiple-choice>"
     },
     {
       "id": "item-5",
@@ -39,7 +39,7 @@
       "slug": "other-quiz",
       "parent": "item-1",
       "order": 4,
-      "content": "<p>This quiz has 1 question that was not converted. Rebuild it with question elements.</p>"
+      "content": "<p>This is a new quiz</p>\n<multiple-choice question=\"What is up?\" single-option><input type=\"checkbox\" value=\"Yep\" data-correct=\"true\"><input type=\"checkbox\" value=\"Nope\"></multiple-choice>"
     },
     {
       "id": "item-6",
@@ -64,22 +64,6 @@
       "parent": "item-7",
       "order": 7,
       "content": "<p>Yep</p>"
-    },
-    {
-      "id": "item-9",
-      "title": "Announcements",
-      "slug": "announcements",
-      "parent": null,
-      "order": 8,
-      "content": ""
-    },
-    {
-      "id": "item-10",
-      "title": "Announcement",
-      "slug": "announcement",
-      "parent": "item-9",
-      "order": 9,
-      "content": "<p>Hello </p>"
     }
   ],
   "files": [
@@ -102,7 +86,6 @@
       "page": 1,
       "assignment": 2,
       "discussion": 1,
-      "announcement": 1,
       "quiz": 2,
       "link": 0
     },
@@ -113,8 +96,13 @@
       "unresolved": 0,
       "missingFiles": 1
     },
+    "questions": {
+      "converted": 2,
+      "unconverted": {}
+    },
     "skipped": {
-      "lti": 2
+      "lti": 2,
+      "announcement": 1
     }
   }
 }

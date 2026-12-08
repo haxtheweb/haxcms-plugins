@@ -43,7 +43,6 @@
       "page": 2,
       "assignment": 0,
       "discussion": 0,
-      "announcement": 0,
       "quiz": 0,
       "link": 0
     },
@@ -54,8 +53,13 @@
       "unresolved": 0,
       "missingFiles": 0
     },
+    "questions": {
+      "converted": 0,
+      "unconverted": {}
+    },
     "skipped": {
-      "lti": 0
+      "lti": 0,
+      "announcement": 0
     }
   }
 }
