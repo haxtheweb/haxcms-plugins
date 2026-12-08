@@ -14,8 +14,9 @@ name: plugin-check
 #
 # The live job runs against haxcms-nodejs's plugin platform branch
 # (HAXCMS_NODEJS_REF; main, where the engine landed in haxcms-nodejs#406), with
-# this checkout installed as its @haxtheweb/haxcms-plugin-spec, so a change
-# here is tested in the server that will run it. haxcms-php's native engine
+# a copy of this checkout as the spec it carries (src/lib/plugins/spec, made
+# with scripts/contract-copy.mjs), so a change here is tested in the server
+# that will run it. haxcms-php's native engine
 # (master, from haxcms-php#921) runs every conformance case and plugin case in the last job;
 # it has no boot-and-call-over-HTTP job yet, so PHP plugin code is also covered
 # by the php job (cases, parity, PHPStan, PHPUnit on PHP 8.3 to 8.6).
@@ -133,10 +134,12 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Install haxcms-nodejs, with this checkout as its plugin spec
         working-directory: haxcms-nodejs
+        # haxcms-nodejs carries the spec as a copy in src/lib/plugins/spec
+        # (haxtheweb/issues#3450); this replaces it with a copy of this
+        # checkout, made the way a release makes it
         run: |
           yarn install --frozen-lockfile --ignore-scripts --non-interactive
-          rm -rf node_modules/@haxtheweb/haxcms-plugin-spec
-          ln -s "$GITHUB_WORKSPACE/spec" node_modules/@haxtheweb/haxcms-plugin-spec
+          node "$GITHUB_WORKSPACE/spec/scripts/contract-copy.mjs" src/lib/plugins/spec
       - name: Live check every plugin
         working-directory: spec
         run: node harness/check/run.mjs --only live --haxcms ../haxcms-nodejs
