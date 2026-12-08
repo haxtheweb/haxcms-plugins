@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### Trace mode for the log plugin (0.1.0 draft)
+- Change: spec/13 section 7b specifies the log plugin's trace mode: a `traces` setting (off by default) subscribes it to `transaction.after.end` with `trace: true`, keeps one record per transaction in a `traces` store capped by `maxTraces`, lists them on its screen and exports NDJSON in the spec/06 trace format. It is specified with `core-plugins/log` (step 3 of the landing order, spec/10) and turns on once the engines record traces: the reference engine, haxcms-nodejs and haxcms-php do not build one yet.
+- Upgrade recipe: none; the setting is off by default.
+- Fixture: conformance cases hook-105 to hook-107; `core-plugins/log` (log-001 to log-009).
+
 ### Backends carry a copy of this package (0.1.0 draft)
 - Change: haxcms-nodejs and haxcms-php no longer install the spec package; each carries a copy made by the ubiquity release with `scripts/contract-copy.mjs` (`src/lib/plugins/spec/`, `system/backend/php/lib/plugins/spec/`), checked in CI with `--check` (spec/13, Where things live; https://github.com/haxtheweb/issues/issues/3450). `core-plugins/` is part of what the package publishes, so shipped core plugins arrive in both backends with the spec.
 - Upgrade recipe: nothing changes for a plugin. A tool that found the spec at `node_modules/@haxtheweb/haxcms-plugin-spec` inside a backend reads the copy instead.
