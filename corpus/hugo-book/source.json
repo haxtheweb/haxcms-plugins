@@ -1,0 +1,21 @@
+{
+  "importer": "importer-hugo",
+  "what": "the Hugo Book theme's example site: nested docs sections, posts, the theme's shortcodes, three languages each in its own contentDir",
+  "repo": "https://github.com/alex-shpak/hugo-book",
+  "commit": "fb4c9f48c5a3b37005b9cca573347ff8dcef95de",
+  "path": "exampleSite",
+  "license": "MIT",
+  "note": "gohugoio/hugoBasicExample is empty since c500a62 and points to hugo new site, which makes no content",
+  "placeholders": [
+    "exampleSite/content.en/showcases/ayu-dark.png",
+    "exampleSite/content.en/showcases/ayu-light.png",
+    "exampleSite/content.en/showcases/catppuccin-dark.png",
+    "exampleSite/content.en/showcases/catppuccin-light.png",
+    "exampleSite/content.en/showcases/centered.png",
+    "exampleSite/content.en/showcases/contrast-dark.png",
+    "exampleSite/content.en/showcases/contrast-light.png",
+    "exampleSite/content.en/showcases/dark.png",
+    "exampleSite/content.en/showcases/light.png",
+    "exampleSite/content.en/showcases/wide.png"
+  ]
+}
