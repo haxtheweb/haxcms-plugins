@@ -159,7 +159,7 @@ Core hands its own server-side failures to the backend's log call, the same way 
 
 ## 7b. Traces in the log
 
-The log plugin's second job is watching every hook in real use. It does that with one subscription, not one per hook: `transaction.after.end` with `trace: true` (spec/06, Traces, added in https://github.com/haxtheweb/haxcms-plugins/pull/21), which hands it the ordered events of each transaction, including the resolver scope, the site lock and every file read and written. The trace mode below lands once that contract is in the spec and in both backends.
+The log plugin's second job is watching every hook in real use. It does that with one subscription, not one per hook: `transaction.after.end` with `trace: true` (spec/06, Traces, added in https://github.com/haxtheweb/haxcms-plugins/pull/21), which hands it the ordered events of each transaction, including the resolver scope, the site lock and every file read and written. The trace mode below lands once both backends record traces (https://github.com/haxtheweb/issues/issues/3485).
 
 - **Off by default.** A setting, `traces` (boolean), turns it on. It is meant for a local install or a test deployment while someone works; with it off the plugin does not subscribe to traces, so core records nothing (`hook-105`).
 - **Its own store.** Traces go in a `traces` store (system scope), one record per transaction, apart from `entries` and capped by a second setting, `maxTraces` (200 transactions by default). Turning the setting off keeps what was recorded until it is deleted.
