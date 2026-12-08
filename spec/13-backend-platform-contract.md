@@ -10,20 +10,23 @@ A backend conforms when it passes the conformance cases (`conformance/`) and run
 
 | What | Node | PHP |
 |---|---|---|
-| Core plugins (tier 3) | `src/plugins/<id>/` | `system/plugins/<id>/` |
+| This spec, its schemas, the reference engine and conformance suite | `src/lib/plugins/spec/` | `system/backend/php/lib/plugins/spec/` |
+| Core plugins (tier 3), shipped with HAXcms | `src/lib/plugins/spec/core-plugins/<id>/` | `system/backend/php/lib/plugins/spec/core-plugins/<id>/` |
 | System contrib (tier 4) | `<HAXCMS_ROOT>/_plugins/<id>/` | same |
 | Site plugins (tier 5) | `<site>/_plugins/<id>/` | same |
-| Deployment config: required, locked, blocked | `<HAXCMS_ROOT>/_config/plugins/plugins.yaml` | same |
-| Lock config (installed version, source, range, tested, signed), system scope | `<HAXCMS_ROOT>/_config/plugins/plugins.yaml` | same |
-| Plugin registry and lock config, site scope | `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/plugins/plugins.yaml` | same |
-| Plugin settings (CMI), system scope | `<HAXCMS_ROOT>/_config/plugins/config/<id>.json` | same |
-| Plugin settings (CMI), site scope | `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/plugins/config/<id>.json` | same |
-| Secret settings (never in a site folder, never in git) | `<HAXCMS_ROOT>/_config/plugins/secrets/<id>.json`; site scope under `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/plugins/<id>.secrets.json` | same |
+| Deployment config: locked, blocked | `<systemConfig>/plugins/plugins.yaml` | same |
+| Plugin record (enabled, installed version, who and when, settings), system scope | `<systemConfig>/plugins/<id>.json`, the plugin entity | same |
+| Plugin record, site scope | `<systemConfig>/siteData/<siteUuid>/plugins/<id>.json`, the plugin entity | same |
+| Secret settings (never in a site folder, never in git, never in a record) | `<systemConfig>/plugins/secrets/<id>.json`; site scope `<systemConfig>/siteData/<siteUuid>/plugins/<id>.secrets.json` | same |
 | Data stores | spec/04 table (`site`, `siteData`, `system`, `manifest`, `package`) | same |
 
-**A site's `_config` folder is public; private site config lives at the system level.** Everything in a site folder, its `_config` included, is cloned with the site, committed to git and copied into static builds (https://github.com/haxtheweb/issues/issues/3447). So a site's `_config` holds only portable definitions that are safe to publish: region and template entities, lineage, theme settings, and `site` stores (spec/04). Anything private about a site (its plugin registry, plugin settings, secret settings and `siteData` stores) is kept under `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/`, keyed by the site UUID so a rename cannot orphan it, and never served. A backend never builds these paths itself: it asks one resolver for a scope (`site`, `siteData`, `system`), so which side of the line a write lands on is decided in one place. A site run with no HAXcms root (a standalone site) keeps the same private tree outside the site folder; where exactly is open in https://github.com/haxtheweb/issues/issues/3447. Conformance: entities-011, entities-012.
+`<systemConfig>` is HAXcms's system config folder, the one the rest of HAXcms's config uses: `<HAXCMS_ROOT>/_config` on a server, `~/.haxcmsconfig` for haxcms-desktop and `npx` installs, and the private store in haxcms-browser (haxcms-nodejs `HAXCMS.configDirectory`, haxcms-php `$HAXCMS->configDirectory`). Plugin records are config documents on the plugin entity (https://github.com/haxtheweb/json-outline-schema/blob/master/ENTITIES.md#the-plugin-entity): the backend reads and writes them through its config entity storage, never as files of its own, so a write is atomic, runs inside the site or system write lock, and a site id claimed by another site folder reaches no record.
 
-Core plugin folders are mirrored between the two backends (one folder per plugin with both `src/nodejs` and `src/php`). Work lands in Node first, then PHP passes the same cases.
+**A site's `_config` folder is public; private site config lives at the system level.** Everything in a site folder, its `_config` included, is cloned with the site, committed to git and copied into static builds (https://github.com/haxtheweb/issues/issues/3447). So a site's `_config` holds only portable definitions that are safe to publish: region and template entities, lineage, theme settings, and `site` stores (spec/04). Anything private about a site (its plugin records, secret settings and `siteData` stores) is kept under `<systemConfig>/siteData/<siteUuid>/`, keyed by the site UUID so a rename cannot orphan it, and never served. A backend never builds these paths itself: it asks one resolver for a scope (`site`, `siteData`, `system`), so which side of the line a write lands on is decided in one place. A site run with no HAXcms root (a standalone site) keeps the same private tree outside the site folder; where exactly is open in https://github.com/haxtheweb/issues/issues/3447. Conformance: entities-011, entities-012.
+
+**Each backend carries a copy of this package; neither installs it.** The ubiquity release copies what this package publishes (its `files`, which include `core-plugins/`) into both backends with `scripts/contract-copy.mjs`, beside the OpenAPI specs and compiled assets it already copies (https://github.com/haxtheweb/issues/issues/3450). The copy holds `CONTRACT.json`: the commit it came from and a SHA-256 for every file. Each backend's CI runs `node <copy>/scripts/contract-copy.mjs --check <copy>` on every change and fails when a file is missing, changed or added, so a copy is never edited by hand: a change lands here, then arrives with the next copy.
+
+Core plugin folders are mirrored between the two backends that way (one folder per plugin with both `src/nodejs` and `src/php`). Work lands in Node first, then PHP passes the same cases.
 
 ## 2. Loader lifecycle
 
@@ -153,6 +156,16 @@ Core hands its own server-side failures to the backend's log call, the same way 
 - **One line.** Messages are a single line, at most 2,000 characters; the plugin is `core`; `scope` is `system`, or the site's name when a site is involved.
 - **Never fails the request.** A log call that throws is swallowed; the request answers as it would have.
 - Both backends write the same entries for the same failure, checked by the parity tests with the fault-injection scenario ids (`FI-*`).
+
+## 7b. Traces in the log
+
+The log plugin's second job is watching every hook in real use. It does that with one subscription, not one per hook: `transaction.after.end` with `trace: true` (spec/06, Traces, added in https://github.com/haxtheweb/haxcms-plugins/pull/21), which hands it the ordered events of each transaction, including the resolver scope, the site lock and every file read and written. The trace mode below lands once that contract is in the spec and in both backends.
+
+- **Off by default.** A setting, `traces` (boolean), turns it on. It is meant for a local install or a test deployment while someone works; with it off the plugin does not subscribe to traces, so core records nothing (`hook-105`).
+- **Its own store.** Traces go in a `traces` store (system scope), one record per transaction, apart from `entries` and capped by a second setting, `maxTraces` (200 transactions by default). Turning the setting off keeps what was recorded until it is deleted.
+- **Screen.** The plugin's screen gains a Traces table: origin, operation, status, number of events and duration, filtered by operation and by whether a veto or a refused write happened, with delete and export actions like the entries table.
+- **Export.** Newline-delimited JSON in the spec/06 trace format, one transaction per line. The architecture visualization replays an exported file on its flow canvas, and a conformance case can compare it with the trace a request should produce.
+- **Same privacy rules as the entries.** A trace never holds bodies, header values, tokens, secret settings, page or template content, user names or emails, or absolute paths; sites are named by UUID (spec/06, Traces). The plugin stores what core hands it and adds nothing.
 
 ## 8. What the backend serves for other surfaces
 
