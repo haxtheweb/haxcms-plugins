@@ -19,6 +19,11 @@ Entry format:
 - Upgrade recipe: a plugin that implemented `import.file` for `.md` or `.markdown` drops that entry and lets core answer.
 - Fixture: conformance cases plat-019 and plat-020; `conformance/fixtures/fx-core-md`.
 
+### Configure for a plugin waiting on a setting (0.1.0 draft)
+- Change: spec/07 7.1a step 6 gives an inactive plugin with a settings form a Configure button too. Inactive usually means a requirement is unmet, most often a setting such as an API key, and the plugin's page is the only place to fill it in; the screen is still drawn only while the plugin is active. The workbench does this in https://github.com/haxtheweb/webcomponents/pull/1761.
+- Upgrade recipe: nothing changes for a plugin. A workbench offers Configure when `status` is `inactive` and `settingsForm` is true.
+- Fixture: none in this package (front-end behavior); covered by the app-hax tests in that pull request.
+
 ### The front-end check has the HAX pieces elements are built from (0.1.0 draft)
 - Change: `@haxtheweb/d-d-d`, `@haxtheweb/i18n-manager`, `@haxtheweb/simple-icon` and `@haxtheweb/user-action` are dev dependencies, next to `lit`, so `hax-plugin-check`'s front-end check loads a plugin element built with DDD, i18n, icons and xAPI the way a site's import map would. Before, those imports were answered with an empty module and any element importing a name from them failed to load.
 - Upgrade recipe: none. A plugin that imports another HAX package still points `HAX_PLUGIN_CHECK_MODULES` at a folder that has it.
