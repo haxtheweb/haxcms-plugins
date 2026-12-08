@@ -14,6 +14,23 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### The front-end check has the HAX pieces elements are built from (0.1.0 draft)
+- Change: `@haxtheweb/d-d-d`, `@haxtheweb/i18n-manager`, `@haxtheweb/simple-icon` and `@haxtheweb/user-action` are dev dependencies, next to `lit`, so `hax-plugin-check`'s front-end check loads a plugin element built with DDD, i18n, icons and xAPI the way a site's import map would. Before, those imports were answered with an empty module and any element importing a name from them failed to load.
+- Upgrade recipe: none. A plugin that imports another HAX package still points `HAX_PLUGIN_CHECK_MODULES` at a folder that has it.
+
+### Validator notes: --strict fails on defects, not on disclosures (0.1.0 draft)
+- Change: `hax-plugin-validate` reports gain `notes`. Findings a derived tag already discloses (single runtime, egress to any host, egress to hosts from a setting) and findings about what could not be checked where the validator ran (a package specifier or haxProperties file that is not installed) move from `warnings` to `notes`. `--strict` fails on errors and warnings only (spec/09).
+- Upgrade recipe: nothing changes for a plugin. A tool that reads the JSON report and wants these facts reads `notes` or `derivedTags`.
+
+### Candidates chapter: announcements is core, plugins land one pull request each (0.1.0 draft)
+- Change: spec/12 no longer lists an `announcements` plugin or an inventory of drafted plugin folders. What's New and tips are core and changed through the `announcements.*.read` and `notifications.*.read` hooks; the first plugin is haxcms-browser's `browser-notifications`, then `log`. Each plugin lands through its own pull request against `main` and does not edit spec/12. spec/15 names the same two plugins.
+- Upgrade recipe: none; documentation only.
+
+### Choosing an importer on every surface (0.1.0 draft)
+- Change: an implementer of a contract the caller chooses (`import.platform`) says what to ask for in its `implements` entry: `input` (url, upload, html, xml), `uploads` (file types for a picker) and optional `surfaces` (admin, cli, mcp). Both contributions responses carry `choices` for `admin`; the CLI and MCP list `cli` and `mcp`. A hidden plugin is never offered. Engines gain `contractImplementers(name, { surface })` and `contractChoices(surface)`; cases gain `choices` and `implementers: { name, surface }` steps.
+- Upgrade recipe: a plugin that implements `import.platform` replaces `implements: [import.platform]` with `- { name: import.platform, input: [...] }`, listing the inputs its convert reads (`input.url` → url, `input.files` → upload, `input.html` → html, `input.xml` → xml) and, for file inputs, `uploads: [.ext]`. The validator now refuses a chosen implementer without `input`, and one that is `hidden`. A backend adds `choices` to its contributions responses and the `contractChoices` adapter method.
+- Fixture: `conformance/fixtures/fx-chooser`, `fx-chooser-hidden` (plat-017, plat-018).
+
 ### The registry says where to offer Configure (0.1.0 draft)
 - Change: each plugin registry entry (spec/03) gains `settingsForm` (it declares a settings form with at least one field) and `admin` (its `config/admin.yaml` panel and screen, or null), so the workbench's Plugins area can show Configure and group plugins without a call per plugin. The workbench resolves the screen operation, and the operations its actions name, from the plugin's own OpenAPI document (spec/07 7.1a).
 - Upgrade recipe: nothing changes for a plugin. A backend adds both fields to its registry entries and to `PluginRegistryEntry` in its system and site OpenAPI documents.
