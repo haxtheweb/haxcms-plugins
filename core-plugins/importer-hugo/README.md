@@ -33,10 +33,11 @@ Turns a [Hugo](https://gohugo.io) site into a new site by reading its files as d
 | `{{< ref "page.md" >}}`, `{{< relref … >}}` | The imported page's slug. |
 | `{{< highlight lang >}} … {{< /highlight >}}` | A code block. |
 | `{{< param "name" >}}` | That site parameter, when it is text. |
-| Any other shortcode | Removed, its inner content kept, and counted in `stats.unmapped` as `shortcode:<name>`. |
+| Any other shortcode | Removed, its inner content kept, and counted in `stats.unmapped` as `shortcode:<name>`. A shortcode that wraps content keeps its title (a named `title`, `label` or `summary`, or a quoted first argument: a tab's label, a details summary) as a bold line above it. |
+| An escaped shortcode (`{{</* name */>}}`, shown on a page about shortcodes) | Printed as the shortcode it shows (`{{< name >}}`), as Hugo prints it, in code too. |
 | Images and documents a page uses: beside the page (a bundle's resources), under `static/` or `assets/` | Listed in `files` and linked as `files/<name>`; images become `media-image`. From a repository they are listed by URL for core to fetch; from a zip they are handed over as data. |
 | Links between pages: by address (`/posts/first/`, `../second/`), to a content file (`second.md`), with the site's own `baseURL`, or through `url` and `aliases` in front matter | The imported page's slug. |
-| The summary divider (`<!--more-->`) and `{#id .class}` attribute blocks | Removed. |
+| The summary divider (`<!--more-->`) and attribute blocks at the end of a line (`{#id .class}`, `{anchor=false}`) | Removed. |
 | Several languages (`about.fr.md`, or a `contentDir` per language) | One: `defaultContentLanguage` (default `en`). Files in other languages are counted in `stats.languageFiles`. |
 
 `stats` reports `pages`, `media`, `languageFiles` and, when anything was left out, `unmapped`: `shortcode:<name>` and `format:<ext>` (content in AsciiDoc, reStructuredText, Org or Pandoc, which Hugo converts with outside tools). More than 500 page files sets `truncated: true`; the pages beyond that are created empty.

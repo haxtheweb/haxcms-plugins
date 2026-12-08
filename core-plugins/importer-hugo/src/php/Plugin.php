@@ -356,10 +356,17 @@ class ImporterHugoPlugin {
     return is_string($byName) ? $byName . $anchor : $path;
   }
 
-  /** The built-in shortcodes that have a plain equivalent; everything else is removed around its content and counted. */
-  private static function shortcodes($text, $node, &$st) {
+  /** The names of the shortcodes closed in text ({{< /name >}}), as keys. */
+  private static function closersOf($text) {
     $closers = [];
     if (preg_match_all(self::SHORTCODE, $text, $all, PREG_SET_ORDER)) { foreach ($all as $m) { if ($m[1] === '/') { $closers[$m[2]] = true; } } }
+    return $closers;
+  }
+
+  /** The built-in shortcodes that have a plain equivalent; everything else is removed around its content and counted. */
+  private static function shortcodes($text, $node, &$st, $pageClosers = null) {
+    // the names closed anywhere on the page: a shortcode often opens before a code block and closes after it
+    $closers = $pageClosers ?? self::closersOf($text);
     $highlighted = false;
     $out = preg_replace_callback(self::SHORTCODE, function ($m) use ($node, &$st, $closers, &$highlighted) {
       $name = $m[2];
@@ -382,29 +389,47 @@ class ImporterHugoPlugin {
       if ($name === 'highlight' && isset($closers[$name])) { return "\n" . self::FENCE . (preg_match('/^[A-Za-z0-9_+-]+$/D', $first) ? $first : '') . "\n"; }
       if ($name === 'param' && is_string($st['params'][$first] ?? null)) { return $st['params'][$first]; }
       self::bump($st, 'shortcode:' . $name);
-      return '';
+      // a shortcode that wraps content keeps its title (a tab's label, a details summary): the text under it is the
+      // author's and reads wrong without it. The title is a named title, label or summary, or a quoted first argument.
+      $title = '';
+      foreach (['title', 'label', 'summary'] as $k) { if ($title === '' && ($args['named'][$k] ?? '') !== '') { $title = $args['named'][$k]; } }
+      if ($title === '' && preg_match('/^\s*(?:"([^"]*)"|\x60([^\x60]*)\x60)/', $m[3], $q, PREG_UNMATCHED_AS_NULL)) { $title = $q[1] !== null ? $q[1] : $q[2]; }
+      $title = trim($title);
+      return isset($closers[$name]) && $title !== '' ? "\n\n<p><strong>" . self::escAttr($title) . "</strong></p>\n\n" : '';
     }, $text);
     // the code sits on its own lines between the highlight tags: no blank line inside the fence made for it
     return $highlighted ? preg_replace('/\n(\n\x60{3}\n)/', '$1', preg_replace('/(\n\x60{3}[A-Za-z0-9_+-]*\n)\n/', '$1', $out)) : $out;
   }
 
+  // a markdown attribute block at the end of a line, as Goldmark reads it: {#id}, {.class}, {key=value} and mixes of them
+  // ({x} on its own is text, not attributes)
+  const ATTRIBUTES = '/\{(?=\s*(?:[.#][A-Za-z_-]|[A-Za-z_][\w-]*\s*=))[^{}]*\}[ \t]*$/D';
+
+  // an escaped shortcode (the name wrapped in a /* comment */ inside the braces) is how a page shows shortcode syntax:
+  // Hugo prints it unrun, without the comment marks
+  private static function unescapeShortcodes($text) {
+    return preg_replace('/\s?\*\/([>%])\}\}/', ' $1}}', preg_replace('/\{\{([<%])\/\*\s?/', '{{$1 ', $text));
+  }
+
   /**
-   * Hugo's additions to markdown, outside fenced code: the summary divider (<!--more-->) goes, {#id .class} attribute
-   * blocks go, and shortcodes are replaced or removed (and counted).
+   * Hugo's additions to markdown: the summary divider (<!--more-->) goes, attribute blocks ({#id .class},
+   * {anchor=false}) go, and shortcodes are replaced or removed (and counted), outside fenced code; an escaped shortcode
+   * is printed as the shortcode it shows, in code too.
    */
   private static function prepare($body, $node, &$st) {
     $out = []; $chunk = []; $fenced = false;
+    $closers = self::closersOf($body);
     foreach (explode("\n", $body) as $line) {
       if (preg_match('/^\s*(\x60{3}|~~~)/', $line)) {
-        if ($chunk) { $out[] = self::shortcodes(implode("\n", $chunk), $node, $st); $chunk = []; }
+        if ($chunk) { $out[] = self::unescapeShortcodes(self::shortcodes(implode("\n", $chunk), $node, $st, $closers)); $chunk = []; }
         $out[] = $line; $fenced = !$fenced; continue;
       }
-      if ($fenced) { $out[] = $line; continue; }
+      if ($fenced) { $out[] = self::unescapeShortcodes($line); continue; }
       $l = str_replace('<!--more-->', '', $line);
-      $cut = preg_replace('/\{[.#][^{}]*\}[ \t]*$/D', '', $l);
+      $cut = preg_replace(self::ATTRIBUTES, '', $l);
       $chunk[] = $cut === $l ? $l : rtrim($cut, " \t");
     }
-    if ($chunk) { $out[] = self::shortcodes(implode("\n", $chunk), $node, $st); }
+    if ($chunk) { $out[] = self::unescapeShortcodes(self::shortcodes(implode("\n", $chunk), $node, $st, $closers)); }
     return implode("\n", $out);
   }
 
@@ -552,6 +577,16 @@ class ImporterHugoPlugin {
     $basePath = preg_match('~^[a-z][a-z0-9+.-]*://[^/]+/(.+)$~D', $baseUrl, $bp) ? trim($bp[1], '/') : '';
 
     $nodes = self::readContent($src, $contentRoot, $langs, $defaultLang);
+    // a language kept in a contentDir of its own is not imported: its page files are counted with the other languages
+    $otherRoots = [];
+    foreach ($languages as $lang => $def) {
+      $cd = trim(self::stringOf(self::mapOf($def)['contentDir'] ?? null), '/');
+      if ((string) $lang !== $defaultLang && $cd !== '' && $cd !== trim($contentDir, '/')) { $otherRoots[$dir . $cd . '/'] = true; }
+    }
+    $otherLanguageFiles = 0;
+    foreach ($src['list'] as $p) {
+      foreach (array_keys($otherRoots) as $r) { if (strncmp($p, $r, strlen($r)) === 0 && preg_match(self::CONTENT_FILE, substr($p, strlen($r)))) { $otherLanguageFiles++; } }
+    }
     if (!$nodes) { return ['error' => "no pages found under $contentRoot in $from"]; }
 
     // the first MAX_PAGES page files are read in one call, in path order, and their front matter split in one call
@@ -597,7 +632,7 @@ class ImporterHugoPlugin {
       'unmapped' => [], 'media' => [], 'fileNames' => [], 'filesByPath' => [], 'slugByKey' => [], 'slugByName' => [],
     ];
     $items = []; $outline = []; $used = [];
-    $languageFiles = 0;
+    $languageFiles = $otherLanguageFiles;
     $add = function ($key, $parentIndex, $order, $depth, $parentUrl) use (&$nodes, &$items, &$outline, &$used, &$st, &$languageFiles, $contentRoot) {
       $n = $nodes[$key];
       $seg = self::stringOf($n['data']['slug'] ?? null);

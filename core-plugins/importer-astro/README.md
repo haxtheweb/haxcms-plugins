@@ -47,7 +47,7 @@ Turns an [Astro](https://astro.build) site, including a [Starlight](https://star
 | `tags` | `metadata.tags`. |
 | MDX `import`/`export` lines | Removed; an `export` is counted. |
 | `<Image>` / `<Picture>` of a file the page imports or names | An image. |
-| Any other component (`Card`, `Tabs`, a site's own) | Removed, its text kept, and counted as `component:<Name>`. |
+| Any other component (`Card`, `Tabs`, a site's own) | Removed, its text kept, and counted as `component:<Name>`. In MDX, a component that wraps text keeps its `title` or `label` (a `Card`'s title, a `TabItem`'s label) as a bold line above that text. |
 | `{expressions}` | Removed and counted as `expression`; `{/* comments */}` go uncounted. |
 | Images and documents a page uses: beside it (`src/assets/…` by relative path), or from the site's root under `public/`, written with or without `base` or `site` | Listed in `files` and linked as `files/<name>`; images become `media-image`. From a repository they are listed by URL for core to fetch; from a zip they are handed over as data. |
 | Links between pages (`/guides/maps/`, `../install/`, with or without `base`) | The imported page's slug. |

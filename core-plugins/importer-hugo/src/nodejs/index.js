@@ -344,10 +344,17 @@ function refTarget(path, node, st) {
   return typeof byName === "string" ? `${byName}${anchor}` : path;
 }
 
-/** The built-in shortcodes that have a plain equivalent; everything else is removed around its content and counted. */
-function shortcodes(text, node, st) {
+/** The names of the shortcodes closed in text ({{< /name >}}). */
+function closersOf(text) {
   const closers = new Set();
   for (const m of text.matchAll(SHORTCODE)) if (m[1] === "/") closers.add(m[2]);
+  return closers;
+}
+
+/** The built-in shortcodes that have a plain equivalent; everything else is removed around its content and counted. */
+function shortcodes(text, node, st, pageClosers = null) {
+  // the names closed anywhere on the page: a shortcode often opens before a code block and closes after it
+  const closers = pageClosers || closersOf(text);
   let highlighted = false;
   const out = text.replace(SHORTCODE, (all, slash, name, rest) => {
     if (slash === "/") { if (name === "highlight") highlighted = true; return name === "highlight" ? "\n```\n" : ""; }
@@ -369,26 +376,40 @@ function shortcodes(text, node, st) {
     if (name === "highlight" && closers.has(name)) return `\n\`\`\`${/^[A-Za-z0-9_+-]+$/.test(first) ? first : ""}\n`;
     if (name === "param" && typeof st.params[first] === "string" && Object.prototype.hasOwnProperty.call(st.params, first)) return st.params[first];
     bump(st, `shortcode:${name}`);
-    return "";
+    // a shortcode that wraps content keeps its title (a tab's label, a details summary): the text under it is the
+    // author's and reads wrong without it. The title is a named title, label or summary, or a quoted first argument.
+    const quoted = /^\s*(?:"([^"]*)"|`([^`]*)`)/.exec(rest);
+    const title = (args.named.get("title") || args.named.get("label") || args.named.get("summary") || (quoted ? (quoted[1] !== undefined ? quoted[1] : quoted[2]) : "")).trim();
+    return closers.has(name) && title !== "" ? `\n\n<p><strong>${escAttr(title)}</strong></p>\n\n` : "";
   });
   // the code sits on its own lines between the highlight tags: no blank line inside the fence made for it
   return highlighted ? out.replace(/(\n```[A-Za-z0-9_+-]*\n)\n/g, "$1").replace(/\n(\n```\n)/g, "$1") : out;
 }
 
+// a markdown attribute block at the end of a line, as Goldmark reads it: {#id}, {.class}, {key=value} and mixes of them
+// ({x} on its own is text, not attributes)
+const ATTRIBUTES = /\{(?=\s*(?:[.#][A-Za-z_-]|[A-Za-z_][\w-]*\s*=))[^{}]*\}[ \t]*$/;
+
+// an escaped shortcode (the name wrapped in a /* comment */ inside the braces) is how a page shows shortcode syntax:
+// Hugo prints it unrun, without the comment marks
+const unescapeShortcodes = (text) => text.replace(/\{\{([<%])\/\*\s?/g, "{{$1 ").replace(/\s?\*\/([>%])\}\}/g, " $1}}");
+
 /**
- * Hugo's additions to markdown, outside fenced code: the summary divider (<!--more-->) goes, {#id .class} attribute
- * blocks go, and shortcodes are replaced or removed (and counted).
+ * Hugo's additions to markdown: the summary divider (<!--more-->) goes, attribute blocks ({#id .class},
+ * {anchor=false}) go, and shortcodes are replaced or removed (and counted), outside fenced code; an escaped shortcode
+ * is printed as the shortcode it shows, in code too.
  */
 function prepare(body, node, st) {
   const out = [];
   let chunk = [];
   let fenced = false;
-  const flush = () => { if (chunk.length) { out.push(shortcodes(chunk.join("\n"), node, st)); chunk = []; } };
+  const closers = closersOf(body);
+  const flush = () => { if (chunk.length) { out.push(unescapeShortcodes(shortcodes(chunk.join("\n"), node, st, closers))); chunk = []; } };
   for (const line of body.split("\n")) {
     if (/^\s*(```|~~~)/.test(line)) { flush(); out.push(line); fenced = !fenced; continue; }
-    if (fenced) { out.push(line); continue; }
+    if (fenced) { out.push(unescapeShortcodes(line)); continue; }
     const l = line.split("<!--more-->").join("");
-    const cut = l.replace(/\{[.#][^{}]*\}[ \t]*$/, "");
+    const cut = l.replace(ATTRIBUTES, "");
     chunk.push(cut === l ? l : rtrim(cut, " \t"));
   }
   flush();
@@ -520,6 +541,14 @@ async function importSite(ctx, src) {
   const basePath = /^[a-z][a-z0-9+.-]*:\/\/[^/]+\/(.+)$/.exec(baseUrl);
 
   const nodes = readContent(src, contentRoot, langs, defaultLang);
+  // a language kept in a contentDir of its own is not imported: its page files are counted with the other languages
+  const otherRoots = new Set();
+  for (const [lang, def] of Object.entries(languages)) {
+    const cd = trimSlashes(stringOf(mapOf(def).contentDir));
+    if (lang !== defaultLang && cd !== "" && cd !== contentDir) otherRoots.add(`${dir}${cd}/`);
+  }
+  let otherLanguageFiles = 0;
+  for (const p of src.list) for (const r of otherRoots) if (p.startsWith(r) && CONTENT_FILE.test(p.slice(r.length))) otherLanguageFiles++;
   if (!nodes.size) return { error: `no pages found under ${contentRoot} in ${src.repo || src.name}` };
 
   // the first MAX_PAGES page files are read in one call, in path order, and their front matter split in one call
@@ -562,7 +591,7 @@ async function importSite(ctx, src) {
   const items = [];
   const outline = [];
   const used = new Set();
-  let languageFiles = 0;
+  let languageFiles = otherLanguageFiles;
   const add = (n, parentItem, order, depth, parentUrl) => {
     const seg = stringOf(n.data.slug) || n.name;
     const own = n.key === "" ? titleSlug(n.title) : titleSlug(seg);

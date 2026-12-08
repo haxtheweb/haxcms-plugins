@@ -425,9 +425,10 @@ class ImporterAstroPlugin {
    * MDX and .astro markup, read by scanning (nothing runs): components (capitalised tags) are removed around their
    * content, except Aside (a stop-note), LinkCard (a link), Image and Picture (an img, when the source is a file the
    * page imports or names); {expressions} and {/* comments *\/} go. Removed components and expressions are counted.
+   * With titles (MDX), a removed component's title or label is kept above its content.
    * Returns parts: [md] text to convert, and [html] wrappers that go around it as they are.
    */
-  private static function jsx($text, $doc, &$st, $images) {
+  private static function jsx($text, $doc, &$st, $images, $titles = false) {
     $parts = [];
     $out = '';
     // removed components: their content is indented only because it sits inside them (MDX has no indented code
@@ -484,20 +485,36 @@ class ImporterAstroPlugin {
         if (is_string($src)) { $out .= '<img src="' . self::escAttr($src) . '" alt="' . self::escAttr(is_string($a['alt'] ?? null) ? $a['alt'] : '') . '">'; continue; }
       }
       self::bump($st, 'component:' . $name);
-      if (substr($tag, -2) !== '/>' && $depth++ === 0) { $start = strlen($out); }
+      if (substr($tag, -2) === '/>') { continue; }
+      // a component that wraps text keeps its title (a Card's title, a TabItem's label): the text under it is the
+      // author's and reads wrong without it. On a line of its own the title is marked (TITLE), so the dedent of the
+      // content around it does not measure it, and the mark goes once the parts are made.
+      // MDX only: in an .astro page a title is a prop (a layout's page title), not text written there
+      $title = !$titles ? '' : (is_string($a['title'] ?? null) ? trim($a['title']) : (is_string($a['label'] ?? null) ? trim($a['label']) : ''));
+      if ($title !== '') {
+        $out .= preg_match('/(^|\n)([ \t]*)$/D', $out, $ind) ? "\n\n" . self::TITLE . '<p><strong>' . self::escHtml($title) . "</strong></p>\n\n" . $ind[2] : '<strong>' . self::escHtml($title) . '</strong> ';
+      }
+      if ($depth++ === 0) { $start = strlen($out); }
     }
     $parts[] = ['md' => $out];
-    return $parts;
+    return array_map(function ($p) { return isset($p['md']) ? ['md' => str_replace(self::TITLE, '', $p['md'])] : $p; }, $parts);
   }
 
-  /** Text with the indentation its non-blank lines share taken off (relative indentation, as in a nested list, stays). */
+  // marks a line jsx() writes (a removed component's title): dedent() leaves it out of its measure and unindents it
+  const TITLE = "\u{E000}";
+
+  /**
+   * Text with the indentation its non-blank lines share taken off (relative indentation, as in a nested list, stays).
+   * A line jsx() wrote (marked TITLE) is not measured and loses all its indentation.
+   */
   private static function dedent($text) {
     $lines = explode("\n", $text);
+    $mine = function ($l) { return strpos(ltrim($l), self::TITLE) === 0; };
     $widths = [];
-    foreach ($lines as $l) { if (trim($l) !== '') { $widths[] = strlen($l) - strlen(ltrim($l, " \t")); } }
+    foreach ($lines as $l) { if (trim($l) !== '' && !$mine($l)) { $widths[] = strlen($l) - strlen(ltrim($l, " \t")); } }
     $cut = $widths ? min($widths) : 0;
     if (!$cut) { return $text; }
-    return implode("\n", array_map(function ($l) use ($cut) { return trim($l) !== '' ? substr($l, $cut) : ''; }, $lines));
+    return implode("\n", array_map(function ($l) use ($cut, $mine) { return $mine($l) ? ltrim($l) : (trim($l) !== '' ? substr($l, $cut) : ''); }, $lines));
   }
 
   /** An MDX page's imports of image files: [name => path written in the import]. */
@@ -515,7 +532,7 @@ class ImporterAstroPlugin {
     $t = implode("\n", $chunk);
     $chunk = [];
     if (!$mdx) { $out[] = $t; return; }
-    foreach (self::jsx($t, $doc, $st, $images) as $p) {
+    foreach (self::jsx($t, $doc, $st, $images, true) as $p) {
       if (isset($p['html'])) { $parts[] = ['md' => implode("\n", $out)]; $parts[] = $p; $out = []; } else { $out[] = $p['md']; }
     }
   }

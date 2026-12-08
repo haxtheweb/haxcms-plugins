@@ -415,9 +415,10 @@ function jsxAttrs(tag) {
  * MDX and .astro markup, read by scanning (nothing runs): components (capitalised tags) are removed around their
  * content, except Aside (a stop-note), LinkCard (a link), Image and Picture (an img, when the source is a file the
  * page imports or names); {expressions} and {/* comments *\/} go. Removed components and expressions are counted.
+ * With titles (MDX), a removed component's title or label is kept above its content.
  * Returns parts: { md } text to convert, and { html } wrappers that go around it as they are.
  */
-function jsx(text, doc, st, images) {
+function jsx(text, doc, st, images, titles = false) {
   const parts = [];
   let out = "";
   // removed components: their content is indented only because it sits inside them (MDX has no indented code
@@ -474,18 +475,35 @@ function jsx(text, doc, st, images) {
       if (typeof src === "string") { out += `<img src="${escAttr(src)}" alt="${escAttr(typeof a.alt === "string" ? a.alt : "")}">`; continue; }
     }
     bump(st, `component:${name}`);
-    if (!tag.endsWith("/>") && depth++ === 0) start = out.length;
+    if (tag.endsWith("/>")) continue;
+    // a component that wraps text keeps its title (a Card's title, a TabItem's label): the text under it is the
+    // author's and reads wrong without it. On a line of its own the title is marked (TITLE), so the dedent of the
+    // content around it does not measure it, and the mark goes once the parts are made.
+    // MDX only: in an .astro page a title is a prop (a layout's page title), not text written there
+    const title = !titles ? "" : typeof a.title === "string" ? a.title.trim() : typeof a.label === "string" ? a.label.trim() : "";
+    if (title !== "") {
+      const indent = /(^|\n)([ \t]*)$/.exec(out);
+      out += indent ? `\n\n${TITLE}<p><strong>${escHtml(title)}</strong></p>\n\n${indent[2]}` : `<strong>${escHtml(title)}</strong> `;
+    }
+    if (depth++ === 0) start = out.length;
   }
   parts.push({ md: out });
-  return parts;
+  return parts.map((p) => (p.md === undefined ? p : { md: p.md.split(TITLE).join("") }));
 }
 
-/** Text with the indentation its non-blank lines share taken off (relative indentation, as in a nested list, stays). */
+// marks a line jsx() writes (a removed component's title): dedent() leaves it out of its measure and unindents it
+const TITLE = "\uE000";
+
+/**
+ * Text with the indentation its non-blank lines share taken off (relative indentation, as in a nested list, stays).
+ * A line jsx() wrote (marked TITLE) is not measured and loses all its indentation.
+ */
 function dedent(text) {
   const lines = text.split("\n");
-  const widths = lines.filter((l) => l.trim()).map((l) => l.length - l.replace(/^[ \t]+/, "").length);
+  const mine = (l) => l.trimStart().startsWith(TITLE);
+  const widths = lines.filter((l) => l.trim() && !mine(l)).map((l) => l.length - l.replace(/^[ \t]+/, "").length);
   const cut = widths.length ? Math.min(...widths) : 0;
-  return cut ? lines.map((l) => (l.trim() ? l.slice(cut) : "")).join("\n") : text;
+  return cut ? lines.map((l) => (mine(l) ? l.trimStart() : l.trim() ? l.slice(cut) : "")).join("\n") : text;
 }
 
 /** An MDX page's imports of image files: Map(name -> path written in the import). */
@@ -513,7 +531,7 @@ function prepare(body, doc, st) {
     const t = chunk.join("\n");
     chunk = [];
     if (!mdx) { out.push(t); return; }
-    for (const p of jsx(t, doc, st, images)) { if (p.html !== undefined) { parts.push({ md: out.join("\n") }, p); out.length = 0; } else out.push(p.md); }
+    for (const p of jsx(t, doc, st, images, true)) { if (p.html !== undefined) { parts.push({ md: out.join("\n") }, p); out.length = 0; } else out.push(p.md); }
   };
   const html = (h) => { flush(); parts.push({ md: out.join("\n") }, { html: h }); out.length = 0; };
   for (const line of body.split("\n")) {
