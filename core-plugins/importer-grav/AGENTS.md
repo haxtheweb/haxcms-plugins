@@ -8,7 +8,7 @@ pages folder as data: one page per folder.
 - Run nothing from the site: no PHP, no Twig, no plugin code. Page headers and site.yaml/system.yaml are read by
   import-frontmatter (`ctx.contracts.call("import-frontmatter.data", "split" | "parse", ...)`); never parse YAML here.
 - Never fetch or open a zip here: the site's files come from `ctx.contracts.call("import-source.tree", "list" | "read", ...)`;
-  import-source is a dependency and the only plugin that reaches GitHub. Markdown goes to import-markdown.html.
+  import-source is a dependency and the only plugin that reaches GitHub. Markdown goes to import.file, which core answers.
 - Never drop content silently: what is removed and not converted (Twig, shortcode tags) is counted in stats.unmapped.
 - Leave fenced code alone: Twig and shortcode examples inside ``` blocks are content.
 - Node and PHP must return identical results. Sort names with byText (byte order; PHP compares digit-only strings as
@@ -30,4 +30,4 @@ The zips in tests/cases/grav.yaml are written inline as base64; the header of th
   extension outside the importable list.
 - Twig shows in a page: the page does not set `process: twig: true` (and the site does not), so it was treated as text.
 - "no active implementer of import-source.tree", "front matter could not be read" or "markdown could not be
-  converted": import-source, import-frontmatter or import-markdown is not enabled.
+  converted": import-source or import-frontmatter is not enabled.

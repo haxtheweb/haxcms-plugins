@@ -4,7 +4,7 @@
 // (read as data and never executed) or of its folders. Any other Astro site: its markdown pages, its content
 // collections, and the static markup of its .astro pages. Nothing of Astro runs: no components, no expressions, no
 // integrations. The repository or zip is listed and read through import-source.tree, front matter through
-// import-frontmatter.data, markdown through import-markdown.html.
+// import-frontmatter.data, markdown through import.file (core answers it).
 class ImporterAstroPlugin {
   const MAX_PAGES = 500;
   const IMPORTABLE = '/\.(jpg|jpeg|png|gif|webm|webp|mp4|mp3|mov|csv|ppt|pptx|xlsx|doc|xls|docx|pdf|rtf|txt|vtt|xml|svg)$/iD';
@@ -430,7 +430,11 @@ class ImporterAstroPlugin {
   private static function jsx($text, $doc, &$st, $images) {
     $parts = [];
     $out = '';
-    $html = function ($h) use (&$parts, &$out) { $parts[] = ['md' => $out]; $parts[] = ['html' => $h]; $out = ''; };
+    // removed components: their content is indented only because it sits inside them (MDX has no indented code
+    // blocks), so the outermost one's content is dedented when it closes, or it would read as markdown code
+    $depth = 0;
+    $start = 0;
+    $html = function ($h) use (&$parts, &$out, &$start) { $parts[] = ['md' => $out]; $parts[] = ['html' => $h]; $out = ''; $start = 0; };
     $i = 0;
     $n = strlen($text);
     while ($i < $n) {
@@ -462,7 +466,11 @@ class ImporterAstroPlugin {
       $tag = substr($text, $s, $e - $s);
       $i = $e;
       $name = $m[2];
-      if ($m[1] === '/') { if ($name === 'Aside') { $html('</div></stop-note>'); } continue; }
+      if ($m[1] === '/') {
+        if ($name === 'Aside') { $html('</div></stop-note>'); }
+        elseif ($depth > 0 && --$depth === 0) { $out = substr($out, 0, $start) . self::dedent(substr($out, $start)); }
+        continue;
+      }
       $a = self::jsxAttrs($tag);
       if ($name === 'Aside') {
         $note = self::NOTES[(is_string($a['type'] ?? null) && isset(self::NOTES[$a['type']])) ? $a['type'] : 'note'];
@@ -476,9 +484,20 @@ class ImporterAstroPlugin {
         if (is_string($src)) { $out .= '<img src="' . self::escAttr($src) . '" alt="' . self::escAttr(is_string($a['alt'] ?? null) ? $a['alt'] : '') . '">'; continue; }
       }
       self::bump($st, 'component:' . $name);
+      if (substr($tag, -2) !== '/>' && $depth++ === 0) { $start = strlen($out); }
     }
     $parts[] = ['md' => $out];
     return $parts;
+  }
+
+  /** Text with the indentation its non-blank lines share taken off (relative indentation, as in a nested list, stays). */
+  private static function dedent($text) {
+    $lines = explode("\n", $text);
+    $widths = [];
+    foreach ($lines as $l) { if (trim($l) !== '') { $widths[] = strlen($l) - strlen(ltrim($l, " \t")); } }
+    $cut = $widths ? min($widths) : 0;
+    if (!$cut) { return $text; }
+    return implode("\n", array_map(function ($l) use ($cut) { return trim($l) !== '' ? substr($l, $cut) : ''; }, $lines));
   }
 
   /** An MDX page's imports of image files: [name => path written in the import]. */
@@ -552,7 +571,7 @@ class ImporterAstroPlugin {
 
   private static function markdown($ctx, $text) {
     if (trim($text) === '') { return ''; }
-    $r = $ctx->contracts->call('import-markdown.html', 'convert', ['text' => "\n" . $text]);
+    $r = $ctx->contracts->call('import.file', 'convert', ['name' => 'page.md', 'data' => base64_encode("\n" . $text)]);
     if (!is_array($r) || !is_string($r['html'] ?? null)) { throw new Exception('markdown could not be converted: ' . ((is_array($r) && !empty($r['error'])) ? $r['error'] : 'no result')); }
     return $r['html'];
   }

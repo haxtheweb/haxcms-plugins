@@ -2,7 +2,7 @@
 // Reads a Grav site's pages folder as data: every folder under user/pages is a page, its numeric prefix (01.home) gives
 // order and menu visibility, its markdown file names the template, and its YAML header carries title, slug, dates and
 // taxonomy. Modules (_folders) fold into their page. Nothing of Grav is run: no Twig, no plugins, no theme.
-// The repository or zip is listed and read through import-source.tree; markdown goes to import-markdown.html.
+// The repository or zip is listed and read through import-source.tree; markdown goes to import.file, which core answers.
 const MAX_PAGES = 500;
 const IMPORTABLE = /\.(jpg|jpeg|png|gif|webm|webp|mp4|mp3|mov|csv|ppt|pptx|xlsx|doc|xls|docx|pdf|rtf|txt|vtt|xml)$/i;
 const IMAGE = /\.(jpg|jpeg|png|gif|webp)$/i;
@@ -368,7 +368,7 @@ function prepare(body, twig, st) {
 
 async function markdown(ctx, text) {
   if (text.trim() === "") return "";
-  const r = await ctx.contracts.call("import-markdown.html", "convert", { text: `\n${text}` });
+  const r = await ctx.contracts.call("import.file", "convert", { name: "page.md", data: Buffer.from(`\n${text}`, "utf8").toString("base64") });
   if (!r || typeof r.html !== "string") throw new Error(`markdown could not be converted: ${(r && r.error) || "no result"}`);
   return r.html;
 }

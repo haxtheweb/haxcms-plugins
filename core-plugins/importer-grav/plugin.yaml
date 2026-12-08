@@ -2,7 +2,7 @@
 # under user/pages (or pages/, as the Git Sync plugin keeps it) is a page: its numeric prefix gives order and menu
 # visibility, its markdown file names the template, its YAML header gives title, slug, date and tags. Modules fold
 # into their page. Nothing of Grav runs (no Twig, no plugins, no theme). Implements import.platform; markdown goes to
-# import-markdown.html and the repository or zip is read by import-source, both through the platform, so
+# import.file (core answers it) and the repository or zip is read by import-source, both through the platform, so
 # this plugin reaches no network itself.
 specVersion: "0.1.0"
 id: importer-grav
@@ -22,6 +22,6 @@ entry:
   php: src/php/Plugin.php
 implements:
   - { name: import.platform, input: [url, upload], uploads: [.zip] }
-# each page's markdown is converted by import-markdown.html; the repository or zip is listed and read by import-source.tree
-dependencies: [import-markdown, import-frontmatter, import-source]
+# each page's markdown is converted by import.file (core answers it); the repository or zip is listed and read by import-source.tree
+dependencies: [import-frontmatter, import-source]
 staticCapable: false

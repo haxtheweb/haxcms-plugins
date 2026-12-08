@@ -2,7 +2,7 @@
 
 Turns an [Astro](https://astro.build) site, including a [Starlight](https://starlight.astro.build) documentation site, into a new site by reading its files as data. Nothing of Astro runs: no components, no expressions, no integrations, no build. Part of https://github.com/haxtheweb/issues/issues/3364.
 
-**As a plugin:** implements the core contract `import.platform` (dispatch `chosen`). It calls three other plugins through the platform and carries none of their code: `import-source` lists and reads the repository or zip (`import-source.tree`), `import-frontmatter` reads front matter (`import-frontmatter.data`), and `import-markdown` converts markdown (`import-markdown.html`). It has no network access of its own. `astro.config.*` is read with a literal reader: data only, never executed.
+**As a plugin:** implements the core contract `import.platform` (dispatch `chosen`). It calls two other plugins and core through the platform and carries none of their code: `import-source` lists and reads the repository or zip (`import-source.tree`), `import-frontmatter` reads front matter (`import-frontmatter.data`), and core converts markdown (`import.file`, which core answers for `.md`). It has no network access of its own. `astro.config.*` is read with a literal reader: data only, never executed.
 
 ## What goes in
 
@@ -59,7 +59,7 @@ Turns an [Astro](https://astro.build) site, including a [Starlight](https://star
 - **Anything a component or expression builds:** lists from `getCollection`, cards, tabs, navigation, pagination. The text written inside a component stays; the component does not.
 - **Collections loaded from elsewhere** (a `loader` in `src/content.config.ts` pointing outside `src/content/`, JSON or YAML data collections) and **Markdoc** (`.mdoc`).
 - **Layouts and themes**, including Starlight's own components and its i18n UI strings.
-- **Markdown the shared converter does not know** (tables, nested lists, footnotes); see `core-plugins/import-markdown`.
+- **Markdown beyond what core renders** (markdown-it with footnotes: no definition lists or custom containers).
 - **Media no page refers to**, and images resolved through Vite aliases (`~/assets/…`).
 - **Other forges:** only github.com repositories are read; use a zip for anything else.
 

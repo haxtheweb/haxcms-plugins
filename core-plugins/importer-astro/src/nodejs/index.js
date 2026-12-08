@@ -3,7 +3,7 @@
 // (read as data and never executed) or of its folders. Any other Astro site: its markdown pages, its content
 // collections, and the static markup of its .astro pages. Nothing of Astro runs: no components, no expressions, no
 // integrations. The repository or zip is listed and read through import-source.tree, front matter through
-// import-frontmatter.data, markdown through import-markdown.html.
+// import-frontmatter.data, markdown through import.file (core answers it).
 const MAX_PAGES = 500;
 const IMPORTABLE = /\.(jpg|jpeg|png|gif|webm|webp|mp4|mp3|mov|csv|ppt|pptx|xlsx|doc|xls|docx|pdf|rtf|txt|vtt|xml|svg)$/i;
 const IMAGE = /\.(jpg|jpeg|png|gif|webp|svg)$/i;
@@ -420,7 +420,10 @@ function jsxAttrs(tag) {
 function jsx(text, doc, st, images) {
   const parts = [];
   let out = "";
-  const html = (h) => { parts.push({ md: out }, { html: h }); out = ""; };
+  // removed components: their content is indented only because it sits inside them (MDX has no indented code
+  // blocks), so the outermost one's content is dedented when it closes, or it would read as markdown code
+  let depth = 0, start = 0;
+  const html = (h) => { parts.push({ md: out }, { html: h }); out = ""; start = 0; };
   let i = 0;
   while (i < text.length) {
     const lt = text.indexOf("<", i);
@@ -453,7 +456,11 @@ function jsx(text, doc, st, images) {
     const tag = text.slice(s, e);
     i = e;
     const name = m[2];
-    if (m[1] === "/") { if (name === "Aside") html("</div></stop-note>"); continue; }
+    if (m[1] === "/") {
+      if (name === "Aside") html("</div></stop-note>");
+      else if (depth > 0 && --depth === 0) out = out.slice(0, start) + dedent(out.slice(start));
+      continue;
+    }
     const a = jsxAttrs(tag);
     if (name === "Aside") {
       const note = NOTES[typeof a.type === "string" && has(NOTES, a.type) ? a.type : "note"];
@@ -467,9 +474,18 @@ function jsx(text, doc, st, images) {
       if (typeof src === "string") { out += `<img src="${escAttr(src)}" alt="${escAttr(typeof a.alt === "string" ? a.alt : "")}">`; continue; }
     }
     bump(st, `component:${name}`);
+    if (!tag.endsWith("/>") && depth++ === 0) start = out.length;
   }
   parts.push({ md: out });
   return parts;
+}
+
+/** Text with the indentation its non-blank lines share taken off (relative indentation, as in a nested list, stays). */
+function dedent(text) {
+  const lines = text.split("\n");
+  const widths = lines.filter((l) => l.trim()).map((l) => l.length - l.replace(/^[ \t]+/, "").length);
+  const cut = widths.length ? Math.min(...widths) : 0;
+  return cut ? lines.map((l) => (l.trim() ? l.slice(cut) : "")).join("\n") : text;
 }
 
 /** An MDX page's imports of image files: Map(name -> path written in the import). */
@@ -538,7 +554,7 @@ function astroMarkup(text, doc, st) {
 
 async function markdown(ctx, text) {
   if (text.trim() === "") return "";
-  const r = await ctx.contracts.call("import-markdown.html", "convert", { text: `\n${text}` });
+  const r = await ctx.contracts.call("import.file", "convert", { name: "page.md", data: Buffer.from(`\n${text}`, "utf8").toString("base64") });
   if (!r || typeof r.html !== "string") throw new Error(`markdown could not be converted: ${(r && r.error) || "no result"}`);
   return r.html;
 }

@@ -2,7 +2,7 @@
 
 Turns a [Jekyll](https://jekyllrb.com) site (including a GitHub Pages site) into a new site by reading its files as data. Nothing of Jekyll runs: no layouts, no includes, no plugins, no Ruby. Part of https://github.com/haxtheweb/issues/issues/3364.
 
-**As a plugin:** implements the core contract `import.platform` (dispatch `chosen`). It calls three other plugins through the platform and carries none of their code: `import-source` lists and reads the repository or zip (`import-source.tree`), `import-frontmatter` reads front matter and `_config.yml` (`import-frontmatter.data`), and `import-markdown` converts markdown (`import-markdown.html`). It has no network access of its own.
+**As a plugin:** implements the core contract `import.platform` (dispatch `chosen`). It calls two other plugins and core through the platform and carries none of their code: `import-source` lists and reads the repository or zip (`import-source.tree`), `import-frontmatter` reads front matter and `_config.yml` (`import-frontmatter.data`), and core converts markdown (`import.file`, which core answers for `.md`). It has no network access of its own.
 
 ## What goes in
 
@@ -46,7 +46,7 @@ Left out of the site, as Jekyll leaves them out: names starting with `_`, `.` or
 
 - **Anything a layout, include or plugin builds:** post listings, pagination, tag and category pages, feeds, navigation data files (`_data/navigation.yml`). The Posts page holds the posts as children; it has no text of its own.
 - **Liquid logic:** `if`, `for` and `case` are not evaluated, so every branch's text is kept. Check the pages that the count names.
-- **Markdown the shared converter does not know** (tables, nested lists, footnotes, definition lists); see `core-plugins/import-markdown`.
+- **Markdown beyond what core renders** (markdown-it with footnotes: no definition lists or custom containers).
 - **Data files** (`_data/`), **Sass**, and **media no page refers to**.
 - **Collections' own `permalink` patterns**: a document's address is `/<collection>/<path>` unless its front matter sets one.
 - **Other forges:** only github.com repositories are read; use a zip for anything else.

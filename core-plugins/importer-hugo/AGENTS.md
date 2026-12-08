@@ -8,7 +8,7 @@ content tree, front matter and configuration as data.
 - Run nothing from the site: no Go templates, no theme, no shortcode templates.
 - Never fetch, open a zip or parse front matter here. The site's files come from
   `ctx.contracts.call("import-source.tree", "list" | "read", ...)`, front matter and configuration from
-  `ctx.contracts.call("import-frontmatter.data", "split" | "parse", ...)`, markdown from import-markdown.html. All three
+  `ctx.contracts.call("import-frontmatter.data", "split" | "parse", ...)`, markdown from import.file (core answers it). All three
   plugins are dependencies.
 - Front matter values are strings (`"true"`, `"10"`): compare and parse them as text.
 - Never drop content silently: a shortcode that is not converted is counted in stats.unmapped, and so is content in a
@@ -34,4 +34,4 @@ The zips in tests/cases/hugo.yaml are written inline as base64; the header of th
 - The wrong language imported: set `defaultContentLanguage` in the site configuration.
 - An image stayed as written: the file is not beside the page or under `static/` or `assets/`, or has an extension
   outside the importable list.
-- "no active implementer of ...": import-source, import-frontmatter or import-markdown is not enabled.
+- "no active implementer of ...": import-source or import-frontmatter is not enabled.

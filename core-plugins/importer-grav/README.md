@@ -2,7 +2,7 @@
 
 Turns a [Grav](https://getgrav.org) site into a new site by reading its files as data. Nothing of Grav runs: no PHP, no Twig, no plugins, no theme. Part of https://github.com/haxtheweb/issues/issues/3364.
 
-**As a plugin:** implements the core contract `import.platform` (dispatch `chosen`). Markdown is converted through the platform (`import-markdown.html`, answered by `import-markdown`), and the repository or zip is listed and read through `import-source.tree` (answered by `import-source`), so this plugin has no network access and no zip code of its own.
+**As a plugin:** implements the core contract `import.platform` (dispatch `chosen`). Markdown is converted through the platform (`import.file`, which core answers for `.md`), and the repository or zip is listed and read through `import-source.tree` (answered by `import-source`), so this plugin has no network access and no zip code of its own.
 
 ## What goes in
 
@@ -40,7 +40,7 @@ Turns a [Grav](https://getgrav.org) site into a new site by reading its files as
 - **Anything Twig or a plugin builds:** collection listings, taxonomy pages, pagination, forms, galleries of every file in a folder, breadcrumbs. A blog's listing page imports with its own text only; its posts are its child pages.
 - **The theme:** templates, CSS, and what a template does with header fields this importer does not read.
 - **Shortcodes without a closing tag** (`[fa icon=... /]`) are left as written, and shortcode attributes are dropped with the tags.
-- **Markdown the shared converter does not know** (tables, nested lists, footnotes, definition lists); see `core-plugins/import-markdown`.
+- **Markdown beyond what core renders** (markdown-it with footnotes: no definition lists or custom containers).
 - **Other languages**, and ordering other than folder order or date (`order.by: title`, a listing's `order.custom`).
 - **Media no page refers to**, and `theme://` streams.
 - **Other forges:** only github.com repositories are read; use a zip for anything else.

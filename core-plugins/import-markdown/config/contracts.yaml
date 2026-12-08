@@ -1,8 +1,0 @@
-# What this plugin does for the site importers above it. It implements the contract itself; an importer calls it
-# (ctx.contracts.call("import-markdown.html", "convert", { text })) and lists import-markdown in `dependencies`.
-# It is not a file importer: an uploaded .md file is imported by core.
-contracts:
-  import-markdown.html:
-    description: Markdown as HTML, for a site importer turning a page's body into page content
-    # convert  input { text } -> { html, title? } or { error }   title comes from front matter at the very top, if any
-    operations: [convert]

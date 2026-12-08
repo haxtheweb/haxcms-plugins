@@ -3,7 +3,7 @@
 // Reads a Hugo site as data: the content tree (sections, page bundles and single pages), each page's front matter
 // (YAML, TOML or JSON), the site configuration, and the built-in shortcodes that have a plain equivalent. Nothing of
 // Hugo runs: no templates, no theme, no custom shortcodes. The repository or zip is listed and read through
-// import-source.tree, front matter and configuration through import-frontmatter.data, markdown through import-markdown.html.
+// import-source.tree, front matter and configuration through import-frontmatter.data, markdown through import.file (core answers it).
 class ImporterHugoPlugin {
   const MAX_PAGES = 500;
   const IMPORTABLE = '/\.(jpg|jpeg|png|gif|webm|webp|mp4|mp3|mov|csv|ppt|pptx|xlsx|doc|xls|docx|pdf|rtf|txt|vtt|xml)$/iD';
@@ -410,7 +410,7 @@ class ImporterHugoPlugin {
 
   private static function markdown($ctx, $text) {
     if (trim($text) === '') { return ''; }
-    $r = $ctx->contracts->call('import-markdown.html', 'convert', ['text' => "\n" . $text]);
+    $r = $ctx->contracts->call('import.file', 'convert', ['name' => 'page.md', 'data' => base64_encode("\n" . $text)]);
     if (!is_array($r) || !is_string($r['html'] ?? null)) { throw new Exception('markdown could not be converted: ' . ((is_array($r) && !empty($r['error'])) ? $r['error'] : 'no result')); }
     return $r['html'];
   }

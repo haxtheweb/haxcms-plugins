@@ -3,7 +3,7 @@
 // the common themes keep in front matter (parent and nav_order, as Just the Docs does), and the Liquid tags that have a
 // plain equivalent. Nothing of Jekyll runs: no layouts, no includes, no plugins. The repository or zip is listed and
 // read through import-source.tree, front matter and configuration through import-frontmatter.data, markdown through
-// import-markdown.html.
+// import.file, which core answers.
 const MAX_PAGES = 500;
 const IMPORTABLE = /\.(jpg|jpeg|png|gif|webm|webp|mp4|mp3|mov|csv|ppt|pptx|xlsx|doc|xls|docx|pdf|rtf|txt|vtt|xml)$/i;
 const IMAGE = /\.(jpg|jpeg|png|gif|webp)$/i;
@@ -398,7 +398,7 @@ function kramdown(body) {
 
 async function markdown(ctx, text) {
   if (text.trim() === "") return "";
-  const r = await ctx.contracts.call("import-markdown.html", "convert", { text: `\n${text}` });
+  const r = await ctx.contracts.call("import.file", "convert", { name: "page.md", data: Buffer.from(`\n${text}`, "utf8").toString("base64") });
   if (!r || typeof r.html !== "string") throw new Error(`markdown could not be converted: ${(r && r.error) || "no result"}`);
   return r.html;
 }

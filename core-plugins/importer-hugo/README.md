@@ -2,7 +2,7 @@
 
 Turns a [Hugo](https://gohugo.io) site into a new site by reading its files as data. Nothing of Hugo runs: no templates, no theme, no custom shortcodes. Part of https://github.com/haxtheweb/issues/issues/3364.
 
-**As a plugin:** implements the core contract `import.platform` (dispatch `chosen`). It calls three other plugins through the platform and so carries none of their code: `import-source` lists and reads the repository or zip (`import-source.tree`), `import-frontmatter` reads front matter and configuration in YAML, TOML or JSON (`import-frontmatter.data`), and `import-markdown` converts markdown (`import-markdown.html`). It has no network access of its own.
+**As a plugin:** implements the core contract `import.platform` (dispatch `chosen`). It calls two other plugins and core through the platform and so carries none of their code: `import-source` lists and reads the repository or zip (`import-source.tree`), `import-frontmatter` reads front matter and configuration in YAML, TOML or JSON (`import-frontmatter.data`), and core converts markdown (`import.file`, which core answers for `.md`). It has no network access of its own.
 
 ## What goes in
 
@@ -46,7 +46,7 @@ Turns a [Hugo](https://gohugo.io) site into a new site by reading its files as d
 - **Anything a template builds:** section listings, taxonomy pages (`/tags/…`), pagination, menus, related pages, RSS. A section imports with its own text only; its pages are its children.
 - **The theme and custom shortcodes** (`layouts/shortcodes/`): their tags are removed and counted, their inner content kept. A shortcode with no inner content leaves nothing behind.
 - **Menus** (`menus.main`, `menu:` in front matter): the outline follows the content tree, as documentation themes do.
-- **Markdown the shared converter does not know** (tables, nested lists, footnotes, definition lists); see `core-plugins/import-markdown`.
+- **Markdown beyond what core renders** (markdown-it with footnotes: no definition lists or custom containers).
 - **Other languages**, `publishDate` and `expiryDate`, `cascade`, page `params`, and data files (`data/`).
 - **Media no page refers to**, and files reached only through Hugo Pipes.
 - **Other forges:** only github.com repositories are read; use a zip for anything else.
