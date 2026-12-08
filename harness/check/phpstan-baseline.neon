@@ -15,12 +15,6 @@ parameters:
 		-
 			message: '#^If condition is always false\.$#'
 			identifier: if.alwaysFalse
-			count: 1
-			path: ../../core-plugins/import-docx/src/php/Plugin.php
-
-		-
-			message: '#^If condition is always false\.$#'
-			identifier: if.alwaysFalse
 			count: 3
 			path: ../../core-plugins/import-markdown/src/php/Markdown.php
 

@@ -70,5 +70,5 @@
         expect: { body: [{ result: { error: "a Common Cartridge (.imscc) file is required" } }] }
       - contract: { name: import.platform, op: convert, plugin: importer-cartridge, input: { files: [{ name: course.imscc, data: "bm90IGEgemlw" }] } }
         expect: { body: [{ result: { error: "the file is not a zip archive" } }] }
-      - contract: { name: import.platform, op: convert, plugin: importer-cartridge, input: { files: [{ file: ../import-docx/tests/fixtures/sample.docx }] } }
+      - contract: { name: import.platform, op: convert, plugin: importer-cartridge, input: { files: [{ file: tests/fixtures/not-a-cartridge.zip }] } }
         expect: { body: [{ result: { error: "the file is not a Common Cartridge (no imsmanifest.xml)" } }] }
