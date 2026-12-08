@@ -9,7 +9,7 @@ class FxTracePlugin {
     $parts = [$e['kind'], $e['lock'] ?? null, $e['scope'] ?? null, (isset($e['result']) && $e['result'] !== 'ok') ? '(' . $e['result'] . ')' : null];
     return implode(' ', array_values(array_filter($parts, function ($x) { return $x !== null && $x !== ''; })));
   }
-  public function fxTraceNote($ctx) { $ctx->storage->write('notes', ['note' => 'kept for the site']); return ['ok' => true]; }
+  public function fxTraceNote($ctx) { $ctx->storage->update('notes', function ($v) { return ['count' => (($v['count'] ?? 0) + 1)]; }); return ['ok' => true]; }
   public function fxTraceLast($ctx) {
     $t = $ctx->storage->read('traces') ?: ['handed' => 0, 'hasTrace' => false, 'events' => []];
     $events = array_map(function ($e) { unset($e['ms'], $e['waitedMs']); return $e; }, $t['events'] ?? []);

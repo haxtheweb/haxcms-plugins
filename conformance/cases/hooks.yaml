@@ -560,8 +560,8 @@
   title: "a trace carries the resolver scope, the lock and every file touched, in order, and nothing private"
   spec: spec/06-hooks-and-contracts.md
   given: "fx-trace (system tier) subscribed to transaction.after.end with trace: true"
-  when: "in one transaction: save its settings (with a secret), write its siteData store, save a page with content"
-  then: "the flow is request, the plugin record write (system, plugins/fx-trace.json), resolve siteData and its write (fx-trace/notes.json), the site lock around the page write, then response, with the transaction, config and entity hooks between; it holds no secret, no content and no absolute path"
+  when: "in one transaction: save its settings (with a secret), update its siteData store, save a page with content"
+  then: "the flow is request, the plugin record write (system, plugins/fx-trace.json), the store's update lock around resolve siteData and its write (fx-trace/notes.json), the page write, then response, with the transaction, config and entity hooks between; it holds no secret, no content and no absolute path"
   run:
     plugins: [fx-trace]
     steps:
@@ -581,11 +581,11 @@
             flow:
               - request
               - write system
+              - lock acquired siteData
               - resolve siteData
               - write siteData
-              - lock acquired site
+              - lock released siteData
               - write site
-              - lock released site
               - response
             hooks: [transaction.before.start, transaction.after.start, config.before.save]
           contains: ['"path":"plugins/fx-trace.json"', '"path":"fx-trace/notes.json"', '"hook entity.before.create"', '"hook entity.after.create"', '"hook transaction.before.end"']
@@ -611,15 +611,16 @@
   title: "every engine produces the same trace for the same transaction"
   spec: spec/06-hooks-and-contracts.md
   given: "fx-trace (system tier) and two pages"
-  when: "in one transaction: reorder the pages and rename one"
-  then: "the events match in every engine, kind by kind and field by field apart from ms and waitedMs (the cross-engine comparison checks the whole answer)"
+  when: "in one transaction opened the way a site write request opens it (holding the site write lock): reorder the pages and rename one"
+  then: "the site lock is taken right after the request and released right before the response, around both page writes; the events match in every engine, kind by kind and field by field apart from ms and waitedMs (the cross-engine comparison checks the whole answer)"
   run:
     plugins: [fx-trace]
     steps:
       - save: { type: page, record: { id: a, title: Alpha, order: 0, location: pages/alpha/index.html } }
       - save: { type: page, record: { id: b, title: Beta, order: 1, location: pages/beta/index.html } }
       - transaction:
-          origin: case
+          origin: operation:saveOutline
+          lock: { waitedMs: 0 }
           steps:
             - save: { type: page, record: { id: a, title: Alpha, order: 1, location: pages/alpha/index.html } }
             - save: { type: page, record: { id: b, title: Beta renamed, order: 0, location: pages/beta/index.html } }
@@ -630,9 +631,6 @@
             hasTrace: true
             flow:
               - request
-              - lock acquired site
-              - write site
-              - lock released site
               - lock acquired site
               - write site
               - lock released site

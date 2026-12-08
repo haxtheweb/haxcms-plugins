@@ -7,7 +7,7 @@ const flowOf = (events) => events.filter((e) => e.kind !== "hook").map(step).fil
 const line = (e) => [e.kind, e.hook || e.lock || e.scope, e.lock ? e.scope : null, e.path, e.result && e.result !== "ok" ? `(${e.result})` : null].filter((x) => x).join(" ");
 export default {
   operations: {
-    async fxTraceNote(ctx) { await ctx.storage.write("notes", { note: "kept for the site" }); return { ok: true }; },
+    async fxTraceNote(ctx) { await ctx.storage.update("notes", (v) => ({ count: ((v && v.count) || 0) + 1 })); return { ok: true }; },
     async fxTraceLast(ctx) {
       const t = (await ctx.storage.read("traces")) || { handed: 0, hasTrace: false, events: [] };
       const events = t.events.map((e) => { const { ms, waitedMs, ...rest } = e; void ms; void waitedMs; return rest; });

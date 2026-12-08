@@ -698,7 +698,7 @@ export class MemoryBackend {
     const prev = { ...p.settings };
     p.settings = { ...before.subject.values };
     // the plugin's record (spec/03): one JSON document per plugin in the system config folder
-    this.trace("write", { scope: "system", path: `plugins/${id}.json` });
+    if (!this.tracesFiles) this.trace("write", { scope: "system", path: `plugins/${id}.json` });
     for (const k of Object.keys(values)) p.explicit.add(k);
     await this.fire("config.after.save", { ...before.subject }, { previous: prev, configOf: id });
     if (p.status === "active" || p.status === "inactive") await this.refreshStatus(p);
@@ -727,7 +727,7 @@ export class MemoryBackend {
       const place = this.storePlace(p, id);
       // the resolver decides where a site-bound store goes; without a site there is nowhere, and nothing is written
       if (SITE_SCOPES.includes(p.stores[id].scope) && !this.site) { this.trace("write", { ...place, result: "refused" }); }
-      else { if (SITE_SCOPES.includes(p.stores[id].scope)) this.trace("resolve", { scope: place.scope }); this.trace("write", place); }
+      else { this.traceResolve(p, id); if (!this.tracesFiles) this.trace("write", place); }
     }
     if (p.storeOverrides) delete p.storeOverrides[id];
     if (p.stores[id] && p.stores[id].scope === "manifest") { this.requireSite(`${p.id}: store "${id}" (manifest scope)`); this.bump("site", this.site.id); const site = this.records.site[this.site.id]; site.metadata = site.metadata || {}; site.metadata.plugins = site.metadata.plugins || {}; site.metadata.plugins[p.id] = { ...(site.metadata.plugins[p.id] || {}), [id]: structuredClone(value) }; return; }
@@ -1035,17 +1035,12 @@ export class MemoryBackend {
     const before = await this.fire(`entity.before.${op}`, { ...record, id }, { entity: type, previous });
     if (before.veto) return { record: previous || null, veto: before.veto, warnings: before.warnings || [] };
     const metaWarnings = this.checkPluginMetadata(type, before.subject);
-    const tracing = this.currentTx && this.currentTx.__trace;
-    const place = tracing ? this.entityPlace(type, before.subject) : null;
-    // site records are written under the site's write lock (spec/04)
-    if (place && place.scope === "site") this.trace("lock", { lock: "acquired", scope: "site", waitedMs: 0 });
     store[id] = structuredClone(before.subject);
     this.bump(type, id);
     await this.writeToDisk(type, store[id]); // a host may write asynchronously
-    if (place) {
-      this.trace("write", { entity: type, id: String(id), ...place });
-      if (place.scope === "site") this.trace("lock", { lock: "released", scope: "site" });
-    }
+    // the reference keeps records in memory and names where they would go; a host with real files
+    // (tracesFiles) records each file it writes instead
+    if (this.currentTx && this.currentTx.__trace && !this.tracesFiles) this.trace("write", { entity: type, id: String(id), ...this.entityPlace(type, store[id]) });
     const after = await this.fire(`entity.after.${op}`, structuredClone(store[id]), { entity: type, previous });
     // before-hook warnings travel back to whoever saved (the editor shows them; spec/06)
     return { record: after.subject, warnings: [...(before.warnings || []), ...metaWarnings] };
@@ -1057,14 +1052,9 @@ export class MemoryBackend {
     if (!previous) return { deleted: false };
     const before = await this.fire("entity.before.delete", structuredClone(previous), { entity: type });
     if (before.veto) return { deleted: false, veto: before.veto };
-    const place = this.currentTx && this.currentTx.__trace ? this.entityPlace(type, previous) : null;
-    if (place && place.scope === "site") this.trace("lock", { lock: "acquired", scope: "site", waitedMs: 0 });
     delete store[id];
     this.bump(type, id);
-    if (place) {
-      this.trace("delete", { entity: type, id: String(id), ...place });
-      if (place.scope === "site") this.trace("lock", { lock: "released", scope: "site" });
-    }
+    if (this.currentTx && this.currentTx.__trace && !this.tracesFiles) this.trace("delete", { entity: type, id: String(id), ...this.entityPlace(type, previous) });
     await this.fire("entity.after.delete", structuredClone(previous), { entity: type });
     return { deleted: true };
   }
@@ -1155,6 +1145,14 @@ export class MemoryBackend {
     for (const [k, v] of Object.entries(fields)) if (v !== undefined && v !== null) ev[k] = v;
     events.push(ev);
   }
+  // before a write to a site-bound store: the scope the storage resolver gave it
+  traceResolve(p, id) {
+    const s = p.stores[id];
+    if (s && SITE_SCOPES.includes(s.scope) && this.currentTx && this.currentTx.__trace) this.trace("resolve", { scope: this.storePlace(p, id).scope });
+  }
+  // a backend's request layer holds the site write lock for a whole site write request (spec/04); it opens the
+  // transaction with lock: { waitedMs } so the trace shows the lock right after the request and its release
+  // right before the response
   // where a store lives, relative to its scope's root (spec/04): the scope and path a trace names
   storePlace(p, id) {
     const s = p.stores[id] || { scope: "system", file: `${id}.json` };
@@ -1176,7 +1174,7 @@ export class MemoryBackend {
   // ---- transactions (spec/06): nested ones join the outer one ----
   // atomic (opt-in): every record, store and site file the transaction wrote is put back if it fails, and no commit is
   // made; the default stays as before (writes that happened stay), which is what the outline editor relies on
-  async transaction(fn, { bulk = true, origin = "harness", atomic = false } = {}) {
+  async transaction(fn, { bulk = true, origin = "harness", atomic = false, lock = null } = {}) {
     if (this.currentTx) {
       if (atomic && !this.currentTx.atomic) throw new Error(`an atomic transaction cannot join the open non-atomic one (${this.currentTx.origin})`);
       return fn(this.currentTx);
@@ -1199,12 +1197,14 @@ export class MemoryBackend {
       for (const [full, before] of snap.files) { if (before === null) rmSync(full, { force: true }); else { mkdirSync(dirname(full), { recursive: true }); writeFileSync(full, before); } }
       tx.ok = false; tx.failed = { message, status };
       tx.marks = {}; // marked work (a commit, a reindex) is dropped with the writes
+      if (lock) this.trace("lock", { lock: "released", scope: "site" });
       this.trace("response", { op, status });
       await this.fire("transaction.after.end", tx, { transaction: tx });
       const e = new Error(message); e.rolledBack = true; e.status = status; throw e;
     };
     try {
       this.trace("request", { op });
+      if (lock) this.trace("lock", { lock: "acquired", scope: "site", waitedMs: Number(lock.waitedMs) || 0 });
       await this.fire("transaction.before.start", tx, { transaction: tx });
       await this.fire("transaction.after.start", tx, { transaction: tx });
       let result;
@@ -1213,6 +1213,7 @@ export class MemoryBackend {
       const end = await this.fire("transaction.before.end", tx, { transaction: tx });
       if (atomic && end.veto) return await rollBack(end.veto.message, end.veto.status || 409);
       tx.ok = !end.veto;
+      if (lock) this.trace("lock", { lock: "released", scope: "site" });
       this.trace("response", { op, status: tx.ok ? 200 : (end.veto && end.veto.status) || 409 });
       await this.fire("transaction.after.end", tx, { transaction: tx });
       return result;
@@ -1276,12 +1277,28 @@ export class MemoryBackend {
       const child = spawn("php", [join(here(), "php/bridge.php")], { stdio: ["pipe", "pipe", "pipe"] });
       let buf = "", final = "", err = "", queue = Promise.resolve();
       const txEnds = [];
+      const storeHolds = [];
       const handle = async (msg) => {
         const [a, b, c] = msg.args || [];
         switch (msg.rpc) {
           case "entities.save": return ctx.entities.save(a, b);
           case "entities.delete": return ctx.entities.delete(a, b);
           case "storage.write": await ctx.storage.write(a, b); return true;
+          // ctx->storage->update in PHP: the engine takes the store's update lock (the same queue a Node plugin's
+          // update waits in) and holds it until PHP has read, changed and written the value
+          case "storage.lock": {
+            if (b === "acquire") {
+              let release; const held = new Promise((r) => { release = r; });
+              let got; const ready = new Promise((r) => { got = r; });
+              const done = this.updateStore(p, a, async (v) => { got(v); await held; return undefined; });
+              done.catch(() => {});
+              storeHolds.push({ release, done });
+              return await Promise.race([ready, done.then(() => null)]);
+            }
+            const h = storeHolds.pop();
+            if (h) { h.release(); await h.done; }
+            return true;
+          }
           case "hooks.fire": return ctx.hooks.fire(a, b, c || {});
           case "contracts.call": return ctx.contracts.call(a, b, c, msg.args[3] || {});
           case "fetch": { const r = await ctx.fetch(a, b || {}); const text = await r.text(); return { status: r.status, headers: Object.fromEntries(r.headers || []), body: text }; }
