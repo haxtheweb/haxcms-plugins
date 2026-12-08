@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### Core answers import.file for the file types it imports (0.1.0 draft)
+- Change: `import.file` in `schema/core-contracts.yaml` lists `core: [.md, .markdown]`. Core answers those itself, for an upload and for a plugin's `ctx.contracts.call` alike, with its own Markdown import (markdown-it 14, html on, linkify off, footnotes; front matter `title`), and the result names `plugin: "core"`. The validator refuses a plugin that implements `import.file` for a core extension. The reference engine gains `coreImportFile(input)`, which a host replaces with its own core code; markdown-it and markdown-it-footnote (MIT) are dependencies and load only when it runs. spec/06 6.2 and spec/13 describe it.
+- Upgrade recipe: a plugin that implemented `import.file` for `.md` or `.markdown` drops that entry and lets core answer.
+- Fixture: conformance cases plat-019 and plat-020; `conformance/fixtures/fx-core-md`.
+
 ### The front-end check has the HAX pieces elements are built from (0.1.0 draft)
 - Change: `@haxtheweb/d-d-d`, `@haxtheweb/i18n-manager`, `@haxtheweb/simple-icon` and `@haxtheweb/user-action` are dev dependencies, next to `lit`, so `hax-plugin-check`'s front-end check loads a plugin element built with DDD, i18n, icons and xAPI the way a site's import map would. Before, those imports were answered with an empty module and any element importing a name from them failed to load.
 - Upgrade recipe: none. A plugin that imports another HAX package still points `HAX_PLUGIN_CHECK_MODULES` at a folder that has it.
