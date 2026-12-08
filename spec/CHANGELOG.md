@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### The registry says where to offer Configure (0.1.0 draft)
+- Change: each plugin registry entry (spec/03) gains `settingsForm` (it declares a settings form with at least one field) and `admin` (its `config/admin.yaml` panel and screen, or null), so the workbench's Plugins area can show Configure and group plugins without a call per plugin. The workbench resolves the screen operation, and the operations its actions name, from the plugin's own OpenAPI document (spec/07 7.1a).
+- Upgrade recipe: nothing changes for a plugin. A backend adds both fields to its registry entries and to `PluginRegistryEntry` in its system and site OpenAPI documents.
+- Fixture: conformance/fixtures/fx-admin; conformance/cases/loading.yaml load-122.
+
 ### Trace mode for the log plugin (0.1.0 draft)
 - Change: spec/13 section 7b specifies the log plugin's trace mode: a `traces` setting (off by default) subscribes it to `transaction.after.end` with `trace: true`, keeps one record per transaction in a `traces` store capped by `maxTraces`, lists them on its screen and exports NDJSON in the spec/06 trace format. It is specified with `core-plugins/log` (step 3 of the landing order, spec/10) and turns on once the engines record traces: the reference engine, haxcms-nodejs and haxcms-php do not build one yet.
 - Upgrade recipe: none; the setting is off by default.
