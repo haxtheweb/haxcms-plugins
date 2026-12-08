@@ -6,7 +6,7 @@ import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, unlinkSy
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkCopy, contractFiles } from "../scripts/contract-copy.mjs";
+import { checkCopy, contractFiles, onMain } from "../scripts/contract-copy.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const script = join(root, "scripts", "contract-copy.mjs");
@@ -21,6 +21,27 @@ ok(files.includes("package.json") && files.includes("harness/memory-backend.mjs"
 ok(files.includes("schema/plugin-record.schema.json"), "the copy holds the schemas");
 ok(!files.some((f) => f.startsWith("tests/") || f.startsWith("node_modules/") || f.startsWith(".github/")), "nothing the package does not publish");
 
+// a copy comes from a commit main has: onMain answers from origin/main, in a throwaway repository
+{
+  const repo = mkdtempSync(join(tmpdir(), "contract-copy-main-"));
+  const g = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], { cwd: repo, encoding: "utf8" }).trim();
+  try {
+    g("init", "-q");
+    writeFileSync(join(repo, "a.txt"), "a\n");
+    g("add", "a.txt");
+    g("commit", "-q", "-m", "one");
+    const first = g("rev-parse", "HEAD");
+    ok(onMain(repo, first) === "unknown", "no origin/main: whether main has the commit is unknown");
+    g("update-ref", "refs/remotes/origin/main", first);
+    ok(onMain(repo, first) === "yes", "a commit origin/main has is on main");
+    writeFileSync(join(repo, "a.txt"), "b\n");
+    g("commit", "-q", "-am", "two");
+    ok(onMain(repo, g("rev-parse", "HEAD")) === "no", "a commit origin/main does not have is not on main");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+}
+
 const clean = execFileSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" }).trim() === "";
 if (!clean) {
   console.log("skip contract-copy: making a copy needs a clean checkout (it refuses otherwise); commit, then run again");
@@ -28,7 +49,7 @@ if (!clean) {
   const tmp = mkdtempSync(join(tmpdir(), "contract-copy-"));
   const dest = join(tmp, "spec");
   try {
-    execFileSync(process.execPath, [script, dest], { stdio: "pipe" });
+    execFileSync(process.execPath, [script, "--pre-release", dest], { stdio: "pipe" });
     const manifest = JSON.parse(readFileSync(join(dest, "CONTRACT.json"), "utf8"));
     ok(manifest.commit === execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim(), "CONTRACT.json names the commit copied");
     ok(Object.keys(manifest.files).length === files.filter((f) => existsSync(join(root, f))).length, "every published file is listed with its hash");
@@ -48,7 +69,7 @@ if (!clean) {
       failed = true;
     }
     ok(failed, "--check exits non-zero on drift");
-    execFileSync(process.execPath, [script, dest], { stdio: "pipe" });
+    execFileSync(process.execPath, [script, "--pre-release", dest], { stdio: "pipe" });
     r = checkCopy(dest);
     ok(!r.missing.length && !r.changed.length && !r.extra.length && !existsSync(join(dest, "harness", "extra.mjs")), "copying again replaces the folder whole");
   } finally {
