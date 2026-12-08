@@ -3,9 +3,13 @@
 
 Usage: python3 corpus/pack.py <sample folder> <checkout>
 
-Reads <sample folder>/source.json (repo, commit, path, license, rename, render) and writes <sample folder>/site.zip:
-every file under <checkout>/<path> plus the repository's LICENSE, under one top folder named <repo>-<commit>/, the
-entries sorted by name with a fixed timestamp so the same checkout always packs to the same bytes. An image over
+Reads <sample folder>/source.json (repo, commit, path or archive, license, layout, rename, render) and writes the
+sample's upload (`file`, site.zip unless it says): the files under <checkout>/<path>, or the entries of the archive
+<checkout>/<archive> (a cartridge kept as an .imscc), entries sorted by name with a fixed timestamp so the same
+checkout always packs to the same bytes. Layout "download" (the default) is GitHub's "Download ZIP": one top folder
+named <repo>-<commit>/ holding the files and the repository's LICENSE. Layout "root" is a package whose own root
+matters (a Common Cartridge, imsmanifest.xml at the top): the files at the root, nothing added; the repository's
+LICENSE is copied next to the sample instead. An image over
 16 KB is swapped for a placeholder of the same type (the importers need the file to be there, not the picture),
 which keeps third-party photos and megabytes out of this repository; every swapped file is listed in source.json.
 """
@@ -32,22 +36,33 @@ def main(sample, checkout):
     with open(src_path, encoding="utf-8") as f:
         source = json.load(f)
     repo = source["repo"].split("/")[-1]
-    top = f"{repo}-{source['commit']}/"
-    base = os.path.join(checkout, source.get("path", ""))
+    layout = source.get("layout", "download")
+    top = f"{repo}-{source['commit']}/" if layout == "download" else ""
     entries = {}
     swapped = []
-    for dirpath, dirnames, filenames in os.walk(base):
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
-        for name in filenames:
-            full = os.path.join(dirpath, name)
-            rel = os.path.relpath(full, checkout).replace(os.sep, "/")
-            with open(full, "rb") as f:
-                data = f.read()
-            ext = os.path.splitext(name)[1].lower()
-            if ext in PLACEHOLDERS and len(data) > LIMIT:
-                data = base64.b64decode(PLACEHOLDERS[ext])
-                swapped.append(rel)
-            entries[rel] = data
+
+    def add(rel, data):
+        ext = os.path.splitext(rel)[1].lower()
+        if ext in PLACEHOLDERS and len(data) > LIMIT:
+            data = base64.b64decode(PLACEHOLDERS[ext])
+            swapped.append(rel)
+        entries[rel] = data
+
+    if source.get("archive"):
+        with zipfile.ZipFile(os.path.join(checkout, source["archive"])) as z:
+            for info in z.infolist():
+                if not info.is_dir():
+                    add(info.filename, z.read(info))
+    else:
+        base = os.path.join(checkout, source.get("path", ""))
+        for dirpath, dirnames, filenames in os.walk(base):
+            dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+            for name in filenames:
+                full = os.path.join(dirpath, name)
+                # a root layout keeps paths from the package's own root; a download keeps them from the repository's
+                rel = os.path.relpath(full, base if layout == "root" else checkout).replace(os.sep, "/")
+                with open(full, "rb") as f:
+                    add(rel, f.read())
     # `render`: a template the site's own generator fills in when it makes the site (jekyll new's welcome post)
     for rel, spec in (source.get("render") or {}).items():
         text = entries.pop(rel).decode("utf-8")
@@ -60,8 +75,13 @@ def main(sample, checkout):
             if rel == old or rel.startswith(old.rstrip("/") + "/"):
                 entries[new.rstrip("/") + rel[len(old.rstrip("/")):]] = entries.pop(rel)
     with open(os.path.join(checkout, source.get("licenseFile", "LICENSE")), "rb") as f:
-        entries["LICENSE"] = f.read()
-    out = os.path.join(sample, "site.zip")
+        license_text = f.read()
+    if layout == "download":
+        entries["LICENSE"] = license_text
+    else:
+        with open(os.path.join(sample, "LICENSE"), "wb") as f:
+            f.write(license_text)
+    out = os.path.join(sample, source.get("file", "site.zip"))
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for rel in sorted(entries):
             info = zipfile.ZipInfo(top + rel.lstrip("/"), date_time=(1980, 1, 1, 0, 0, 0))

@@ -1,0 +1,120 @@
+{
+  "title": "associated-content",
+  "items": [
+    {
+      "id": "item-1",
+      "title": "Some Assignments",
+      "slug": "some-assignments",
+      "parent": null,
+      "order": 0,
+      "content": ""
+    },
+    {
+      "id": "item-2",
+      "title": "Published Assignment",
+      "slug": "published-assignment",
+      "parent": "item-1",
+      "order": 1,
+      "content": "<p>This assignment is published</p>"
+    },
+    {
+      "id": "item-3",
+      "title": "Unpublished Assignment",
+      "slug": "unpublished-assignment",
+      "parent": "item-1",
+      "order": 2,
+      "content": "<p>\n      sample-document.pdf\n    </p>"
+    },
+    {
+      "id": "item-4",
+      "title": "New Quiz",
+      "slug": "new-quiz",
+      "parent": "item-1",
+      "order": 3,
+      "content": "<p>This quiz has 1 question that was not converted. Rebuild it with question elements.</p>"
+    },
+    {
+      "id": "item-5",
+      "title": "Other Quiz",
+      "slug": "other-quiz",
+      "parent": "item-1",
+      "order": 4,
+      "content": "<p>This quiz has 1 question that was not converted. Rebuild it with question elements.</p>"
+    },
+    {
+      "id": "item-6",
+      "title": "Learning",
+      "slug": "learning",
+      "parent": null,
+      "order": 5,
+      "content": "<p>is great.</p>\n    <iframe\n      width=\"560\"\n      height=\"315\"\n      src=\"https://www.youtube.com/embed/NgDGlcxYrhQ\"\n      frameborder=\"0\"\n      allow=\"accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture\"\n      allowfullscreen\n    ></iframe>"
+    },
+    {
+      "id": "item-7",
+      "title": "Discussions",
+      "slug": "discussions",
+      "parent": null,
+      "order": 6,
+      "content": ""
+    },
+    {
+      "id": "item-8",
+      "title": "Discuss This",
+      "slug": "discuss-this",
+      "parent": "item-7",
+      "order": 7,
+      "content": "<p>Yep</p>"
+    },
+    {
+      "id": "item-9",
+      "title": "Announcements",
+      "slug": "announcements",
+      "parent": null,
+      "order": 8,
+      "content": ""
+    },
+    {
+      "id": "item-10",
+      "title": "Announcement",
+      "slug": "announcement",
+      "parent": "item-9",
+      "order": 9,
+      "content": "<p>Hello </p>"
+    }
+  ],
+  "files": [
+    {
+      "path": "files/sample-document.pdf",
+      "data": {
+        "bytes": 17988,
+        "sha256": "c7decbaa47de7e41"
+      }
+    }
+  ],
+  "site": {
+    "description": "DocViewer"
+  },
+  "stats": {
+    "flavor": "canvas",
+    "version": "1.1.0",
+    "kinds": {
+      "syllabus": 0,
+      "page": 1,
+      "assignment": 2,
+      "discussion": 1,
+      "announcement": 1,
+      "quiz": 2,
+      "link": 0
+    },
+    "files": 1,
+    "links": {
+      "pages": 0,
+      "files": 0,
+      "unresolved": 0,
+      "missingFiles": 1
+    },
+    "skipped": {
+      "lti": 2
+    }
+  }
+}

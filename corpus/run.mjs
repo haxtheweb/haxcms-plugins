@@ -33,9 +33,12 @@ for (const n of named) if (!samples.includes(n)) { console.error(`no sample ${n}
 
 async function importSample(source, zip, runtime) {
   const backend = new MemoryBackend({ haxcmsVersion: "26.10.1", runtime });
+  // the importer with the plugins it depends on (plugin.yaml dependencies), as an install would enable them
   const dir = join(root, "core-plugins", source.importer);
-  await backend.load([dir, join(root, "core-plugins/import-frontmatter"), join(root, "core-plugins/import-source")], { settings: {}, stores: {} });
-  const body = await backend.callContract("import.platform", "convert", { files: [{ name: "site.zip", data: zip.toString("base64") }] }, { only: source.importer });
+  const deps = (readFileSync(join(dir, "plugin.yaml"), "utf8").match(/^dependencies:\s*\[([^\]]*)\]/m) || [, ""])[1].split(",").map((s) => s.trim()).filter(Boolean);
+  await backend.load([dir, ...deps.map((d) => join(root, "core-plugins", d))], { settings: {}, stores: {} });
+  // the name a person's upload would have: some importers name the site after it
+  const body = await backend.callContract("import.platform", "convert", { files: [{ name: source.upload || source.file || "site.zip", data: zip.toString("base64") }] }, { only: source.importer });
   const fetched = (backend.fetchCalls || []).length;
   return { body, fetched };
 }
@@ -73,6 +76,8 @@ function invariants(result) {
   for (const it of items) {
     const text = prose(it.content);
     for (const [re, what] of LEAKS) { const m = re.exec(text); if (m) errs.push(`${it.slug}: ${what} left in the content: ${JSON.stringify(text.slice(Math.max(0, m.index - 30), m.index + 50))}`); }
+    const token = /(?:\$|%24)(?:IMS[-_]CC[-_]FILEBASE|WIKI_REFERENCE|CANVAS_(?:OBJECT|COURSE)_REFERENCE)(?:\$|%24)|\sdata-api-[a-z-]+=/.exec(String(it.content || ""));
+    if (token) errs.push(`${it.slug}: an LMS link token or API attribute left in the content: ${token[0].trim()}`);
     for (const m of String(it.content || "").matchAll(/(?:src|source|href)="files\/([^"#?]+)"/g)) if (!listed.has(decodeURIComponent(m[1]))) errs.push(`${it.slug}: links files/${m[1]}, which is not in files`);
   }
   return errs;
@@ -84,7 +89,7 @@ const say = (ok, msg, detail = []) => { if (!ok) failed++; console.log(`${ok ? "
 for (const name of named.length ? named : samples) {
   const sdir = join(here, name);
   const source = JSON.parse(readFileSync(join(sdir, "source.json"), "utf8"));
-  const zip = readFileSync(join(sdir, "site.zip"));
+  const zip = readFileSync(join(sdir, source.file || "site.zip"));
   const per = {};
   for (const rt of runtimes) {
     try {
