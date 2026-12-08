@@ -1174,7 +1174,7 @@ export class MemoryBackend {
   // ---- transactions (spec/06): nested ones join the outer one ----
   // atomic (opt-in): every record, store and site file the transaction wrote is put back if it fails, and no commit is
   // made; the default stays as before (writes that happened stay), which is what the outline editor relies on
-  async transaction(fn, { bulk = true, origin = "harness", atomic = false, lock = null } = {}) {
+  async transaction(fn, { bulk = true, origin = "harness", atomic = false, lock = null, statusOf = null } = {}) {
     if (this.currentTx) {
       if (atomic && !this.currentTx.atomic) throw new Error(`an atomic transaction cannot join the open non-atomic one (${this.currentTx.origin})`);
       return fn(this.currentTx);
@@ -1214,7 +1214,9 @@ export class MemoryBackend {
       if (atomic && end.veto) return await rollBack(end.veto.message, end.veto.status || 409);
       tx.ok = !end.veto;
       if (lock) this.trace("lock", { lock: "released", scope: "site" });
-      this.trace("response", { op, status: tx.ok ? 200 : (end.veto && end.veto.status) || 409 });
+      // statusOf: a backend whose operation answers the request inside the transaction names the status it sent
+      const sent = typeof statusOf === "function" ? Number(statusOf(result)) || undefined : undefined;
+      this.trace("response", { op, status: sent || (tx.ok ? 200 : (end.veto && end.veto.status) || 409) });
       await this.fire("transaction.after.end", tx, { transaction: tx });
       return result;
     } finally {
