@@ -1174,7 +1174,7 @@ export class MemoryBackend {
   // ---- transactions (spec/06): nested ones join the outer one ----
   // atomic (opt-in): every record, store and site file the transaction wrote is put back if it fails, and no commit is
   // made; the default stays as before (writes that happened stay), which is what the outline editor relies on
-  async transaction(fn, { bulk = true, origin = "harness", atomic = false, lock = null, statusOf = null } = {}) {
+  async transaction(fn, { bulk = true, origin = "harness", atomic = false, lock = null, statusOf = null, op: opName = null } = {}) {
     if (this.currentTx) {
       if (atomic && !this.currentTx.atomic) throw new Error(`an atomic transaction cannot join the open non-atomic one (${this.currentTx.origin})`);
       return fn(this.currentTx);
@@ -1185,7 +1185,8 @@ export class MemoryBackend {
       Object.defineProperty(tx, "__trace", { value: [], enumerable: false });
       Object.defineProperty(tx, "__traceStart", { value: Date.now(), enumerable: false });
     }
-    const op = String(origin).startsWith("operation:") ? String(origin).slice("operation:".length) : undefined;
+    // the operation a trace names: a plugin operation's id, or the core operation a backend names (op)
+    const op = opName || (String(origin).startsWith("operation:") ? String(origin).slice("operation:".length) : undefined);
     const snap = atomic ? { records: structuredClone(this.records), memory: new Map([...this.memory].map(([k, v]) => [k, structuredClone(v)])), revs: new Map(this.revs), managed: new Map(this.managed), files: new Map() } : null;
     Object.defineProperty(tx, "__snap", { value: snap, enumerable: false });
     this.currentTx = tx;
