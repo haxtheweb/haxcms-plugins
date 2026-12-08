@@ -64,12 +64,12 @@ What has to last, and where it already lives on a server:
 
 | | Path | Layer |
 |---|---|---|
-| which plugins are on for the system | `_config/plugins/plugins.yaml` | system |
-| a plugin's settings | `_config/plugins/config/<id>.json` | system |
+| the deployment's locks and blocks | `_config/plugins/plugins.yaml` | system |
+| which plugins are on for the system, and their settings | `_config/plugins/<id>.json` (the plugin entity) | system |
 | secret settings | `_config/plugins/secrets/<id>.json` | system |
-| a plugin's system stores | `_config/data/<id>/` | system |
+| a plugin's system stores | `_config/systemData/<id>/` | system |
 | personal data per site | `_config/siteData/<site uuid>/<id>/` | system |
-| which plugins are on for one site, and its site settings | `_config/siteData/<site uuid>/plugins/` | system (a site's own `_config` is public, so nothing private is kept there) |
+| which plugins are on for one site, and its site settings | `_config/siteData/<site uuid>/plugins/<id>.json` (the plugin entity) | system (a site's own `_config` is public, so nothing private is kept there) |
 
 **Proposed: keep `_config` the same way the sites are kept.** The code that mirrors the sites folder to a directory handle takes any folder, so a second mirror for `_config` is the same mechanism:
 
@@ -114,7 +114,7 @@ Taken:
 2. **The small loader (C)**, no author build step.
 3. **The desktop app keeps the file import.** It runs real Node, so its capabilities stay as close to a server's as they can.
 
-4. **Which plugins ship in the browser build: a list in haxcms-browser**, reviewed like its stub list. The first is haxcms-browser's own `browser-notifications`, locked on by haxcms-browser's deployment config (`_config/plugins/plugins.yaml`, written at boot), with its settings (what this tab can do) written at boot as well.
+4. **Which plugins ship in the browser build: a list in haxcms-browser**, reviewed like its stub list. The first is haxcms-browser's own `browser-notifications`, locked on by haxcms-browser's deployment config (`_config/plugins/plugins.yaml`, written at boot), with its settings (what this tab can do) written at boot to its record on the plugin entity.
 
 Open:
 

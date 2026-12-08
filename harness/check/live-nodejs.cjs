@@ -120,13 +120,15 @@ async function runChild(pluginDir) {
     const base = runtime.baseUrl;
     // Settings: required settings would leave a plugin inactive and its routes
     // unreachable. The values its own test cases use (run.settings) are written to
-    // <HAXCMS_ROOT>/_config/plugins/config/<id>.json, where the deployment keeps them.
+    // the plugin's system record on the plugin entity, <systemConfig>/plugins/<id>.json
+    // (spec/03, The plugin registry), as a settings save would leave them.
+    const systemConfig = runtime.runtimeConfigRoot || path.join(runtime.runtimeRoot, "_config");
     for (const dir of [pluginDir, ...deps.dirs]) {
       const seeded = caseSettings(dir);
       if (!Object.keys(seeded.settings).length) continue;
-      const cfgDir = path.join(runtime.runtimeRoot, "_config", "plugins", "config");
-      fs.mkdirSync(cfgDir, { recursive: true });
-      fs.writeFileSync(path.join(cfgDir, `${seeded.id}.json`), JSON.stringify(seeded.settings, null, 2));
+      const recordDir = path.join(systemConfig, "plugins");
+      fs.mkdirSync(recordDir, { recursive: true });
+      fs.writeFileSync(path.join(recordDir, `${seeded.id}.json`), JSON.stringify({ settings: seeded.settings }, null, 2) + "\n");
       if (dir === pluginDir) notes.push(`settings from its test cases: ${Object.keys(seeded.settings).join(", ")}`);
     }
     const authHeaders = {
@@ -177,7 +179,11 @@ async function runChild(pluginDir) {
     // 3. the plugin's own GET operations answer without a server error
     if (status === "active") {
       for (const op of getOperations(pluginDir, manifestText)) {
-        const url = `${base}/_sites/${siteName}/x/api/v1/plugins/${id}${op.path}`;
+        // a system-scope operation is mounted under the system API, a site-scope one under the site's (spec/05)
+        const url =
+          op.scope === "system"
+            ? `${base}/system/api/v1/plugins/${id}${op.path}`
+            : `${base}/_sites/${siteName}/x/api/v1/plugins/${id}${op.path}`;
         const res = await request("GET", url, { headers: authHeaders });
         // 502/503/504: the plugin answered that an outside service is unreachable or not
         // configured, which is correct with no network or keys. A 500 is a crash.
@@ -313,9 +319,11 @@ function getOperations(pluginDir, manifestText) {
     return [];
   }
   const out = [];
+  // x-hax-scope: the document root's is the default, an operation's own wins (spec/05)
+  const rootScope = (doc && doc["x-hax-scope"]) || "site";
   for (const [p, item] of Object.entries((doc && doc.paths) || {})) {
     if (p.includes("{") || !item || !item.get) continue;
-    out.push({ path: p, operationId: item.get.operationId });
+    out.push({ path: p, operationId: item.get.operationId, scope: item.get["x-hax-scope"] || rootScope });
   }
   return out;
 }
