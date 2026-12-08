@@ -31,6 +31,26 @@ Entry format:
 - Upgrade recipe: a plugin that implements `import.platform` replaces `implements: [import.platform]` with `- { name: import.platform, input: [...] }`, listing the inputs its convert reads (`input.url` → url, `input.files` → upload, `input.html` → html, `input.xml` → xml) and, for file inputs, `uploads: [.ext]`. The validator now refuses a chosen implementer without `input`, and one that is `hidden`. A backend adds `choices` to its contributions responses and the `contractChoices` adapter method.
 - Fixture: `conformance/fixtures/fx-chooser`, `fx-chooser-hidden` (plat-017, plat-018).
 
+### The registry says where to offer Configure (0.1.0 draft)
+- Change: each plugin registry entry (spec/03) gains `settingsForm` (it declares a settings form with at least one field) and `admin` (its `config/admin.yaml` panel and screen, or null), so the workbench's Plugins area can show Configure and group plugins without a call per plugin. The workbench resolves the screen operation, and the operations its actions name, from the plugin's own OpenAPI document (spec/07 7.1a).
+- Upgrade recipe: nothing changes for a plugin. A backend adds both fields to its registry entries and to `PluginRegistryEntry` in its system and site OpenAPI documents.
+- Fixture: conformance/fixtures/fx-admin; conformance/cases/loading.yaml load-122.
+
+### Trace mode for the log plugin (0.1.0 draft)
+- Change: spec/13 section 7b specifies the log plugin's trace mode: a `traces` setting (off by default) subscribes it to `transaction.after.end` with `trace: true`, keeps one record per transaction in a `traces` store capped by `maxTraces`, lists them on its screen and exports NDJSON in the spec/06 trace format. It is specified with `core-plugins/log` (step 3 of the landing order, spec/10) and turns on once the engines record traces: the reference engine, haxcms-nodejs and haxcms-php do not build one yet.
+- Upgrade recipe: none; the setting is off by default.
+- Fixture: conformance cases hook-105 to hook-107; `core-plugins/log` (log-001 to log-009).
+
+### Backends carry a copy of this package (0.1.0 draft)
+- Change: haxcms-nodejs and haxcms-php no longer install the spec package; each carries a copy made by the ubiquity release with `scripts/contract-copy.mjs` (`src/lib/plugins/spec/`, `system/backend/php/lib/plugins/spec/`), checked in CI with `--check` (spec/13, Where things live; https://github.com/haxtheweb/issues/issues/3450). `core-plugins/` is part of what the package publishes, so shipped core plugins arrive in both backends with the spec.
+- Upgrade recipe: nothing changes for a plugin. A tool that found the spec at `node_modules/@haxtheweb/haxcms-plugin-spec` inside a backend reads the copy instead.
+- Fixture: tests/check-contract-copy.mjs.
+
+### Plugin state is the plugin entity, in HAXcms's system config folder (0.1.0 draft)
+- Change: what each scope enabled, and each plugin's settings, are one record per plugin on the plugin entity (https://github.com/haxtheweb/json-outline-schema/blob/master/ENTITIES.md#the-plugin-entity): `<systemConfig>/plugins/<id>.json` for the system and `<systemConfig>/siteData/<siteUuid>/plugins/<id>.json` for a site, `{ enabled, version, enabledAt, by, settings }` (`schema/plugin-record.schema.json`). Backends read and write records through their config entity storage, so writes are atomic, run inside the site or system write lock, and a site id claimed by another site folder reaches nothing. `plugins/plugins.yaml` is now the deployment config only, `locked` and `blocked` (`schema/plugin-deployment.schema.json`, renamed from `plugin-registry.schema.json`); its `enabled` list and `plugins` map are gone, and so is `plugins/config/<id>.json`. `<systemConfig>` is HAXcms's system config folder (`<HAXCMS_ROOT>/_config` on a server, `~/.haxcmsconfig` for desktop and npx, the private store in haxcms-browser), not always `<HAXCMS_ROOT>/_config` (spec/03, spec/04, spec/13, spec/15; https://github.com/haxtheweb/issues/issues/3465, Phase 1B).
+- Upgrade recipe: nothing changes for a plugin; it never builds paths. A deployment that locks or blocks plugins keeps writing `plugins/plugins.yaml` and drops `enabled`. Anything that seeded settings by writing `plugins/config/<id>.json` writes `{ "settings": { ... } }` to `plugins/<id>.json` instead (the live check in `harness/check/live-nodejs.cjs` does). No layout before this one was released, so nothing is moved.
+- Fixture: haxcms-nodejs `test/unit/plugin-records.test.cjs` and haxcms-php `tests/Unit/PluginRecordsTest.php` (cases PR-01 to PR-10, the same in both).
+
 ### Landing order: logging waits for CMI (0.1.0 draft)
 - Change: spec/10 step 3 now says logging lands after the config entity (CMI) and the storage resolver (https://github.com/haxtheweb/issues/issues/3465, Phase 1B). The engine (step 1) and `browser-notifications` in haxcms-browser (step 2) store nothing and don't wait.
 - Upgrade recipe: none; ordering only.
@@ -42,7 +62,7 @@ Entry format:
 
 ### A site's _config is public; private site config is kept at the system level (0.1.0 draft)
 - Change: a site's `_config` folder is public. It is cloned with the site, committed to git and copied into static builds (https://github.com/haxtheweb/issues/issues/3447), so it holds only portable definitions (regions, templates, lineage, theme settings, `site` stores). Private site config moves to the system level: a site's plugin registry is `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/plugins/plugins.yaml` and its plugin settings are `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/plugins/config/<id>.json`, beside the site secrets that were already there (spec/03, spec/04, spec/13, spec/15). spec/04 no longer calls a site `_config` private, and a `site` store is only for data that is safe to publish.
-- Upgrade recipe: nothing changes for a plugin; it never builds paths. A backend that wrote a site's `plugins.yaml` or `config/<id>.json` under `<site>/_config/plugins/` moves them to `<HAXCMS_ROOT>/_config/siteData/<siteUuid>/plugins/` on first load and removes the old copies. A plugin with a `site` store that holds anything private moves it to a `siteData` store with an upgrade step (spec/04 section 4.3).
+- Upgrade recipe: nothing changes for a plugin; it never builds paths. A plugin with a `site` store that holds anything private moves it to a `siteData` store with an upgrade step (spec/04 section 4.3). Where a backend keeps plugin state is superseded by "Plugin state is the plugin entity" above; no release carried a site's plugin state in its site folder, so nothing is moved.
 - Fixture: conformance cases entities-011 and entities-012.
 
 ### Registry entries carry description and suggests (0.1.0 draft)
