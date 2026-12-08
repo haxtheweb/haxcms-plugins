@@ -38,7 +38,7 @@ Plugins get admin UI in one place, the workbench's **Plugins** area, without shi
 3. Save sends `POST .../plugins/<id>/enable` or `.../disable` for each change, dependencies first. Turning on a plugin that needs others lists them and asks before enabling them too.
 4. When every call succeeds, the list reloads from the registry in place, at admin/plugins, with a confirmation naming what changed. Nothing else in the workbench moves.
 5. When a call is refused (409 with `dependencies` or `dependents`, a failed install), the list still reloads so it shows the real state, and the refusal is shown with its reason. Changes that did succeed stay.
-6. An **active** plugin with a settings form or a screen gets a **Configure** button (icon plus label) that opens admin/plugins/`<id>`. A plugin that is off, inactive or failed has none. The registry says which: each entry's `settingsForm` and `admin` (spec/03), so the list needs no call per plugin.
+6. An **active** plugin with a settings form or a screen gets a **Configure** button (icon plus label) that opens admin/plugins/`<id>`. So does an **inactive** plugin with a settings form: it is usually waiting on a setting (an API key, listed in its `unmet`), and its page is where that is filled in; its screen is not drawn until it is active. A plugin that is off or failed has none. The registry says which: each entry's `settingsForm` and `admin` (spec/03), so the list needs no call per plugin.
 
 **The plugin's page (admin/plugins/`<id>`).** Its `panel.title`, status and health, then its settings form (7.1) when it has one, then its screen when `admin.yaml` names one, then its README, skills and prompts (below).
 
