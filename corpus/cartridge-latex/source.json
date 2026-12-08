@@ -1,0 +1,13 @@
+{
+  "importer": "importer-cartridge",
+  "what": "a Canvas course with LaTeX equations in its pages",
+  "repo": "https://github.com/instructure/common-cartridge-viewer",
+  "commit": "3a4e1da4215a5de646e6230ed092647822168563",
+  "archive": "public/test-cartridges/latex.imscc",
+  "layout": "root",
+  "file": "course.imscc",
+  "upload": "latex.imscc",
+  "license": "MIT",
+  "note": "one of Instructure's test cartridges for its Common Cartridge viewer: exported from Canvas, test content, no people's data",
+  "placeholders": []
+}

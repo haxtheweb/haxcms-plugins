@@ -1,0 +1,13 @@
+{
+  "importer": "importer-cartridge",
+  "what": "a Canvas course with an assignment that has a rubric",
+  "repo": "https://github.com/instructure/common-cartridge-viewer",
+  "commit": "3a4e1da4215a5de646e6230ed092647822168563",
+  "path": "public/test-cartridges/assignment-rubrics",
+  "layout": "root",
+  "file": "course.imscc",
+  "upload": "assignment-rubrics.imscc",
+  "license": "MIT",
+  "note": "one of Instructure's test cartridges for its Common Cartridge viewer: exported from Canvas, test content, no people's data",
+  "placeholders": []
+}

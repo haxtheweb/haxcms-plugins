@@ -15,7 +15,7 @@ CI runs it in the `plugin-check` workflow, on PHP 8.3 to 8.6.
 
 For every sample, in each runtime:
 
-1. **Invariants** any import must keep: no error and at least one page; ids and slugs unique; every parent is a page; every page titled; no template syntax left in the prose (`{{<` and `{{%` from Hugo, `{%` and `{{ page… }}` from Liquid and Twig, MDX `import` or `export` lines, JSX component tags), code excepted; every `files/…` a page links is in `files`; nothing fetched (a zip fetches nothing).
+1. **Invariants** any import must keep: no error and at least one page; ids and slugs unique; every parent is a page; every page titled; no template syntax left in the prose (`{{<` and `{{%` from Hugo, `{%` and `{{ page… }}` from Liquid and Twig, MDX `import` or `export` lines, JSX component tags), code excepted; no LMS link token (`$IMS-CC-FILEBASE$`, `$WIKI_REFERENCE$`, `$CANVAS_…_REFERENCE$`) or Canvas `data-api-*` attribute left; every `files/…` a page links is in `files`; nothing fetched (an upload fetches nothing).
 2. **Parity:** Node and PHP give the same result, exactly.
 3. **Snapshot:** the result equals `expected.json`. File data stands in the snapshot as its size and a hash.
 
@@ -30,12 +30,23 @@ A change to an importer that changes what a real site imports shows up as a snap
 | `hugo-book` | importer-hugo | The Hugo Book theme's example site: nested docs sections, a blog, the theme's own shortcodes (tabs, details, hints, columns), escaped shortcodes, attribute blocks, three languages each in its own `contentDir`. Hugo's own basic example repository is empty now and points to `hugo new site`, which makes no content. |
 | `grav-blog-skeleton` | importer-grav | Grav's Blog Site skeleton: a `user` folder with a blog of dated items, page media, the summary divider and hidden modules. |
 
-The LMS formats (Common Cartridge, and the platforms that export it) are not here yet.
+LMS samples are Common Cartridge (`.imscc`), the format every LMS exports so courses can move between them. They come from the test cartridges of Instructure's [Common Cartridge viewer](https://github.com/instructure/common-cartridge-viewer) (MIT): courses exported from Canvas, made of test content. That repository also holds two real courses, which are left out. One is a college course section with an instructor's email. The other is a workshop whose pages list a college committee's members.
+
+| Sample | Importer | What it is |
+|---|---|---|
+| `cartridge-course-1` | importer-cartridge | A module holding a quiz, a page, a discussion, a text header, an external link and associated content, plus an assignment whose links point at pages, quizzes, discussions and a module the export left out. |
+| `cartridge-associated-content` | importer-cartridge | Assignments (one unpublished) and quizzes in a module, a discussion, an announcement, an embedded video. |
+| `cartridge-all-question-types` | importer-cartridge | A quiz with every Canvas question type: the cartridge's QTI holds 4, Canvas's own copy in `non_cc_assessments/` all 10. |
+| `cartridge-question-groups` | importer-cartridge | Quizzes that draw from question groups, do not, or mix both, with a question bank. |
+| `cartridge-assignment-rubrics` | importer-cartridge | An assignment with a rubric. |
+| `cartridge-rich-content` | importer-cartridge | A front page with uploaded images (one linked by the older `$IMS_CC_FILEBASE$` spelling), hotlinked images, a module link, and a link to a file the export left out. |
+| `cartridge-latex` | importer-cartridge | Unpublished pages with LaTeX equations in `\( \)` and `$$`. |
 
 ## A sample's files
 
 - `source.json`: where it comes from (`repo`, `commit`, `path`), its `license`, and how it was packed (`render`, `rename`, `placeholders`).
 - `site.zip`: the site as GitHub's "Download ZIP" gives it, one top folder named `<repo>-<commit>/`, holding the site's folder and the repository's `LICENSE`.
+- `course.imscc` (cartridges, `layout: root`): the package itself, `imsmanifest.xml` at its root, with the repository's `LICENSE` next to it. `upload` is the file name the importer is given, which names the site.
 - `expected.json`: the reviewed snapshot.
 
 Kept as zips, the samples are what an importer is given, and their code stays out of this repository's lint and code scanning.
@@ -43,6 +54,6 @@ Kept as zips, the samples are what an importer is given, and their code stays ou
 ## Adding or refreshing a sample
 
 1. Clone the repository and check out the commit (`git fetch --depth 1 origin <commit>`).
-2. Confirm its license lets it ship with the HAXcms backends (MIT, BSD, Apache-2.0 and the like), and record it in `source.json`. Never add a site holding personal data, such as a real course export.
+2. Confirm its license lets it ship with the HAXcms backends (MIT, BSD, Apache-2.0 and the like), and record it in `source.json`. Never add a site holding personal data, such as a real course export: look through its pages for names, email addresses and meeting links, whatever its license says.
 3. `python3 corpus/pack.py corpus/<sample> <checkout>` writes `site.zip`. Entries are sorted and timestamps fixed, so the same checkout packs to the same bytes. An image over 16 KB is swapped for a 1×1 image of the same type, because the importers need the file to be there, not the picture. This keeps photos and megabytes out of the repository, and `source.json` lists every swapped file.
 4. `node corpus/run.mjs <sample> --update`, then read `expected.json` against the site. A snapshot is only as good as that review.
