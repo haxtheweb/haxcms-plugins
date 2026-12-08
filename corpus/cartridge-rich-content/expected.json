@@ -13,17 +13,11 @@
   "files": [
     {
       "path": "files/Uploaded-Media/border-copy.png",
-      "data": {
-        "bytes": 70,
-        "sha256": "6b7fa434f92a8b80"
-      }
+      "entry": "web_resources/Uploaded Media/border copy.png"
     },
     {
       "path": "files/shapes.jpg",
-      "data": {
-        "bytes": 12837,
-        "sha256": "ea0bfc86329996c9"
-      }
+      "entry": "web_resources/shapes.jpg"
     }
   ],
   "site": {

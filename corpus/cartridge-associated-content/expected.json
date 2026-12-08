@@ -69,10 +69,7 @@
   "files": [
     {
       "path": "files/sample-document.pdf",
-      "data": {
-        "bytes": 17988,
-        "sha256": "c7decbaa47de7e41"
-      }
+      "entry": "web_resources/sample-document.pdf"
     }
   ],
   "site": {
