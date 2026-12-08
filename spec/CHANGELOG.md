@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### The registry says which plugins are hidden helpers (0.1.0 draft)
+- Change: each plugin registry entry (`GET /system/api/v1/plugins`, `GET /x/api/v1/plugins`) carries `hidden`, the manifest's `hidden: true`. A plugin list leaves a hidden helper out (`import-source`, `import-frontmatter`), and when enabling a plugin answers 409 with a hidden helper among its `dependencies`, the screen turns it on with that plugin after the same confirmation, naming it by its title. Without the field a screen could neither hide the helpers nor tell them apart in a confirmation. spec/03, What is served.
+- Upgrade recipe: nothing for a plugin. A backend adds `hidden: manifest.hidden === true` to each registry entry and `hidden` (boolean) to `PluginRegistryEntry` in both OpenAPI documents (haxcms-nodejs inherits it from the reference engine with its next spec copy).
+- Fixture: conformance/fixtures/fx-helper-hidden and fx-needs-helper; conformance/cases/targets.yaml load-123. core-plugins/importer-hugo/tests/cases importer-hugo-005 runs the same flow with the real helpers.
+
 ### A backend copy comes from a commit main has (0.1.0 draft)
 - Change: `scripts/contract-copy.mjs` refuses to make a copy from a commit `origin/main` does not have, so neither backend carries a feature branch's spec. On 2026-12-08 both backends carried a copy from a commit on the trace branch that lacked core's `import.file` (merged an hour earlier), and the next copy conflicted with it. A pre-release copy (seeding the CDN, testing ahead) is still possible on purpose with `--pre-release` or `HAX_SPEC_COPY_PRE_RELEASE=1`, and it says so. A checkout with no `origin/main` (a CI checkout of one commit, as in the backends' copy check) is not refused; it notes that main was not checked. spec/13, Where things live.
 - Upgrade recipe: nothing for a plugin. A release or person copying the spec does it from an up-to-date `main` (`git checkout main && git pull`), or adds `--pre-release` when copying something main does not have yet on purpose.

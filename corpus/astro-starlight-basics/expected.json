@@ -1,0 +1,94 @@
+{
+  "title": "My Docs",
+  "items": [
+    {
+      "id": "item-1",
+      "title": "Welcome to Starlight",
+      "slug": "welcome-to-starlight",
+      "parent": null,
+      "order": 0,
+      "indent": 0,
+      "content": "<p>Congrats on setting up a new Starlight project!</p><h2>Next steps</h2>\n<p><strong>Update content</strong></p>\n<p>Edit <code>src/content/docs/index.mdx</code> to see this page change.</p>\n<p><strong>Change page layout</strong></p>\n<p>Delete <code>template: splash</code> in <code>src/content/docs/index.mdx</code> to display a\nsidebar on this page.</p>\n<p><strong>Add new content</strong></p>\n<p>Add Markdown or MDX files to <code>src/content/docs</code> to create new pages.</p>\n<p><strong>Configure your site</strong></p>\n<p>Edit your <code>sidebar</code> and other config in <code>astro.config.mjs</code>.</p>\n<p><strong>Read the docs</strong></p>\n<p>Learn more in <a href=\"https://starlight.astro.build/\">the Starlight Docs</a>.</p>",
+      "metadata": {
+        "sourceType": "astro",
+        "astro": {
+          "path": "examples/basics/src/content/docs/index.mdx",
+          "kind": "doc"
+        }
+      }
+    },
+    {
+      "id": "item-2",
+      "title": "Guides",
+      "slug": "guides",
+      "parent": null,
+      "order": 1,
+      "indent": 0,
+      "content": "<p></p>",
+      "metadata": {
+        "sourceType": "astro",
+        "astro": {
+          "kind": "group"
+        }
+      }
+    },
+    {
+      "id": "item-3",
+      "title": "Example Guide",
+      "slug": "guides/example",
+      "parent": "item-2",
+      "order": 0,
+      "indent": 1,
+      "content": "<p>Guides lead a user through a specific task they want to accomplish, often with a sequence of steps.\nWriting a good guide requires thinking about what your users are trying to do.</p>\n<h2>Further reading</h2>\n<ul>\n<li>Read <a href=\"https://diataxis.fr/how-to-guides/\">about how-to guides</a> in the Diátaxis framework</li>\n</ul>",
+      "metadata": {
+        "sourceType": "astro",
+        "astro": {
+          "path": "examples/basics/src/content/docs/guides/example.md",
+          "kind": "doc"
+        }
+      }
+    },
+    {
+      "id": "item-4",
+      "title": "Reference",
+      "slug": "reference",
+      "parent": null,
+      "order": 2,
+      "indent": 0,
+      "content": "<p></p>",
+      "metadata": {
+        "sourceType": "astro",
+        "astro": {
+          "kind": "group"
+        }
+      }
+    },
+    {
+      "id": "item-5",
+      "title": "Example Reference",
+      "slug": "reference/example",
+      "parent": "item-4",
+      "order": 0,
+      "indent": 1,
+      "content": "<p>Reference pages are ideal for outlining how things work in terse and clear terms.\nLess concerned with telling a story or addressing a specific use case, they should give a comprehensive outline of what you're documenting.</p>\n<h2>Further reading</h2>\n<ul>\n<li>Read <a href=\"https://diataxis.fr/reference/\">about reference</a> in the Diátaxis framework</li>\n</ul>",
+      "metadata": {
+        "sourceType": "astro",
+        "astro": {
+          "path": "examples/basics/src/content/docs/reference/example.md",
+          "kind": "doc"
+        }
+      }
+    }
+  ],
+  "files": [],
+  "stats": {
+    "pages": 5,
+    "media": 0,
+    "languageFiles": 0,
+    "starlight": true,
+    "unmapped": {
+      "component:Card": 5,
+      "component:CardGrid": 1
+    }
+  }
+}
