@@ -420,8 +420,8 @@ export class MemoryBackend {
   // haxcms-php MarkdownImport.php); markdown-it loads only when this runs, so a host that replaces it never loads it.
   async coreImportFile(input) {
     const bytes = Buffer.from(String((input && input.data) || ""), "base64");
-    if (!bytes.length) return { error: "the file is empty" };
-    if (bytes.includes(0)) return { error: "the file is not a valid text file" };
+    if (!bytes.length) return { error: "Uploaded file is empty" };
+    if (bytes.includes(0)) return { error: "Uploaded file is not a valid text file." };
     let text;
     try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { text = new TextDecoder("windows-1252").decode(bytes); }
     if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);

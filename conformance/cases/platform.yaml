@@ -280,7 +280,7 @@
       - contract: { name: import.file, op: convert, input: { name: page.md, data: "LS0tCnRpdGxlOiAiRmllbGQgbm90ZXMiCi0tLQpIZWxsbyAqdGhlcmUqLgoKIyBQYXJ0IHR3bwoKTW9yZSBgY29kZWAgaGVyZS4K" } }
         expect: { body: [{ plugin: core, result: { title: Field notes, html: "<p>Hello <em>there</em>.</p>\n<h1>Part two</h1>\n<p>More <code>code</code> here.</p>\n" } }] }
       - contract: { name: import.file, op: convert, input: { name: empty.markdown, data: "" } }
-        expect: { body: [{ plugin: core, result: { error: "the file is empty" } }] }
+        expect: { body: [{ plugin: core, result: { error: "Uploaded file is empty" } }] }
 - id: plat-020
   title: "a plugin cannot take over a file type core imports"
   spec: spec/03-tiers-and-enablement.md
