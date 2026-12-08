@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### Core's activity in the log; a plugin's query is the client's (0.1.0 draft)
+- Change: spec/13 7a gains `info` rows: a page, file or the site's settings created, saved or deleted; an outline save or bulk page change (one entry per operation, with counts); a site created, duplicated, archived or exported. Written only while a plugin listens; never page content, user names or absolute paths; sign-ins are not activity. The missing-plugin warning also covers a plugin that is limited here. `scope` is `site:<uuid>` for an entry from a site's engine. A backend never hands a plugin a query value of its own routing (haxcms-php's rewrite `op` had hidden every trace behind the log plugin's `op` filter).
+- Upgrade recipe: nothing for a plugin. A backend writes the `info` rows from its entity after hooks and site events, and builds a plugin request's query from the client's values only.
+- Fixture: none in this package (backend behavior); haxcms-nodejs test/unit/plugin-platform.test.cjs and haxcms-php PluginOutlineHooksTest cover it.
+
 ### import.platform has an optional inspect operation (0.1.0 draft)
 - Change: `import.platform` lists `operations: [convert, inspect]` and `optional: [inspect]` in `schema/core-contracts.yaml`. `inspect` takes convert's input and answers what convert would bring over, counted (`{ title?, kinds: { <kind>: count }, outline?, warnings? }`), with no page content and no file data, so a screen can show "10 lessons, 5 quizzes, 120 files" before importing (GAPS 30, https://github.com/haxtheweb/issues/issues/3364). A contract's `optional` operations are left out of the validator's "every operation is present" check and of the docs check when a plugin does not have them; the engine already answers nothing for an operation a plugin lacks.
 - Upgrade recipe: nothing for an importer that does not count ahead. One that does adds `contracts["import.platform"].inspect(ctx, input)` (Node) and `importPlatformInspect($ctx, $input)` (PHP), each with an `Implements contract import.platform, operation inspect.` docblock, and cases for both runtimes.
