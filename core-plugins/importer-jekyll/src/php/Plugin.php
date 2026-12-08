@@ -4,7 +4,7 @@
 // the common themes keep in front matter (parent and nav_order, as Just the Docs does), and the Liquid tags that have a
 // plain equivalent. Nothing of Jekyll runs: no layouts, no includes, no plugins. The repository or zip is listed and
 // read through import-source.tree, front matter and configuration through import-frontmatter.data, markdown through
-// import.file.
+// import-markdown.html.
 class ImporterJekyllPlugin {
   const MAX_PAGES = 500;
   const IMPORTABLE = '/\.(jpg|jpeg|png|gif|webm|webp|mp4|mp3|mov|csv|ppt|pptx|xlsx|doc|xls|docx|pdf|rtf|txt|vtt|xml)$/iD';
@@ -421,7 +421,7 @@ class ImporterJekyllPlugin {
 
   private static function markdown($ctx, $text) {
     if (trim($text) === '') { return ''; }
-    $r = $ctx->contracts->call('import.file', 'convert', ['name' => 'page.md', 'data' => base64_encode("\n" . $text)]);
+    $r = $ctx->contracts->call('import-markdown.html', 'convert', ['text' => "\n" . $text]);
     if (!is_array($r) || !is_string($r['html'] ?? null)) { throw new Exception('markdown could not be converted: ' . ((is_array($r) && !empty($r['error'])) ? $r['error'] : 'no result')); }
     return $r['html'];
   }

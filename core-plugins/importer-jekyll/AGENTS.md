@@ -9,7 +9,7 @@ pages, posts, collections, front matter and _config.yml as data.
   scanning for {% %} and {{ }}; never evaluate a condition or a loop.
 - Never fetch, open a zip or parse front matter here. The site's files come from
   `ctx.contracts.call("import-source.tree", "list" | "read", ...)`, front matter and configuration from
-  `ctx.contracts.call("import-frontmatter.data", "split" | "parse", ...)`, markdown from import.file. All three
+  `ctx.contracts.call("import-frontmatter.data", "split" | "parse", ...)`, markdown from import-markdown.html. All three
   plugins are dependencies.
 - Front matter values are strings (`"true"`, `"2"`): compare and parse them as text.
 - Never drop content silently: a Liquid tag or value that is not converted is counted in stats.unmapped.

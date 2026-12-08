@@ -10,7 +10,7 @@ reading its pages, collections, front matter and astro.config.* as data.
 - JSX in MDX and .astro is read by scanning (jsx(), braceEnd(), jsxTagEnd()); never evaluate it.
 - Never fetch, open a zip or parse front matter here. The site's files come from
   `ctx.contracts.call("import-source.tree", "list" | "read", ...)`, front matter from
-  `ctx.contracts.call("import-frontmatter.data", "split", ...)`, markdown from import.file.
+  `ctx.contracts.call("import-frontmatter.data", "split", ...)`, markdown from import-markdown.html.
 - Wrappers (stop-note) are html parts and the text inside them is converted on its own; never pass a wrapper tag
   through markdown, or it comes back inside <p>.
 - Never drop content silently: a component, expression, directive or export that is not converted is counted.

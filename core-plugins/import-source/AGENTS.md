@@ -17,7 +17,7 @@ importers, through the contract this plugin defines and implements (import-sourc
 
 ## Build, test, validate
 `node scripts/validate.mjs core-plugins/import-source`; `node harness/run-cases.mjs core-plugins/import-source`;
-`node harness/run-cases.mjs core-plugins/importer-vitepress` (the first importer on it);
+`node harness/run-cases.mjs core-plugins/importer-hugo` (an importer on it);
 `node scripts/plugin-docs.mjs core-plugins/import-source --check`. Fixtures are synthetic zips written inline.
 
 ## Diagnose

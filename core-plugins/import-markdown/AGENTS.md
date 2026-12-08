@@ -1,7 +1,7 @@
 # AGENTS.md (import-markdown)
 
 ## Purpose
-Turn a Markdown file into HTML for core to split into pages, via import.file.
+Convert Markdown to HTML for the site importers that depend on this plugin, via import-markdown.html. It is not a file importer: core imports uploaded .md files.
 
 ## Rules
 - Convert only; never write pages. Return { html, title? } or { error }; never throw.

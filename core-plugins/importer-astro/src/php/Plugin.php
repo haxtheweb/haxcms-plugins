@@ -4,7 +4,7 @@
 // (read as data and never executed) or of its folders. Any other Astro site: its markdown pages, its content
 // collections, and the static markup of its .astro pages. Nothing of Astro runs: no components, no expressions, no
 // integrations. The repository or zip is listed and read through import-source.tree, front matter through
-// import-frontmatter.data, markdown through import.file.
+// import-frontmatter.data, markdown through import-markdown.html.
 class ImporterAstroPlugin {
   const MAX_PAGES = 500;
   const IMPORTABLE = '/\.(jpg|jpeg|png|gif|webm|webp|mp4|mp3|mov|csv|ppt|pptx|xlsx|doc|xls|docx|pdf|rtf|txt|vtt|xml|svg)$/iD';
@@ -552,7 +552,7 @@ class ImporterAstroPlugin {
 
   private static function markdown($ctx, $text) {
     if (trim($text) === '') { return ''; }
-    $r = $ctx->contracts->call('import.file', 'convert', ['name' => 'page.md', 'data' => base64_encode("\n" . $text)]);
+    $r = $ctx->contracts->call('import-markdown.html', 'convert', ['text' => "\n" . $text]);
     if (!is_array($r) || !is_string($r['html'] ?? null)) { throw new Exception('markdown could not be converted: ' . ((is_array($r) && !empty($r['error'])) ? $r['error'] : 'no result')); }
     return $r['html'];
   }

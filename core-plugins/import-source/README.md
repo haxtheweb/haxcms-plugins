@@ -2,7 +2,7 @@
 
 The one place site importers read "a site's files" from. A person either gives a GitHub repository URL or uploads a zip of the same folder; an importer for a static site generator (VitePress today; Grav, Hugo, Jekyll and Astro in https://github.com/haxtheweb/issues/issues/3364) should not care which. This plugin defines and implements the contract `import-source.tree`; an importer lists `import-source` in `dependencies` and calls it through the platform.
 
-**Why a plugin and not code inside each importer:** `importer-vitepress`, `importer-quarto` and `importer-notion` each carried the same GitHub reader, and the first two the same zip reader. With it here, an importer holds only what is particular to its generator (config, outline, content dialect), needs no `network:egress` capability, and gets zip upload for free. Only this plugin may reach `api.github.com` and `raw.githubusercontent.com`.
+**Why a plugin and not code inside each importer:** Every site importer that reads a repository or a zip (`importer-astro`, `importer-grav`, `importer-hugo`, `importer-jekyll`) would otherwise carry the same GitHub reader and the same zip reader. With it here, an importer holds only what is particular to its generator (config, outline, content dialect), needs no `network:egress` capability, and gets zip upload for free. Only this plugin may reach `api.github.com` and `raw.githubusercontent.com`.
 
 ## The contract
 

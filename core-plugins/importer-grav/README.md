@@ -2,7 +2,7 @@
 
 Turns a [Grav](https://getgrav.org) site into a new site by reading its files as data. Nothing of Grav runs: no PHP, no Twig, no plugins, no theme. Part of https://github.com/haxtheweb/issues/issues/3364.
 
-**As a plugin:** implements the core contract `import.platform` (dispatch `chosen`). Markdown is converted through the platform (`import.file`, answered by `import-markdown`), and the repository or zip is listed and read through `import-source.tree` (answered by `import-source`), so this plugin has no network access and no zip code of its own.
+**As a plugin:** implements the core contract `import.platform` (dispatch `chosen`). Markdown is converted through the platform (`import-markdown.html`, answered by `import-markdown`), and the repository or zip is listed and read through `import-source.tree` (answered by `import-source`), so this plugin has no network access and no zip code of its own.
 
 ## What goes in
 

@@ -2,7 +2,7 @@
 
 Turns an [Astro](https://astro.build) site, including a [Starlight](https://starlight.astro.build) documentation site, into a new site by reading its files as data. Nothing of Astro runs: no components, no expressions, no integrations, no build. Part of https://github.com/haxtheweb/issues/issues/3364.
 
-**As a plugin:** implements the core contract `import.platform` (dispatch `chosen`). It calls three other plugins through the platform and carries none of their code: `import-source` lists and reads the repository or zip (`import-source.tree`), `import-frontmatter` reads front matter (`import-frontmatter.data`), and `import-markdown` converts markdown (`import.file`). It has no network access of its own. `astro.config.*` is read with the same literal reader `importer-vitepress` uses: data only, never executed.
+**As a plugin:** implements the core contract `import.platform` (dispatch `chosen`). It calls three other plugins through the platform and carries none of their code: `import-source` lists and reads the repository or zip (`import-source.tree`), `import-frontmatter` reads front matter (`import-frontmatter.data`), and `import-markdown` converts markdown (`import-markdown.html`). It has no network access of its own. `astro.config.*` is read with a literal reader: data only, never executed.
 
 ## What goes in
 

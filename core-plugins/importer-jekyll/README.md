@@ -2,7 +2,7 @@
 
 Turns a [Jekyll](https://jekyllrb.com) site (including a GitHub Pages site) into a new site by reading its files as data. Nothing of Jekyll runs: no layouts, no includes, no plugins, no Ruby. Part of https://github.com/haxtheweb/issues/issues/3364.
 
-**As a plugin:** implements the core contract `import.platform` (dispatch `chosen`). It calls three other plugins through the platform and carries none of their code: `import-source` lists and reads the repository or zip (`import-source.tree`), `import-frontmatter` reads front matter and `_config.yml` (`import-frontmatter.data`), and `import-markdown` converts markdown (`import.file`). It has no network access of its own.
+**As a plugin:** implements the core contract `import.platform` (dispatch `chosen`). It calls three other plugins through the platform and carries none of their code: `import-source` lists and reads the repository or zip (`import-source.tree`), `import-frontmatter` reads front matter and `_config.yml` (`import-frontmatter.data`), and `import-markdown` converts markdown (`import-markdown.html`). It has no network access of its own.
 
 ## What goes in
 

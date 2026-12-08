@@ -3,7 +3,7 @@
 // (read as data and never executed) or of its folders. Any other Astro site: its markdown pages, its content
 // collections, and the static markup of its .astro pages. Nothing of Astro runs: no components, no expressions, no
 // integrations. The repository or zip is listed and read through import-source.tree, front matter through
-// import-frontmatter.data, markdown through import.file.
+// import-frontmatter.data, markdown through import-markdown.html.
 const MAX_PAGES = 500;
 const IMPORTABLE = /\.(jpg|jpeg|png|gif|webm|webp|mp4|mp3|mov|csv|ppt|pptx|xlsx|doc|xls|docx|pdf|rtf|txt|vtt|xml|svg)$/i;
 const IMAGE = /\.(jpg|jpeg|png|gif|webp|svg)$/i;
@@ -538,7 +538,7 @@ function astroMarkup(text, doc, st) {
 
 async function markdown(ctx, text) {
   if (text.trim() === "") return "";
-  const r = await ctx.contracts.call("import.file", "convert", { name: "page.md", data: Buffer.from(`\n${text}`, "utf8").toString("base64") });
+  const r = await ctx.contracts.call("import-markdown.html", "convert", { text: `\n${text}` });
   if (!r || typeof r.html !== "string") throw new Error(`markdown could not be converted: ${(r && r.error) || "no result"}`);
   return r.html;
 }

@@ -2,7 +2,7 @@
 // Reads a Hugo site as data: the content tree (sections, page bundles and single pages), each page's front matter
 // (YAML, TOML or JSON), the site configuration, and the built-in shortcodes that have a plain equivalent. Nothing of
 // Hugo runs: no templates, no theme, no custom shortcodes. The repository or zip is listed and read through
-// import-source.tree, front matter and configuration through import-frontmatter.data, markdown through import.file.
+// import-source.tree, front matter and configuration through import-frontmatter.data, markdown through import-markdown.html.
 const MAX_PAGES = 500;
 const IMPORTABLE = /\.(jpg|jpeg|png|gif|webm|webp|mp4|mp3|mov|csv|ppt|pptx|xlsx|doc|xls|docx|pdf|rtf|txt|vtt|xml)$/i;
 const IMAGE = /\.(jpg|jpeg|png|gif|webp)$/i;
@@ -397,7 +397,7 @@ function prepare(body, node, st) {
 
 async function markdown(ctx, text) {
   if (text.trim() === "") return "";
-  const r = await ctx.contracts.call("import.file", "convert", { name: "page.md", data: Buffer.from(`\n${text}`, "utf8").toString("base64") });
+  const r = await ctx.contracts.call("import-markdown.html", "convert", { text: `\n${text}` });
   if (!r || typeof r.html !== "string") throw new Error(`markdown could not be converted: ${(r && r.error) || "no result"}`);
   return r.html;
 }

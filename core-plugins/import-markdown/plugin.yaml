@@ -1,11 +1,11 @@
-# Markdown import: core converts markdown today (systemRoutes/v1/routes/convertMdToHtml.js, markdown-it) for the editor
-# and for site importers. As a plugin it implements import.file for .md and .markdown, with front matter as the title,
-# and core makes the pages. The same small converter is reused by the site importers that read markdown sources.
+# Markdown to HTML for the site importers that read Markdown sources (astro, grav, hugo, jekyll). It is a hidden helper,
+# not a file importer: an uploaded .md file is imported by core (importMd), which this plugin does not replace. It
+# defines and implements import-markdown.html; an importer calls it and lists import-markdown in `dependencies`.
 specVersion: "0.1.0"
 id: import-markdown
 uuid: 0a2c4e5f-7b9d-4f1a-8c4e-5f7b9d1f3a5e
-title: Import Markdown
-description: Turns a Markdown file into pages, one per heading.
+title: Markdown to HTML
+description: Converts Markdown to HTML for the site importers that depend on it.
 version: 0.1.0
 category: authoring
 icon: icons:text-format
@@ -17,6 +17,7 @@ runtimes: [nodejs, php]
 entry:
   nodejs: src/nodejs/index.js
   php: src/php/Plugin.php
-implements:
-  - { name: import.file, accepts: [.md, .markdown] }
+hidden: true   # a helper other importers depend on; uploaded Markdown files are imported by core
+contracts: config/contracts.yaml
+implements: [import-markdown.html]
 staticCapable: false
