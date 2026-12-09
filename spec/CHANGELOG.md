@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### What core takes from a before hook (0.1.0 draft)
+- Change: spec/06 gains "What core takes from a before hook": from a page save core takes `content` and `metadata.plugins`, from a site save only `metadata.plugins`, and from an event only the veto. Both backends already work this way. The spec said only "returns the updated subject", which read as if any change were applied. GAPS 31 to 34 list the plugin traps from https://github.com/haxtheweb/issues/issues/3225 that are not in the spec yet (content with the plugin off, the rest of bounded alters, locally modified plugins, capabilities mapped to roles).
+- Upgrade recipe: nothing for a plugin that keeps its changes to page content and its own `metadata.plugins.<id>`. A plugin that changed a page's title, the site's title or other core fields from a before hook was already ignored by both backends. It moves that change to a core operation.
+- Fixture: none in this package (documents backend behavior); haxcms-nodejs `saveNode` / `saveManifest` and haxcms-php `saveNode` / `saveManifest` take only those fields.
+
 ### Core's activity in the log; a plugin's query is the client's (0.1.0 draft)
 - Change: spec/13 7a gains `info` rows: a page, file or the site's settings created, saved or deleted; an outline save or bulk page change (one entry per operation, with counts); a site created, duplicated, archived or exported. Written only while a plugin listens; never page content, user names or absolute paths; sign-ins are not activity. The missing-plugin warning also covers a plugin that is limited here. `scope` is `site:<uuid>` for an entry from a site's engine. A backend never hands a plugin a query value of its own routing (haxcms-php's rewrite `op` had hidden every trace behind the log plugin's `op` filter).
 - Upgrade recipe: nothing for a plugin. A backend writes the `info` rows from its entity after hooks and site events, and builds a plugin request's query from the client's values only.
