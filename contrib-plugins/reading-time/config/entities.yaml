@@ -1,5 +1,0 @@
-metadata:
-  page:
-    fields:
-      minutes: { type: integer, note: "estimated minutes to read, computed on save" }
-      words: { type: integer }
