@@ -1,4 +1,4 @@
-// Maintenance mode (Node only). Admins keep working; everyone else waits.
+// Maintenance mode (Node). Mirrored in src/php/Plugin.php. Admins keep working; everyone else waits.
 const isAdmin = (u) => !!u && (u.roles || []).includes("admin");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 

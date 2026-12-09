@@ -20,6 +20,7 @@
       - config: { plugin: rsync-deploy, values: { target: "deploy@example.com:/var/www/site", privateKey: hunter2 } }
         expect: { status: 422 }
 - id: rsync-deploy-003
+  parityIgnore: [args]   # the site folder is a fresh temp folder per run; each runtime still checks the args itself
   title: "deploy-now runs rsync with an argument list, no shell, .git excluded"
   given: "a destination and a key"
   when: "deploy now (rsync is faked)"
@@ -36,6 +37,7 @@
           notContains: [BEGIN OPENSSH]
           log: { notContains: [BEGIN OPENSSH] }
 - id: rsync-deploy-003b
+  parityIgnore: [args]   # the site folder is a fresh temp folder per run; each runtime still checks the args itself
   title: "a failing rsync is a 502 with the reason in the log"
   given: "rsync exits 23"
   when: "deploy now"
@@ -47,6 +49,7 @@
       - call: { operation: rsyncDeployNow }
         expect: { status: 502, log: { contains: ["rsync failed: some files could not be transferred"] } }
 - id: rsync-deploy-004
+  parityIgnore: [args]   # the site folder is a fresh temp folder per run; each runtime still checks the args itself
   title: "with git enabled and deployOnCommit, a commit deploys (detached)"
   hook: git.after.commit
   given: "git enabled, deployOnCommit on"

@@ -1,4 +1,4 @@
-# Publish scheduler (community, Node only)
+# Publish scheduler (community)
 
 Authors set **publish at** and **unpublish at** times on a page (`publishSchedulerSet`). They are stored in the page itself under `metadata.plugins.publish-scheduler`, declared in `config/entities.yaml`, so they travel with the site and core drops anything undeclared there. The `publish` schedule (every 15 minutes) flips `metadata.published` for every page that is due. Core runs the job as one bulk transaction, so git makes a single commit for the batch.
 
@@ -11,5 +11,5 @@ Authors set **publish at** and **unpublish at** times on a page (`publishSchedul
 | operation | `publishSchedulerDue` | `GET /x/api/v1/plugins/<id>/due` (bearerAuth) | Lists the pages that have a publish or unpublish time set. |
 | schedule | `publish` | `*/15 * * * *` | Publishes and unpublishes the pages whose times have passed, every 15 minutes. |
 
-Each code row matches a docblock (`Implements hook ...`, `Implements operation ...`) directly above the implementation in `src/nodejs`.
+Each code row matches a docblock (`Implements hook ...`, `Implements operation ...`) directly above the implementation in `src/nodejs` and `src/php`.
 <!-- implements:end -->

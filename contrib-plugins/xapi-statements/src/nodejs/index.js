@@ -1,4 +1,4 @@
-// xAPI statements (Node only). Statements queue per site and go to the LRS in batches.
+// xAPI statements (Node). Mirrored in src/php/Plugin.php. Statements queue per site and go to the LRS in batches.
 const VERBS = { completed: "http://adlnet.gov/expapi/verbs/completed", answered: "http://adlnet.gov/expapi/verbs/answered", experienced: "http://adlnet.gov/expapi/verbs/experienced" };
 
 export default {

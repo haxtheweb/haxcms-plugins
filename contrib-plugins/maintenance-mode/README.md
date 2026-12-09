@@ -1,4 +1,4 @@
-# Maintenance mode (community, Node only)
+# Maintenance mode (community)
 
 One switch for the whole deployment (`settingsScope: system`). While it is on:
 
@@ -17,5 +17,5 @@ Admins keep seeing and doing everything.
 | hook | `render.before` | a page is about to be rendered (live request or static publish) | Answers dynamic page views from non-admins with a short noindex maintenance page showing the message setting, while maintenance mode is on. |
 | hook | `schedule.before.run` | a scheduled job is about to run (from `hax plugin schedule run` or the timer plugin) | Holds back every scheduled job while maintenance mode is on and pauseJobs is set. |
 
-Each code row matches a docblock (`Implements hook ...`, `Implements operation ...`) directly above the implementation in `src/nodejs`.
+Each code row matches a docblock (`Implements hook ...`, `Implements operation ...`) directly above the implementation in `src/nodejs` and `src/php`.
 <!-- implements:end -->

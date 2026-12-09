@@ -1,4 +1,4 @@
-# rsync deploy (community, Node only)
+# rsync deploy (community)
 
 Copies the site folder to your own server with rsync over SSH, by hand (`rsyncDeployNow`) or after every git commit (`deployOnCommit`, needs the git plugin, which is only suggested).
 
@@ -16,5 +16,5 @@ It runs one command, `rsync`, through `ctx.exec`: an argument list with no shell
 | hook | `git.after.commit` | the commit was made (detached) | Copies the site to the target after each commit when deployOnCommit is on. |
 | operation | `rsyncDeployNow` | `POST /x/api/v1/plugins/<id>/deploy` (bearerAuth) | Copies the site to the configured target with rsync right away, for an admin who does not want to wait for a commit. |
 
-Each code row matches a docblock (`Implements hook ...`, `Implements operation ...`) directly above the implementation in `src/nodejs`.
+Each code row matches a docblock (`Implements hook ...`, `Implements operation ...`) directly above the implementation in `src/nodejs` and `src/php`.
 <!-- implements:end -->

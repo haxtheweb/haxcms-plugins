@@ -1,4 +1,4 @@
-# Spam guard (community, Node only)
+# Spam guard (community)
 
 Guards the comments plugin by subscribing to `comments.before.create`, a hook comments defines and fires. comments is a hard dependency: without it spam guard is disabled.
 
@@ -12,5 +12,5 @@ Guards the comments plugin by subscribing to `comments.before.create`, a hook co
 |---|---|---|---|
 | hook | `comments.before.create` | a hook another plugin defines | Refuses comments with more links than the maxLinks setting allows and holds comments that contain a blocked word as pending for review. |
 
-Each code row matches a docblock (`Implements hook ...`, `Implements operation ...`) directly above the implementation in `src/nodejs`.
+Each code row matches a docblock (`Implements hook ...`, `Implements operation ...`) directly above the implementation in `src/nodejs` and `src/php`.
 <!-- implements:end -->

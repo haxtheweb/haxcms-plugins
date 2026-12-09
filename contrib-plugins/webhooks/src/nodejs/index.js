@@ -1,4 +1,4 @@
-// Webhooks (Node only). Every message is signed so receivers can tell it came from this site.
+// Webhooks (Node). Mirrored in src/php/Plugin.php. Every message is signed so receivers can tell it came from this site.
 import { createHmac } from "node:crypto";
 const urls = (ctx) => String(ctx.settings.endpoints || "").split("\n").map((u) => u.trim()).filter(Boolean);
 

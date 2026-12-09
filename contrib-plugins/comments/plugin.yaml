@@ -1,7 +1,7 @@
-# Comments (fake community plugin). Exercises: a personalData store core exports and erases with no plugin code,
-# moderation by role, `optional` auth (anonymous reads only when the site allows them), cascade delete on
-# page.after.delete, a static snapshot of approved comments in published pages, and user.after.erase to flag
-# pages whose published snapshot named an erased user.
+# Comments: signed-in readers comment on pages, with moderation by role. Comments are personal data core exports and
+# erases with no plugin code; anonymous visitors may read only when the site allows it; deleting a page deletes its
+# comments; published pages carry a read-only snapshot of approved comments. Defines comments.before.create and
+# comments.after.create for other plugins (spam-guard).
 specVersion: "0.1.0"
 id: comments
 uuid: 2b3c4d5e-6f70-4182-93a4-b5c6d7e8f901

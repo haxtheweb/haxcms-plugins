@@ -1,7 +1,7 @@
 # AGENTS.md (glossary)
 
 ## Purpose
-Glossary entity, duplicate guard and in-page definitions.
+Glossary entity, duplicate guard and in-page definitions through core's `vocab-term`. Node and PHP behave the same (parity run).
 
 ## Rules
 - Definitions are text: escape them in attributes and render with textContent.

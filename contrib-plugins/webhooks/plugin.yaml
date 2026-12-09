@@ -1,5 +1,5 @@
-# Webhooks (fake community plugin). Exercises egress whose hosts are chosen by admins at run time ({ setting }), HMAC
-# signing with a secret, and detached after hooks on page and site saves.
+# Webhooks: sends a JSON message, signed with HMAC-SHA256 over a shared secret, to the https URLs admins enter whenever
+# a page or the site changes. The hooks are detached, so a slow receiver never holds up a save.
 specVersion: "0.1.0"
 id: webhooks
 uuid: 5f7b9d0e-2a4c-4e6f-9b9d-0e2a4c6f8b9d
@@ -11,9 +11,10 @@ icon: icons:settings-ethernet
 tags: [webhooks, automation]
 docs: { readme: README.md, agents: AGENTS.md }
 license: Apache-2.0
-runtimes: [nodejs]
+runtimes: [nodejs, php]
 entry:
   nodejs: src/nodejs/index.js
+  php: src/php/Plugin.php
 settings: config/settings.schema.json
 settingsScope: site
 staticCapable: false

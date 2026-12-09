@@ -1,6 +1,6 @@
-# Glossary (fake community plugin). Exercises a plugin-defined entity (glossaryTerm, in a site store that travels with
-# the site), entity hooks other plugins can subscribe to, a render hook that places the plugin's own element in
-# content (role injected), and a CLI command.
+# Glossary: a site glossary as its own entity (glossaryTerm, in a site store that travels with the site), guarded by
+# entity hooks for every writer, explained in pages with core's vocab-term element (so the plugin ships no element),
+# and listed by `hax glossary list`.
 specVersion: "0.1.0"
 id: glossary
 uuid: 6a8c0e1f-3b5d-4f7a-8c0e-1f3b5d7a9c0e
@@ -12,10 +12,10 @@ icon: icons:book
 tags: [glossary, terms, education]
 docs: { readme: README.md, agents: AGENTS.md }
 license: Apache-2.0
-runtimes: [nodejs]
+runtimes: [nodejs, php]
 entry:
   nodejs: src/nodejs/index.js
-tagPrefix: glossary-
+  php: src/php/Plugin.php
 entities: config/entities.yaml
 datastores: config/datastores.yaml
 openapi: config/openapi.yaml

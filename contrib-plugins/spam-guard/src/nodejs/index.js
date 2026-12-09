@@ -1,4 +1,4 @@
-// Spam guard (Node only). Subscribes to comments.before.create, which the comments plugin defines and fires.
+// Spam guard (Node). Mirrored in src/php/Plugin.php. Subscribes to comments.before.create, which the comments plugin defines and fires.
 export default {
   hooks: {
     /**

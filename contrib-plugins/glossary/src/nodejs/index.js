@@ -1,4 +1,4 @@
-// Glossary (Node only).
+// Glossary (Node). Mirrored in src/php/Plugin.php. Terms render as core's vocab-term element, so the plugin ships no element.
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const rx = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const norm = (t) => String(t || "").trim().toLowerCase();
@@ -14,7 +14,8 @@ export default {
      * @returns {array}  glossaryTerm records.
      */
     async glossaryList(ctx) {
-      return (await ctx.entities.list("glossaryTerm")).sort((a, b) => norm(a.term).localeCompare(norm(b.term)));
+      // plain string order, not the locale, so both runtimes list the same way
+      return (await ctx.entities.list("glossaryTerm")).sort((a, b) => (norm(a.term) < norm(b.term) ? -1 : norm(a.term) > norm(b.term) ? 1 : 0));
     },
     /**
      * Implements operation glossaryCreate.
@@ -62,8 +63,8 @@ export default {
     /**
      * Implements hook render.after.content.
      *
-     * Wraps the first appearance of each term in the page text in <glossary-term> with its definition, never inside
-     * tags, links, headings or code.
+     * Wraps the first appearance of each term in the page text in core's <vocab-term> with its definition, never
+     * inside tags, links, headings or code.
      *
      * @param {object} ctx  ctx.subject: the render state (page, content).
      * @returns {Promise<object|undefined>}  the render state with terms marked, or nothing when the glossary is empty.
@@ -76,17 +77,25 @@ export default {
       let skip = 0;
       for (let i = 0; i < parts.length; i++) {
         const p = parts[i];
-        if (p.startsWith("<")) { if (/^<(a|h[1-6]|code|pre|glossary-term)\b/i.test(p)) skip++; else if (/^<\/(a|h[1-6]|code|pre|glossary-term)>/i.test(p)) skip = Math.max(0, skip - 1); continue; }
+        if (p.startsWith("<")) { if (/^<(a|h[1-6]|code|pre|vocab-term)\b/i.test(p)) skip++; else if (/^<\/(a|h[1-6]|code|pre|vocab-term)>/i.test(p)) skip = Math.max(0, skip - 1); continue; }
         if (skip) continue;
-        let text = p;
+        // pieces of this text node; a matched term becomes an object, so a later term never matches inside one
+        const pieces = [p];
         for (const t of terms) {
           if (seen.has(norm(t.def))) continue;
-          const m = new RegExp(`\\b${rx(t.name)}\\b`, "i").exec(text);
-          if (!m) continue;
-          seen.add(norm(t.def));
-          text = `${text.slice(0, m.index)}\u0001${esc(t.def)}\u0002${m[0]}\u0003${text.slice(m.index + m[0].length)}`;
+          const re = new RegExp(`\\b${rx(t.name)}\\b`, "i");
+          for (let j = 0; j < pieces.length; j++) {
+            if (typeof pieces[j] !== "string") continue;
+            const m = re.exec(pieces[j]);
+            if (!m) continue;
+            seen.add(norm(t.def));
+            const s = pieces[j];
+            pieces.splice(j, 1, s.slice(0, m.index), { word: m[0], def: t.def }, s.slice(m.index + m[0].length));
+            break;
+          }
         }
-        parts[i] = text.replace(/\u0001([^\u0002]*)\u0002([^\u0003]*)\u0003/g, '<glossary-term definition="$1">$2</glossary-term>');
+        // the matched words are page text (already HTML), so only a quote needs escaping to sit in the term attribute
+        parts[i] = pieces.map((x) => (typeof x === "string" ? x : `<vocab-term term="${x.word.replace(/"/g, "&quot;")}" information="${esc(x.def)}" popover-mode>${x.word}</vocab-term>`)).join("");
       }
       ctx.subject.content = parts.join("");
       return ctx.subject;

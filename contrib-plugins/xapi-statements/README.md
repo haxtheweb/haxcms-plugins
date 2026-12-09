@@ -1,4 +1,4 @@
-# xAPI statements (community, Node only)
+# xAPI statements (community)
 
 Records learners' progress (`completed`, `answered`, `experienced`) for the signed-in user and sends it to your learning record store every five minutes, in one batch.
 
@@ -14,5 +14,5 @@ Personal data lives in two places. Unsent statements are in a `personalData` sto
 | contract | `privacy.delete` delete | core calls it (all) | Forgets which statements went to the LRS for the user and warns the admin to void them there. |
 | schedule | `flush` | `*/5 * * * *` | Sends the whole queue to the LRS in one POST every five minutes, and empties it only when the LRS accepts it. |
 
-Each code row matches a docblock (`Implements hook ...`, `Implements operation ...`) directly above the implementation in `src/nodejs`.
+Each code row matches a docblock (`Implements hook ...`, `Implements operation ...`) directly above the implementation in `src/nodejs` and `src/php`.
 <!-- implements:end -->

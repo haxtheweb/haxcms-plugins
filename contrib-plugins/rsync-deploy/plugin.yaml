@@ -1,6 +1,6 @@
-# rsync deploy (fake community plugin). Exercises: exec (one declared command), a secret setting (an SSH key that
-# never leaves the server), a detached after hook on a hook another plugin defines (git.after.commit), and the
-# dependency-vs-suggests choice: manual deploys work without git, so git is only suggested. Node only.
+# rsync deploy: copies the site to your own server with rsync, by hand or after every commit. It runs one declared
+# command (no shell), and the SSH key is a secret setting that reaches rsync only as a private temp file. Manual
+# deploys work without git, so git is only suggested.
 specVersion: "0.1.0"
 id: rsync-deploy
 uuid: 5e6f7081-92a3-44b5-86c7-d8e9fa0b1c2d
@@ -12,9 +12,10 @@ icon: icons:cloud-upload
 tags: [deploy, rsync, ssh]
 docs: { readme: README.md, agents: AGENTS.md }
 license: Apache-2.0
-runtimes: [nodejs]
+runtimes: [nodejs, php]
 entry:
   nodejs: src/nodejs/index.js
+  php: src/php/Plugin.php
 settings: config/settings.schema.json
 settingsScope: site
 openapi: config/openapi.yaml

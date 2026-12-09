@@ -1,4 +1,4 @@
-// Publish scheduler (Node only).
+// Publish scheduler (Node). Mirrored in src/php/Plugin.php.
 const NS = "publish-scheduler";
 const mine = (p) => (p.metadata && p.metadata.plugins && p.metadata.plugins[NS]) || {};
 const valid = (v) => v === null || v === undefined || !Number.isNaN(Date.parse(v));

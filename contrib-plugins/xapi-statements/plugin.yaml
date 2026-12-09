@@ -1,6 +1,6 @@
-# xAPI statements (fake community plugin). Exercises personal data in two places: a personalData store core exports
-# and erases by itself, and copies already sent to an external LRS, which only the plugin can account for (the
-# privacy.export / privacy.delete contracts). Also a batch schedule and egress to an admin-chosen LRS.
+# xAPI statements: records learners' progress (completed, answered, experienced) and sends it to the site's learning
+# record store in batches. The queue is personal data core exports and erases; copies already sent to the LRS are
+# accounted for through the privacy.export and privacy.delete contracts.
 specVersion: "0.1.0"
 id: xapi-statements
 uuid: 1f3b5d6e-8a0c-4e2f-9b5d-6e8a0c2f4b5d
@@ -12,9 +12,10 @@ icon: icons:assessment
 tags: [xapi, lrs, learning-analytics]
 docs: { readme: README.md, agents: AGENTS.md }
 license: Apache-2.0
-runtimes: [nodejs]
+runtimes: [nodejs, php]
 entry:
   nodejs: src/nodejs/index.js
+  php: src/php/Plugin.php
 settings: config/settings.schema.json
 settingsScope: site
 datastores: config/datastores.yaml

@@ -8,7 +8,7 @@
     records: { glossaryTerm: [{ uuid: t1, term: API, definition: "A way for <programs> to talk", aliases: [APIs] }, { uuid: t2, term: HTML, definition: The language of web pages }] }
     steps:
       - render: { page: { id: p1, content: "<h2>API basics</h2><p>Many APIs return HTML. An API is <a href=/x>an API</a>.</p><code>API</code>" } }
-        expect: { contains: ['<h2>API basics</h2>', '<glossary-term definition="A way for &lt;programs&gt; to talk">APIs</glossary-term>', '<glossary-term definition="The language of web pages">HTML</glossary-term>', 'An API is <a href=/x>an API</a>', '<code>API</code>'] }
+        expect: { contains: ['<h2>API basics</h2>', '<vocab-term term="APIs" information="A way for &lt;programs&gt; to talk" popover-mode>APIs</vocab-term>', '<vocab-term term="HTML" information="The language of web pages" popover-mode>HTML</vocab-term>', 'An API is <a href=/x>an API</a>', '<code>API</code>'] }
 - id: glossary-002
   title: "duplicates are refused for every writer, through the entity hooks"
   hook: entity.before.create
@@ -32,3 +32,14 @@
     steps:
       - call: { operation: glossaryList, credentials: none }
         expect: { status: 200, body: [{ term: API }] }
+- id: glossary-004
+  title: "a later term never matches inside a definition already placed"
+  hook: render.after.content
+  given: "HTML defined as 'The language of web pages', and a term 'web'"
+  when: "a page says 'HTML for the web'"
+  then: "both are explained once each, and the HTML definition is left whole"
+  run:
+    records: { glossaryTerm: [{ uuid: t1, term: HTML, definition: The language of web pages }, { uuid: t2, term: web, definition: The world wide web }] }
+    steps:
+      - render: { page: { id: p1, content: "<p>HTML for the web</p>" } }
+        expect: { contains: ['<p><vocab-term term="HTML" information="The language of web pages" popover-mode>HTML</vocab-term> for the <vocab-term term="web" information="The world wide web" popover-mode>web</vocab-term></p>'] }

@@ -1,4 +1,4 @@
-# Webhooks (community, Node only)
+# Webhooks (community)
 
 POSTs a JSON message to each URL in **Send to** when a page is created, updated or deleted, or the site is saved. Messages are signed with `X-HAX-Signature: sha256=<HMAC>` using the secret, and sent from detached hooks.
 
@@ -14,5 +14,5 @@ The destinations are chosen by admins, so `egress` names a setting (`- setting: 
 | hook | `page.after.delete` | the page was deleted (detached) | Sends a signed page.deleted message to every endpoint. |
 | hook | `manifest.after.save` | site.json was written (detached) | Sends a signed site.updated message to every endpoint when the site manifest changes. |
 
-Each code row matches a docblock (`Implements hook ...`, `Implements operation ...`) directly above the implementation in `src/nodejs`.
+Each code row matches a docblock (`Implements hook ...`, `Implements operation ...`) directly above the implementation in `src/nodejs` and `src/php`.
 <!-- implements:end -->
