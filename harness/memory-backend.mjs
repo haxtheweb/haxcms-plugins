@@ -1539,8 +1539,9 @@ export class MemoryBackend {
 
   // an upload core saved to disk, for a plugin to read through ctx.archive: the handle goes in input.files as
   // { name, upload, size }, so the file is never handed over as base64 (haxtheweb/issues/3493)
-  registerUpload(path) {
-    const id = `upload-${createHash("sha256").update(`${path}:${this.uploads.size}:${Date.now()}`).digest("hex").slice(0, 16)}`;
+  // (a test may name the handle; core lets the engine choose it)
+  registerUpload(path, id = null) {
+    if (typeof id !== "string" || id === "") id = `upload-${createHash("sha256").update(`${path}:${this.uploads.size}:${Date.now()}`).digest("hex").slice(0, 16)}`;
     this.uploads.set(id, path);
     return id;
   }

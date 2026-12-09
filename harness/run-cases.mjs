@@ -64,7 +64,7 @@ async function runCase(c, runtime) {
     const dir = mkdtempSync(join(tmpdir(), "hax-upload-"));
     const file = join(dir, "upload.bin");
     writeFileSync(file, Buffer.from(String(b64), "base64"));
-    backend.uploads.set(id, file);
+    backend.registerUpload(file, id);
   }
   backend.urlAliases = r.urlAliases || [];
   if (r.now) backend.now = Date.parse(r.now);
