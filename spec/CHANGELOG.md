@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### Theme registry entries name a settings form (0.1.0 draft)
+- Change: a theme registry entry may carry `settings`, a path to the theme's settings form relative to its package folder: the same `{ configure: [...] }` file and `settings.defaults.json` beside it that a plugin's `settings` names. Values are a site config document per theme, `_config/themes/<element>.json`, cloned and published with the site (json-outline-schema ENTITIES.md, "Theme settings"; https://github.com/haxtheweb/issues/issues/3467). Theme settings are never secret: a field with `x-secret` is dropped from a theme's form.
+- Upgrade recipe: nothing for an existing entry. A theme that wants settings adds the form file to its package and `settings: <path>` to its entry.
+- Fixture: none in this package (schema field); json-outline-schema conformance/entities/theme-settings.json THS-01 to THS-25.
+
 ### What core takes from a before hook (0.1.0 draft)
 - Change: spec/06 gains "What core takes from a before hook": from a page save core takes `content` and `metadata.plugins`, from a site save only `metadata.plugins`, and from an event only the veto. Both backends already work this way. The spec said only "returns the updated subject", which read as if any change were applied. GAPS 31 to 34 list the plugin traps from https://github.com/haxtheweb/issues/issues/3225 that are not in the spec yet (content with the plugin off, the rest of bounded alters, locally modified plugins, capabilities mapped to roles).
 - Upgrade recipe: nothing for a plugin that keeps its changes to page content and its own `metadata.plugins.<id>`. A plugin that changed a page's title, the site's title or other core fields from a before hook was already ignored by both backends. It moves that change to a core operation.
