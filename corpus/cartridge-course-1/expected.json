@@ -1,0 +1,117 @@
+{
+  "title": "course-1",
+  "items": [
+    {
+      "id": "item-1",
+      "title": "First Module",
+      "slug": "first-module",
+      "parent": null,
+      "order": 0,
+      "content": ""
+    },
+    {
+      "id": "item-2",
+      "title": "First Module Quiz 1",
+      "slug": "first-module-quiz-1",
+      "parent": "item-1",
+      "order": 1,
+      "content": "<p><strong>This is RCE content for Quiz 1</strong></p>\n<multiple-choice question=\"The correct answer is D\" single-option><input type=\"checkbox\" value=\"A\"><input type=\"checkbox\" value=\"B\"><input type=\"checkbox\" value=\"C\"><input type=\"checkbox\" value=\"D\" data-correct=\"true\"></multiple-choice>"
+    },
+    {
+      "id": "item-3",
+      "title": "First Module Wiki Page 1",
+      "slug": "first-module-wiki-page-1",
+      "parent": "item-1",
+      "order": 2,
+      "content": "<p><strong>This is RCE content for a Wiki Page</strong></p>"
+    },
+    {
+      "id": "item-4",
+      "title": "First Module Discussion 1",
+      "slug": "first-module-discussion-1",
+      "parent": "item-1",
+      "order": 3,
+      "content": "<p><strong>This is RCE content for a Discussion</strong></p>"
+    },
+    {
+      "id": "item-5",
+      "title": "First Module Text Header 1",
+      "slug": "first-module-text-header-1",
+      "parent": "item-1",
+      "order": 4,
+      "content": ""
+    },
+    {
+      "id": "item-6",
+      "title": "First Module External URL 1",
+      "slug": "first-module-external-url-1",
+      "parent": "item-1",
+      "order": 5,
+      "content": "<p><a href=\"http://google.com\">First Module External URL 1</a></p>"
+    },
+    {
+      "id": "item-7",
+      "title": "The First Measured Century: 1930-1960 (60:00)",
+      "slug": "the-first-measured-century-1930-1960-60-00",
+      "parent": "item-1",
+      "order": 6,
+      "content": "<p>\n  Lorem ipsum dolor sit amet, consectetur adipiscing elit. Vivamus quam nulla,\n  pretium condimentum lorem eget, congue facilisis metus. Donec interdum, eros\n  nec efficitur sollicitudin, elit mauris varius orci, eget accumsan risus augue\n  quis turpis. Morbi accumsan magna ut tempus laoreet. Integer maximus est a\n  urna feugiat, ut mattis magna luctus. Suspendisse ut auctor elit. Integer sit\n  amet dui arcu. Nullam non mollis eros. Sed consectetur, ex suscipit suscipit\n  egestas, tortor sapien ornare mi, sit amet ultrices purus ligula ut justo.\n</p>"
+    },
+    {
+      "id": "item-8",
+      "title": "First Module Assignment 1",
+      "slug": "first-module-assignment-1",
+      "parent": null,
+      "order": 7,
+      "content": "<p><strong>This is RCE content for this assignment</strong></p>"
+    },
+    {
+      "id": "item-9",
+      "title": "Assignment with Internal and External Links",
+      "slug": "assignment-with-internal-and-external-links",
+      "parent": null,
+      "order": 8,
+      "content": "<p>\r\n      this is an internal wiki page:\r\n      wiki sample\r\n    </p>\r\n    <p>\r\n      this is an internal assignment:\r\n      Docviewer Assignment\r\n    </p>\r\n    <p>\r\n      this is an internal quiz:\r\n      Basic Quiz\r\n    </p>\r\n    <p>\r\n      this is an internal announcement:\r\n      Google RCE Announcement\r\n    </p>\r\n    <p>\r\n      this is an internal discussion:\r\n      Simple Discussion\r\n    </p>\r\n    <p>\r\n      this is an internal module:\r\n      api mod 1\r\n    </p>\r\n    <p>\r\n      this is an internal course document:\r\n      <a\r\n        class=\"instructure_file_link instructure_scribd_file\"\r\n        title=\"Sample Document .pdf\"\r\n        href=\"files/sample-document.pdf\"\r\n       \r\n       \r\n        >sample-document.pdf</a\r\n      >\r\n    </p>\r\n    <p>\r\n      this is an internal course image:\r\n      <a\r\n        class=\"instructure_file_link instructure_image_thumbnail\"\r\n        title=\"photo.jpg\"\r\n        href=\"files/photo.jpg\"\r\n       \r\n       \r\n        >photo.jpg</a\r\n      >\r\n    </p>\r\n    <p>THIS is an external link to <a href=\"http://google.com\">google</a></p>"
+    }
+  ],
+  "files": [
+    {
+      "path": "files/photo.jpg",
+      "entry": "web_resources/photo.jpg"
+    },
+    {
+      "path": "files/sample-document.pdf",
+      "entry": "web_resources/sample-document.pdf"
+    }
+  ],
+  "site": {
+    "description": "COURSE-for-modules-testing"
+  },
+  "stats": {
+    "flavor": "canvas",
+    "version": "1.3.0",
+    "kinds": {
+      "syllabus": 0,
+      "page": 4,
+      "assignment": 0,
+      "discussion": 1,
+      "quiz": 1,
+      "link": 1
+    },
+    "files": 2,
+    "links": {
+      "pages": 0,
+      "files": 2,
+      "unresolved": 6,
+      "missingFiles": 0
+    },
+    "questions": {
+      "converted": 1,
+      "unconverted": {}
+    },
+    "skipped": {
+      "lti": 0,
+      "announcement": 0
+    }
+  }
+}

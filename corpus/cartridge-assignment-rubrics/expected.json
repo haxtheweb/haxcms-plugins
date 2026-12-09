@@ -1,0 +1,43 @@
+{
+  "title": "assignment-rubrics",
+  "items": [
+    {
+      "id": "item-1",
+      "title": "Rubricated Assignment",
+      "slug": "rubricated-assignment",
+      "parent": null,
+      "order": 0,
+      "content": "<p>This assignment is rubricated.</p>"
+    }
+  ],
+  "site": {
+    "description": "Course with An Assignment that Has a Rubric"
+  },
+  "stats": {
+    "flavor": "canvas",
+    "version": "1.3.0",
+    "kinds": {
+      "syllabus": 0,
+      "page": 1,
+      "assignment": 0,
+      "discussion": 0,
+      "quiz": 0,
+      "link": 0
+    },
+    "files": 0,
+    "links": {
+      "pages": 0,
+      "files": 0,
+      "unresolved": 0,
+      "missingFiles": 0
+    },
+    "questions": {
+      "converted": 0,
+      "unconverted": {}
+    },
+    "skipped": {
+      "lti": 0,
+      "announcement": 0
+    }
+  }
+}

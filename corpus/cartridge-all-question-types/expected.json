@@ -1,0 +1,58 @@
+{
+  "title": "all-question-types",
+  "items": [
+    {
+      "id": "item-1",
+      "title": "Quizzes",
+      "slug": "quizzes",
+      "parent": null,
+      "order": 0,
+      "content": ""
+    },
+    {
+      "id": "item-2",
+      "title": "ALL QUESTION TYPES QUIZ",
+      "slug": "all-question-types-quiz",
+      "parent": "item-1",
+      "order": 1,
+      "content": "<p>This quiz uses ALL Question Types</p>\n<p>this came from $CANVAS_OBJECT_REFERENCE$/quizzes/iaa8f9f400b29e514ea8d28fd7ed067f4</p>\n<multiple-choice question=\"How many letters does the word, &quot;RED&quot; have?\" single-option><div slot=\"feedbackCorrect\"><p>nice job</p></div><div slot=\"feedbackIncorrect\"><p>too bad</p></div><input type=\"checkbox\" value=\"1\"><input type=\"checkbox\" value=\"2\"><input type=\"checkbox\" value=\"3\" data-correct=\"true\"><input type=\"checkbox\" value=\"4\"></multiple-choice>\n<true-false-question question=\"Dogs are insects\"><input type=\"checkbox\" value=\"True\"><input type=\"checkbox\" value=\"False\" data-correct=\"true\"></true-false-question>\n<multiple-choice question=\"Pick all letters of the Alphabet\"><input type=\"checkbox\" value=\"A\" data-correct=\"true\"><input type=\"checkbox\" value=\"1\"><input type=\"checkbox\" value=\"2\"><input type=\"checkbox\" value=\"B\" data-correct=\"true\"><input type=\"checkbox\" value=\"C\" data-correct=\"true\"></multiple-choice>\n<fill-in-the-blanks question=\"Choose the right words\" statement=\"Roses are [RED|BLACK], violets are [BLUE|SILVER]\"></fill-in-the-blanks>\n<matching-question question=\"Match the Make with the Model\"><input value=\"Toyota\" data-correct=\"true\"><input value=\"Corolla\"><input value=\"Honda\" data-correct=\"true\"><input value=\"Civic\"><input value=\"Mitsubishi\" data-correct=\"true\"><input value=\"Lancer\"></matching-question>\n<numeric-question question=\"100/3 = ?\" tolerance=\"0.010000000000005116\" tolerance-type=\"absolute\"><input type=\"checkbox\" value=\"33.33\" data-correct=\"true\"></numeric-question>\n<div><p>What is 5 plus [x]?</p></div>\n<div>\n<p>Write an Essay. Any Essay</p>\n<p><img src=\"https://lorprod.instructure.com/users/2/files/1018/preview?verifier=iSyXwZyPP4yMa5717i8ZqrwgPCK7AfrGXJtRZtIW\" alt=\"profile.jpg\" width=\"128\" height=\"128\"></p>\n</div>\n<div><p>Well, this is nothing but text</p></div>\n<div><p>Upload a File, Any File</p></div>\n<p>3 questions could not be made into question elements; their prompts are above.</p>",
+      "metadata": {
+        "published": false
+      }
+    }
+  ],
+  "site": {
+    "description": "XavierSchool"
+  },
+  "stats": {
+    "flavor": "canvas",
+    "version": "1.3.0",
+    "kinds": {
+      "syllabus": 0,
+      "page": 0,
+      "assignment": 0,
+      "discussion": 0,
+      "quiz": 1,
+      "link": 0
+    },
+    "files": 0,
+    "links": {
+      "pages": 0,
+      "files": 0,
+      "unresolved": 0,
+      "missingFiles": 0
+    },
+    "questions": {
+      "converted": 6,
+      "unconverted": {
+        "calculated_question": 1,
+        "essay_question": 1,
+        "file_upload_question": 1
+      }
+    },
+    "skipped": {
+      "lti": 0,
+      "announcement": 0
+    }
+  }
+}
