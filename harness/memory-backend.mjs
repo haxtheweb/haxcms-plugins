@@ -883,6 +883,12 @@ export class MemoryBackend {
   }
 
   // ---- settings (spec/13 section 7) ----
+  // where a backend writes a plugin's saved settings (its record, and any secrets); the reference keeps them in memory
+  // and names the file. Called between config.before.save and config.after.save.
+  async persistConfig(p) {
+    // the plugin's record (spec/03): one JSON document per plugin in the system config folder
+    if (!this.tracesFiles) this.trace("write", { scope: "system", path: `plugins/${p.id}.json` });
+  }
   async saveConfig(id, values) {
     const p = this.get(id);
     const subject = { plugin: id, scope: "system", values: { ...p.settings, ...values } };
@@ -890,9 +896,9 @@ export class MemoryBackend {
     if (before.veto) return { status: before.veto.status || 409, body: { error: before.veto.message } };
     const prev = { ...p.settings };
     p.settings = { ...before.subject.values };
-    // the plugin's record (spec/03): one JSON document per plugin in the system config folder
-    if (!this.tracesFiles) this.trace("write", { scope: "system", path: `plugins/${id}.json` });
     for (const k of Object.keys(values)) p.explicit.add(k);
+    // the settings are written before config.after.save fires, so an after hook finds them saved
+    await this.persistConfig(p);
     await this.fire("config.after.save", { ...before.subject }, { previous: prev, configOf: id });
     if (p.status === "active" || p.status === "inactive") await this.refreshStatus(p);
     return { status: 200, body: { status: p.status }, warnings: before.warnings || [] };
@@ -1375,11 +1381,12 @@ export class MemoryBackend {
     return MemoryBackend.callerHeader(headers, TRACE_CALLERS.actorHeader);
   }
   // one finished transaction as a spec/06 export line, kept when traceAll is on
-  exportTrace(tx) {
+  // `upTo`: the events before transaction.after.end fired, which is not in the trace (spec/06, What is recorded)
+  exportTrace(tx, upTo) {
     if (!this.traceAll || !tx || !tx.__trace) return;
     const info = tx.__traceInfo || {};
     this.exportedTraces = this.exportedTraces || [];
-    this.exportedTraces.push({ format: TRACE_CALLERS.format, trace: tx.id, origin: tx.origin, site: this.site && this.site.id ? String(this.site.id) : null, ...(info.haxcms ? { haxcms: info.haxcms } : {}), ...(info.caller ? { caller: info.caller } : {}), ...(info.actor ? { actor: info.actor } : {}), events: structuredClone(tx.__trace) });
+    this.exportedTraces.push({ format: TRACE_CALLERS.format, trace: tx.id, origin: tx.origin, site: this.site && this.site.id ? String(this.site.id) : null, ...(info.haxcms ? { haxcms: info.haxcms } : {}), ...(info.caller ? { caller: info.caller } : {}), ...(info.actor ? { actor: info.actor } : {}), events: structuredClone(tx.__trace.slice(0, upTo)) });
   }
   trace(kind, fields = {}) {
     const tx = this.currentTx;
@@ -1450,8 +1457,9 @@ export class MemoryBackend {
       tx.marks = {}; // marked work (a commit, a reindex) is dropped with the writes
       if (lock) this.trace("lock", { lock: "released", scope: "site" });
       this.trace("response", { op, status });
+      const traced = tx.__trace ? tx.__trace.length : 0;
       await this.fire("transaction.after.end", tx, { transaction: tx });
-      this.exportTrace(tx);
+      this.exportTrace(tx, traced);
       const e = new Error(message); e.rolledBack = true; e.status = status; throw e;
     };
     try {
@@ -1469,8 +1477,9 @@ export class MemoryBackend {
       // statusOf: a backend whose operation answers the request inside the transaction names the status it sent
       const sent = typeof statusOf === "function" ? Number(statusOf(result)) || undefined : undefined;
       this.trace("response", { op, status: sent || (tx.ok ? 200 : (end.veto && end.veto.status) || 409) });
+      const traced = tx.__trace ? tx.__trace.length : 0;
       await this.fire("transaction.after.end", tx, { transaction: tx });
-      this.exportTrace(tx);
+      this.exportTrace(tx, traced);
       return result;
     } finally {
       this.currentTx = null;

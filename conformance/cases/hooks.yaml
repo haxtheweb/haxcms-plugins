@@ -561,7 +561,7 @@
   spec: spec/06-hooks-and-contracts.md
   given: "fx-trace (system tier) subscribed to transaction.after.end with trace: true"
   when: "in one transaction: save its settings (with a secret), update its siteData store, save a page with content"
-  then: "the flow is request, the plugin record write (system, plugins/fx-trace.json), the store's update lock around resolve siteData and its write (fx-trace/notes.json), the page write, then response, with the transaction, config and entity hooks between; it holds no secret, no content and no absolute path"
+  then: "the flow is request, the plugin record write (system, plugins/fx-trace.json, before config.after.save fires), the store's update lock around resolve siteData and its write (fx-trace/notes.json), the page write, then response, with the transaction, config and entity hooks between; it holds no secret, no content and no absolute path"
   run:
     plugins: [fx-trace]
     steps:
@@ -588,7 +588,7 @@
               - write site
               - response
             hooks: [transaction.before.start, transaction.after.start, config.before.save]
-          contains: ['"path":"plugins/fx-trace.json"', '"path":"fx-trace/notes.json"', '"hook entity.before.create"', '"hook entity.after.create"', '"hook transaction.before.end"']
+          contains: ['"path":"plugins/fx-trace.json"', '"write system plugins/fx-trace.json","hook config.after.save"', '"path":"fx-trace/notes.json"', '"hook entity.before.create"', '"hook entity.after.create"', '"hook transaction.before.end"']
           notContains: [s3cr3t-fx, private words, Traced, '"path":"/']
 - id: hook-108
   title: "a site plugin that asks for a trace runs without one, and the registry says so"

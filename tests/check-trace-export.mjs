@@ -27,11 +27,13 @@ expect(!/robot/.test(lines.join("\n")), "an actor that is not agent or human is 
 const same = node(join(root, "scripts/trace-diff.mjs"), join(dir, "nodejs.ndjson"), join(dir, "php.ndjson"));
 expect(same.status === 0 && /3\/3 match/.test(same.stdout), `the two runtimes match: ${same.stdout}`);
 
-// a write where the other engine read: reported at that event, exit 1
+// the trace ends at response: what the trace subscriber does in transaction.after.end is not in it
+expect(JSON.parse(lines[1]).events.at(-1).kind === "response", "the last event is the response");
+// a write where the other engine wrote nothing: reported at that event, exit 1
 const php = readFileSync(join(dir, "php.ndjson"), "utf8").split("\n").filter((l) => l).map((l) => JSON.parse(l));
-const i = php[1].events.findIndex((e) => e.kind === "read");
-expect(i >= 0, "the PHP plugin's store read is on its trace");
-php[1].events[i] = { ...php[1].events[i], kind: "write" };
+const i = php[1].events.findIndex((e) => e.kind === "write");
+expect(i >= 0, "the page save is on the trace");
+php[1].events[i] = { ...php[1].events[i], kind: "delete" };
 writeFileSync(join(dir, "changed.ndjson"), php.map((t) => JSON.stringify(t)).join("\n") + "\n");
 const differ = node(join(root, "scripts/trace-diff.mjs"), join(dir, "nodejs.ndjson"), join(dir, "changed.ndjson"), "--summary", join(dir, "summary.md"));
 expect(differ.status === 1 && differ.stdout.includes(`DIFF hook-111.2 at event ${i}`), `a changed event is found: ${differ.stdout}`);
