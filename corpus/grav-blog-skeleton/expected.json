@@ -223,10 +223,7 @@
   "files": [
     {
       "path": "files/unsplash-xbrunel-johnson.jpg",
-      "data": {
-        "bytes": 125,
-        "sha256": "ea9d181cf51c47ed"
-      }
+      "entry": "grav-skeleton-blog-site-cc7dbdbe29c4c45b0e9b0c22b192128af135ca7d/pages/01.blog/london-at-night/unsplash-xbrunel-johnson.jpg"
     }
   ],
   "site": {

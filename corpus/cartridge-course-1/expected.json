@@ -77,17 +77,11 @@
   "files": [
     {
       "path": "files/photo.jpg",
-      "data": {
-        "bytes": 125,
-        "sha256": "ea9d181cf51c47ed"
-      }
+      "entry": "web_resources/photo.jpg"
     },
     {
       "path": "files/sample-document.pdf",
-      "data": {
-        "bytes": 17988,
-        "sha256": "c7decbaa47de7e41"
-      }
+      "entry": "web_resources/sample-document.pdf"
     }
   ],
   "site": {
