@@ -1,10 +1,10 @@
 # AGENTS.md (google-analytics)
 
 ## Purpose
-Consent-gated Google Analytics per site. Core optional; depends on cookie-consent.
+Consent-gated Google Analytics per site. Core optional. Consent is core's HaxConsent store (service `google-analytics`), asked with core's `hax-consent-gate` bar; there is no consent plugin.
 
 ## Rules
-- Never load gtag before consent; never bake anything but the validated id into output.
+- Never load gtag before HaxConsent says "allow" for `google-analytics`; stop measuring when it is withdrawn; never bake anything but the validated id into output.
 - Keep the legacy read path documented in `legacy.settings` until every site has migrated.
 - Node and PHP behave the same (parity run).
 
