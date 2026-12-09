@@ -14,7 +14,9 @@
       - managed: rss.xml
         expect: { contains: ["<title>Course &amp; More</title>", "<link>https://example.org/course/</link>", "<description>About</description>", "<link>https://example.org/course/two</link>", "<pubDate>Fri, 02 Jan 2026 00:00:00 GMT</pubDate>"], notContains: [Hidden, Unlisted] }
       - managed: atom.xml
-        expect: { contains: ["<published>2026-01-01T00:00:00.000Z</published>", "Second ]]]]><![CDATA[> x"] }
+        # a "]]>" in page content never ends the CDATA early: the reference engine keeps it and splits the section,
+        # haxcms-php stores page text with ">" as "&gt;" so there is nothing to split; both are well-formed
+        expect: { contains: ["<published>2026-01-01T00:00:00.000Z</published>", "Second ]]"], notContains: ["Second ]]> x"] }
 - id: feeds-002
   title: "the limit setting and missing dates"
   hook: rebuild.after

@@ -39,15 +39,21 @@ class XapiStatementsPlugin {
     $queue = $ctx->storage->read('queue') ?: [];
     if (!$queue) { return ['sent' => 0]; }
     $body = array_map(function ($s) use ($ctx) {
-      $st = ['id' => $s['id'], 'actor' => ['account' => ['homePage' => $ctx->site['url'], 'name' => $s['userId']]], 'verb' => ['id' => self::VERBS[$s['verb']]], 'object' => ['id' => $s['object']]];
+      // a key the queued statement does not have stays out, as JSON.stringify leaves out undefined in Node
+      $account = [];
+      if (isset($ctx->site['url'])) { $account['homePage'] = $ctx->site['url']; }
+      if (array_key_exists('userId', $s)) { $account['name'] = $s['userId']; }
+      $verb = isset(self::VERBS[$s['verb'] ?? '']) ? ['id' => self::VERBS[$s['verb']]] : (object) [];
+      $st = ['id' => $s['id'] ?? null, 'actor' => ['account' => (object) $account], 'verb' => $verb, 'object' => array_key_exists('object', $s) ? ['id' => $s['object']] : (object) []];
+      if (!array_key_exists('id', $s)) { unset($st['id']); }
       if (!empty($s['result'])) { $st['result'] = $s['result']; }
-      $st['timestamp'] = $s['at'];
+      if (array_key_exists('at', $s)) { $st['timestamp'] = $s['at']; }
       return $st;
     }, $queue);
     $res = $ctx->fetch($ctx->settings['endpoint'], ['method' => 'POST', 'headers' => ['content-type' => 'application/json', 'x-experience-api-version' => '1.0.3', 'authorization' => 'Basic ' . base64_encode((string) ($ctx->settings['auth'] ?? ''))], 'body' => json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)]);
     if ($res['status'] < 200 || $res['status'] > 299) { throw new \RuntimeException("LRS answered {$res['status']}"); }
     $sent = $ctx->storage->read('sent') ?: [];
-    foreach ($queue as $s) { $sent[$s['userId']] = array_merge($sent[$s['userId']] ?? [], [$s['id']]); }
+    foreach ($queue as $s) { $u = (string) ($s['userId'] ?? 'undefined'); $sent[$u] = array_merge($sent[$u] ?? [], [$s['id'] ?? null]); }
     $ctx->storage->write('sent', (object) $sent);
     $ctx->storage->write('queue', []);
     return ['sent' => count($queue)];
