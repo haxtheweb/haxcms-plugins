@@ -711,15 +711,18 @@ export class MemoryBackend {
   }
   // ctx.fetch: egress is checked on every hop, the call recorded, and fetchOnce answers each hop (the case's
   // `fetch` fakes here; a host's network); without a fake the network is simply off
-  async fetchFor(p, url, init = {}) {
+  // call: the contract call this fetch belongs to ({ inputHost }), when there is one. The host an { input: url }
+  // egress entry opens is that call's own, never kept on the plugin, so two calls running at once (two people
+  // importing from different addresses) each reach their own host and neither closes the other's.
+  async fetchFor(p, url, init = {}, call = null) {
     // redirects are followed (up to 5), and every hop is checked again: egress list, then the SSRF guard (spec/13)
     let current = String(url);
     for (let hop = 0; hop < 6; hop++) {
       const host = new URL(current).hostname;
-      const hosts = this.egressHosts(p);
+      const hosts = this.egressHosts(p, call);
       if (/^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.|\[?::1\]?$)/.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || host.endsWith(".internal") || host.endsWith(".local")) throw new Error(`fetch to ${host} not allowed (private address)`);
       if (!(p.manifest.capabilities || []).includes("network:egress") || !(hosts.includes("*") || hosts.includes(host))) throw new Error(`fetch to ${host} not allowed${hop ? " (redirected)" : ""}`);
-      this.secretGuard(p, host, current, init, hop);
+      this.secretGuard(p, host, current, init, hop, call);
       // header names are recorded so cases can see where a key travelled; values never are
       this.fetchCalls.push({ plugin: p.id, method: (init.method || "GET").toUpperCase(), url: current, headers: Object.keys(headerMap(init.headers)).sort() });
       const res = await this.fetchOnce(p, current, init, host);
@@ -744,17 +747,21 @@ export class MemoryBackend {
   }
 
   // egress: fixed hosts, plus hosts of the URLs in any setting named by { setting } (spec/08)
-  egressHosts(p) {
-    return this.hostsFrom(p, p.manifest.egress || []);
+  // the call a ctx belongs to (see fetchFor); null for a ctx this engine did not make
+  callOf(ctx) {
+    return (this.ctxCalls && this.ctxCalls.get(ctx)) || null;
+  }
+  egressHosts(p, call = null) {
+    return this.hostsFrom(p, p.manifest.egress || [], call);
   }
   // hosts named by a list of egress-shaped entries (egress itself, or a secret field's x-secret-egress)
-  hostsFrom(p, entries) {
+  hostsFrom(p, entries, call = null) {
     const eff = this.effectiveSettings(p);
-    return entries.flatMap((e) => (typeof e === "string" ? [e] : e.any ? ["*"] : e.input ? (p.inputHost ? [p.inputHost] : []) : String(eff[e.setting] || "").split("\n").map((u) => { try { return new URL(u.trim()).hostname; } catch { return null; } }).filter(Boolean)));
+    return entries.flatMap((e) => (typeof e === "string" ? [e] : e.any ? ["*"] : e.input ? (call && call.inputHost ? [call.inputHost] : []) : String(eff[e.setting] || "").split("\n").map((u) => { try { return new URL(u.trim()).hostname; } catch { return null; } }).filter(Boolean)));
   }
   // x-secret-egress (spec/07): a secret setting's value may only travel (URL, header or body; plain, URL-encoded or
   // base64) to the hosts its field names. A secret field without x-secret-egress may go to any egress host.
-  secretGuard(p, host, url, init, hop) {
+  secretGuard(p, host, url, init, hop, call = null) {
     const eff = this.effectiveSettings(p);
     const carriers = [String(url), ...Object.values(headerMap(init.headers)).map(String), typeof init.body === "string" ? init.body : ""];
     for (const f of p.form) {
@@ -763,7 +770,7 @@ export class MemoryBackend {
       if (typeof v !== "string" || v.length < 4) continue;
       const forms = [v, encodeURIComponent(v), Buffer.from(v).toString("base64")];
       if (!carriers.some((c) => forms.some((x) => c.includes(x)))) continue;
-      const allowed = this.hostsFrom(p, f["x-secret-egress"]);
+      const allowed = this.hostsFrom(p, f["x-secret-egress"], call);
       if (!(allowed.includes("*") || allowed.includes(host))) throw new Error(`secret setting "${f.property}" may not be sent to ${host}${hop ? " (redirected)" : ""}`);
     }
   }
@@ -984,6 +991,8 @@ export class MemoryBackend {
     const warnings = [];
     const readRevs = new Map();
     const tx = extras.transaction || backend.currentTx || { id: `t${Date.now()}`, origin: "implicit", bulk: false, operations: [], marks: {} };
+    // what belongs to this one call (the host of its input URL); kept off the ctx a plugin sees
+    const call = extras.call || { inputHost: null };
     const ctx = {
       subject: extras.subject,
       previous: extras.previous,
@@ -1017,7 +1026,7 @@ export class MemoryBackend {
       now: () => backend.now,
       user: backend.userFor(p),
       log: Object.fromEntries(["info", "warn", "error"].map((level) => [level, (message, data) => backend.log.push({ level, plugin: p.id, message, data })])),
-      fetch: async (url, init = {}) => backend.fetchFor(p, url, init),
+      fetch: async (url, init = {}) => backend.fetchFor(p, url, init, call),
       config: { save: async (values) => backend.saveConfig(p.id, values) },
       // the only sanctioned way to run a process (spec/13): commands outside the exec list are refused
       exec: async (cmd, args = [], opts = {}) => backend.execFor(p, cmd, args, opts),
@@ -1084,6 +1093,7 @@ export class MemoryBackend {
       },
       __warnings: warnings,
     };
+    (backend.ctxCalls || (backend.ctxCalls = new WeakMap())).set(ctx, call);
     return ctx;
   }
 
@@ -1444,7 +1454,7 @@ export class MemoryBackend {
       // the system engine has no site, so a site-bound store refuses (the same message the reference throws)
       refusedStores: this.site ? {} : Object.fromEntries(Object.values(p.stores).filter((st) => SITE_SCOPES.includes(st.scope)).map((st) => [st.id, `${p.id}: store "${st.id}" (${st.scope} scope): needs a site; this is the system engine`])),
       contractImpls: Object.fromEntries(Object.keys(CORE_CONTRACTS).map((n) => [n, this.plugins.filter((x) => x.status === "active" && implEntry(x.manifest, n) && x.manifest.entry && x.manifest.entry.php).map((x) => ({ plugin: x.id, entry: join(x.dir, x.manifest.entry.php), class: studly(x.id), method: contractMethod(n, CORE_CONTRACTS[n].operations[0]), accepts: implEntry(x.manifest, n).accepts || null, dispatch: CORE_CONTRACTS[n].dispatch || "all" }))])),
-      fetch: { egress: (p.manifest.capabilities || []).includes("network:egress") ? this.egressHosts(p) : [], fakes: this.fetchFakes || {} },
+      fetch: { egress: (p.manifest.capabilities || []).includes("network:egress") ? this.egressHosts(p, this.callOf(ctx)) : [], fakes: this.fetchFakes || {} },
       exec: { allowed: (p.manifest.capabilities || []).includes("exec:run") ? p.manifest.exec || [] : [], fakes: this.execFakes || {} },
       ctx: { now: this.now, entityType: ctx.entityType, subject: ctx.subject, previous: ctx.previous, settings: ctx.settings, haxcms: ctx.haxcms, plugin: ctx.plugin, site: ctx.site, user: ctx.user, transaction: { id: ctx.transaction.id, origin: ctx.transaction.origin, bulk: ctx.transaction.bulk, marks: ctx.transaction.marks }, stores: storeState, enabled: this.plugins.filter((x) => x.status === "active").map((x) => x.id) },
     };
@@ -1574,19 +1584,19 @@ export class MemoryBackend {
     // none named calls every implementer, like dispatch all
     const wanted = def.dispatch === "provides" && input && Array.isArray(input.provides) && input.provides.length ? input.provides : null;
     for (const p of this.plugins.filter((x) => x.status === "active" && implEntry(x.manifest, name) && (!only || x.id === only) && (!wanted || (implEntry(x.manifest, name).provides || []).some((v) => wanted.includes(v))))) {
-      const ctx = this.makeCtx(p, { subject: input });
+      const call = { inputHost: null };
+      const ctx = this.makeCtx(p, { subject: input, call });
       // deployment host aliases (HAXiam: iam. sites are served from oer.) are applied to input.url by core, so
       // importers stay deployment-neutral; then egress { input: url } opens that host for this call only
       // a URL without a scheme gets https:// before anything else, so the reachable host is the one meant
       if (input && typeof input.url === "string" && input.url.trim() && !/^[a-z][a-z0-9+.-]*:\/\//i.test(input.url.trim())) input = { ...input, url: `https://${input.url.trim()}` };
       if (input && input.url && (this.urlAliases || []).length) { let u = String(input.url); for (const a of this.urlAliases) u = u.replace(new RegExp(a.from), a.to); input = { ...input, url: u }; }
-      let inputHost = null; try { inputHost = input && input.url ? new URL(input.url).hostname : null; } catch { inputHost = null; }
-      p.inputHost = inputHost;
+      try { call.inputHost = input && input.url ? new URL(input.url).hostname : null; } catch { call.inputHost = null; }
       try {
         const r = await this.invoke(p, "contract", `${name}#${op}`, ctx, [input]);
         if (!r.missing) results.push({ plugin: p.id, result: r.value ?? null });
       } catch (e) { this.log.push({ level: "error", plugin: p.id, message: `${name}.${op}: ${e.message}` }); }
-      finally { p.inputHost = null; }
+      finally { call.inputHost = null; }
     }
     return results;
   }
