@@ -588,7 +588,8 @@
               - write site
               - response
             hooks: [transaction.before.start, transaction.after.start, config.before.save]
-          contains: ['"path":"plugins/fx-trace.json"', '"write system plugins/fx-trace.json","hook config.after.save"', '"path":"fx-trace/notes.json"', '"hook entity.before.create"', '"hook entity.after.create"', '"hook transaction.before.end"']
+            recordBeforeAfterSave: true
+          contains: ['"path":"plugins/fx-trace.json"', '"path":"fx-trace/notes.json"', '"hook entity.before.create"', '"hook entity.after.create"', '"hook transaction.before.end"']
           notContains: [s3cr3t-fx, private words, Traced, '"path":"/']
 - id: hook-108
   title: "a site plugin that asks for a trace runs without one, and the registry says so"

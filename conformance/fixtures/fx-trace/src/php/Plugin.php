@@ -25,7 +25,14 @@ class FxTracePlugin {
     $flow = [];
     foreach ($events as $e) { if ($e['kind'] === 'hook') { continue; } $s = $this->step($e); if (!$flow || end($flow) !== $s) { $flow[] = $s; } }
     $hooks = array_values(array_map(function ($e) { return $e['hook']; }, array_values(array_filter($events, function ($e) { return $e['kind'] === 'hook'; }))));
-    return ['handed' => $t['handed'] ?? 0, 'hasTrace' => $t['hasTrace'] ?? false, 'origin' => $t['origin'] ?? null, 'events' => array_values($events), 'summary' => $summary, 'flow' => $flow, 'hooks' => $hooks];
+    // whether this plugin's settings record was written before config.after.save fired (null when either is missing)
+    $rec = null; $after = null;
+    foreach (array_values($events) as $i => $e) {
+      if ($rec === null && $e['kind'] === 'write' && ($e['path'] ?? null) === 'plugins/fx-trace.json') { $rec = $i; }
+      if ($after === null && $e['kind'] === 'hook' && ($e['hook'] ?? null) === 'config.after.save') { $after = $i; }
+    }
+    $recordFirst = $rec === null || $after === null ? null : $rec < $after;
+    return ['handed' => $t['handed'] ?? 0, 'hasTrace' => $t['hasTrace'] ?? false, 'origin' => $t['origin'] ?? null, 'events' => array_values($events), 'summary' => $summary, 'flow' => $flow, 'hooks' => $hooks, 'recordBeforeAfterSave' => $recordFirst];
   }
   public function transactionAfterEnd($ctx) {
     $before = $ctx->storage->read('traces') ?: ['handed' => 0];

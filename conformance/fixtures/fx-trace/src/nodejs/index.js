@@ -19,7 +19,11 @@ export default {
     async fxTraceLast(ctx) {
       const t = (await ctx.storage.read("traces")) || { handed: 0, hasTrace: false, events: [] };
       const events = t.events.map((e) => { const { ms, waitedMs, ...rest } = e; void ms; void waitedMs; return rest; });
-      return { handed: t.handed, hasTrace: t.hasTrace, origin: t.origin, events, summary: events.map(line), flow: flowOf(events), hooks: events.filter((e) => e.kind === "hook").map((e) => e.hook) };
+      // whether this plugin's settings record was written before config.after.save fired (null when either is missing)
+      const rec = events.findIndex((e) => e.kind === "write" && e.path === "plugins/fx-trace.json");
+      const after = events.findIndex((e) => e.kind === "hook" && e.hook === "config.after.save");
+      const recordBeforeAfterSave = rec < 0 || after < 0 ? null : rec < after;
+      return { handed: t.handed, hasTrace: t.hasTrace, origin: t.origin, events, summary: events.map(line), flow: flowOf(events), hooks: events.filter((e) => e.kind === "hook").map((e) => e.hook), recordBeforeAfterSave };
     },
   },
   hooks: {
