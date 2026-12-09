@@ -14,7 +14,7 @@ export default {
       const t = (await ctx.storage.read("traces")) || {};
       const info = t.info || null;
       if (!info) return { hasInfo: false };
-      return { hasInfo: true, format: info.format, version: info.haxcms.version, target: info.haxcms.target, ownRuntime: info.haxcms.runtime === ctx.haxcms.runtime, caller: info.caller || null, keys: Object.keys(info).sort() };
+      return { hasInfo: true, format: info.format, version: info.haxcms.version, target: info.haxcms.target, ownRuntime: info.haxcms.runtime === ctx.haxcms.runtime, caller: info.caller || null, actor: info.actor || null, keys: Object.keys(info).sort() };
     },
     async fxTraceLast(ctx) {
       const t = (await ctx.storage.read("traces")) || { handed: 0, hasTrace: false, events: [] };

@@ -16,7 +16,7 @@ class FxTracePlugin {
     if (!is_array($info)) { return ['hasInfo' => false]; }
     $keys = array_keys($info);
     sort($keys);
-    return ['hasInfo' => true, 'format' => $info['format'] ?? null, 'version' => $info['haxcms']['version'] ?? null, 'target' => $info['haxcms']['target'] ?? null, 'ownRuntime' => ($info['haxcms']['runtime'] ?? null) === (is_object($ctx->haxcms) ? ($ctx->haxcms->runtime ?? null) : ($ctx->haxcms['runtime'] ?? null)), 'caller' => $info['caller'] ?? null, 'keys' => $keys];
+    return ['hasInfo' => true, 'format' => $info['format'] ?? null, 'version' => $info['haxcms']['version'] ?? null, 'target' => $info['haxcms']['target'] ?? null, 'ownRuntime' => ($info['haxcms']['runtime'] ?? null) === (is_object($ctx->haxcms) ? ($ctx->haxcms->runtime ?? null) : ($ctx->haxcms['runtime'] ?? null)), 'caller' => $info['caller'] ?? null, 'actor' => $info['actor'] ?? null, 'keys' => $keys];
   }
   public function fxTraceLast($ctx) {
     $t = $ctx->storage->read('traces') ?: ['handed' => 0, 'hasTrace' => false, 'events' => []];
