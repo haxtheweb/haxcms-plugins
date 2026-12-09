@@ -1,4 +1,5 @@
 - id: publish-scheduler-001
+  parityIgnore: [hash]   # commit hashes include the commit time
   title: "due pages are published in one run and one commit"
   given: "two draft pages due before now, one due later; git enabled"
   when: "the publish job runs"
