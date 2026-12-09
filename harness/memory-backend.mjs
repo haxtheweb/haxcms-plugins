@@ -273,6 +273,10 @@ const implEntry = (m, name) => (m.implements || []).map((e) => (typeof e === "st
 const contractMethod = (name, op) => camelHook(name) + op[0].toUpperCase() + op.slice(1);
 const SPEC_VERSION = SPEC_PACKAGE.version;
 const USER_TOKEN_REQUIRED = "X-HAXCMS-User-Token header is required for this endpoint";
+// Security: file extensions a server may run. ctx.files never writes or removes a name that carries one, in any
+// position (shell.php, shell.php.jpg). The same list core's own uploads strip (haxcms-nodejs and haxcms-php
+// HAXCMSFile).
+const EXECUTABLE_FILE_EXTENSIONS = new Set(["php", "php3", "php4", "php5", "php7", "php8", "phtml", "phar", "phpt", "phps", "pht", "cgi", "pl", "py", "rb", "sh", "bash", "zsh", "ksh", "csh", "tcsh", "asp", "aspx", "jsp", "exe", "dll", "com", "bat", "cmd", "msi"]);
 const TIERS = { "haxiam-core": 1, "haxiam-contrib": 2, "system-core": 3, "system-contrib": 4, site: 5 };
 
 const studly = (id) => id.split("-").map((p) => p[0].toUpperCase() + p.slice(1)).join("") + "Plugin";
@@ -1113,6 +1117,12 @@ export class MemoryBackend {
   sitePath(p, path) {
     const clean = String(path).replace(/^\/+/, "");
     if (!/^files\/[A-Za-z0-9._\/-]+$/.test(clean) || clean.includes("..")) throw new Error(`${p.id}: site files live under files/ (${path})`);
+    // Security: files/ is served to visitors, so a plugin's file is held to what an upload is. No part of the path
+    // starts with a dot (.htaccess, .user.ini: files that change how the server treats the folder), and the name
+    // carries no extension a server may run. Refused, never renamed: the plugin asked for that exact path.
+    const segments = clean.split("/");
+    if (segments.some((part) => part.startsWith("."))) throw new Error(`${p.id}: no part of a site file's path starts with a dot (${path})`);
+    if (segments[segments.length - 1].toLowerCase().split(".").slice(1).some((ext) => EXECUTABLE_FILE_EXTENSIONS.has(ext))) throw new Error(`${p.id}: a site file is never a script the server may run (${path})`);
     this.requireSite(`${p.id}: site files`);
     return join(this.site.path, clean);
   }
@@ -1605,10 +1615,14 @@ export class MemoryBackend {
     const op = p.ops[operationId];
     // `optional` auth (spec/05): an empty requirement {} next to the others lets anonymous calls through; the
     // handler sees ctx.user = null and applies its own setting-based filter
-    const optional = op.security.some((req) => req && Object.keys(req).length === 0);
+    // Security: fail closed (spec/05). An operation that declares no requirement, or {} alone, is not open: only
+    // x-hax-public opens one. It asks for both credentials, and {} makes an operation optional only next to a real
+    // requirement. The validator refuses such a plugin; this holds for one that was loaded without it.
+    const declared = op.security.some((req) => req && Object.keys(req).length > 0);
+    const optional = declared && op.security.some((req) => req && Object.keys(req).length === 0);
     if (!op.public && !(optional && credentials === "none")) {
-      const needsJwt = op.security.some((req) => "bearerAuth" in req);
-      const needsUser = op.security.some((req) => "userTokenHeader" in req || "siteTokenHeader" in req);
+      const needsJwt = !declared || op.security.some((req) => "bearerAuth" in req);
+      const needsUser = !declared || op.security.some((req) => "userTokenHeader" in req || "siteTokenHeader" in req);
       if (needsJwt && credentials === "none") return { status: 401, body: { error: "unauthorized" } };
       if (needsUser && credentials !== "both") return { status: 401, body: { error: op.security.some((req) => "siteTokenHeader" in req) ? "X-HAXCMS-Site-Token header is required for this endpoint" : USER_TOKEN_REQUIRED } };
     }

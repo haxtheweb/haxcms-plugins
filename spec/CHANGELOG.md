@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### An operation without security is closed at run time; ctx.files refuses server files (0.1.0 draft)
+- Change: three rules from a security audit of the backends. (1) spec/05: an operation with no `security` requirement, or `{}` alone, that is not `x-hax-public` asks for both credentials when it is called, and `{}` makes an operation optional only next to a real requirement. Before, only the validator stood in the way, and a plugin loaded without it answered anonymous callers with no rate limit. (2) spec/13: `ctx.files.put` and `ctx.files.remove` refuse a path with a part that starts with a dot and a name with an extension a server may run, in any position (the list core's uploads strip). Before, a plugin that passed on a name from an import could write `files/.htaccess` or `files/shell.php`. (3) spec/08 8.3: a value that came from a request is never an argument of `ctx.exec` on its own; it goes in a file or after `--`. This one is the plugin's to keep, core does not check it.
+- Upgrade recipe: a plugin that passes the validator changes nothing for (1). For (2), a plugin that writes names it did not choose (an importer) catches the refusal or cleans the name first; one that needs a dot file or a script under `files/` cannot have it. For (3), move request values out of option position. A backend ports (1) and (2) from the reference engine (`call`, `sitePath`).
+- Fixture: routes-012 (fx-no-security, now with a handler in both runtimes) and plat-021 (fx-atomic).
+
 ### Theme registry entries name a settings form (0.1.0 draft)
 - Change: a theme registry entry may carry `settings`, a path to the theme's settings form relative to its package folder: the same `{ configure: [...] }` file and `settings.defaults.json` beside it that a plugin's `settings` names. Values are a site config document per theme, `_config/themes/<element>.json`, cloned and published with the site (json-outline-schema ENTITIES.md, "Theme settings"; https://github.com/haxtheweb/issues/issues/3467). Theme settings are never secret: a field with `x-secret` is dropped from a theme's form.
 - Upgrade recipe: nothing for an existing entry. A theme that wants settings adds the form file to its package and `settings: <path>` to its entry.
