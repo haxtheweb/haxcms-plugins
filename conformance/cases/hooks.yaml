@@ -542,23 +542,182 @@
       - record: { type: page, id: p9 }
         expect: { subject: null }
 - id: hook-105
-  title: "with no trace subscription, core records no trace"
+  title: "a transaction.after.end subscriber that did not ask for a trace is never handed one"
   spec: spec/06-hooks-and-contracts.md
-  given: "plugins enabled, none subscribed to transaction.after.end with trace: true"
-  when: "save a page and an outline"
-  then: "no trace events are built (the trace recorder is never called) and the responses are identical to a run with no plugins"
+  given: "fx-trace-plain subscribed to transaction.after.end without trace: true, and no plugin asking for a trace"
+  when: "save a page in a transaction, then read what the subscriber was handed"
+  then: "it ran once and its subject had no trace; with no trace subscriber core keeps no trace either (the recorder is only made while one is active)"
+  run:
+    plugins: [fx-trace-plain]
+    steps:
+      - transaction:
+          origin: case
+          steps:
+            - save: { type: page, record: { id: p1, title: One, content: "<p>one</p>" } }
+      - call: { operation: fxTracePlainLast }
+        expect: { status: 200, body: { handed: 1, hasTrace: false } }
 - id: hook-106
-  title: "a trace carries the resolver scope, the lock and every file touched, and nothing private"
+  title: "a trace carries the resolver scope, the lock and every file touched, in order, and nothing private"
   spec: spec/06-hooks-and-contracts.md
-  given: "a system plugin subscribed to transaction.after.end with trace: true; a site with a plugin enabled for it"
-  when: "save a plugin setting for the site, then save a page"
-  then: "the first trace has a resolve event with scope siteData and a write whose path is relative to siteData, none under the site folder; the second has lock acquired and released around the writes; no event holds a body, token, secret or absolute path"
+  given: "fx-trace (system tier) subscribed to transaction.after.end with trace: true"
+  when: "in one transaction: save its settings (with a secret), update its siteData store, save a page with content"
+  then: "the flow is request, the plugin record write (system, plugins/fx-trace.json, before config.after.save fires), the store's update lock around resolve siteData and its write (fx-trace/notes.json), the page write, then response, with the transaction, config and entity hooks between; it holds no secret, no content and no absolute path"
+  run:
+    plugins: [fx-trace]
+    steps:
+      - transaction:
+          origin: case
+          steps:
+            - config: { plugin: fx-trace, values: { label: Traced, token: s3cr3t-fx } }
+            - call: { operation: fxTraceNote }
+            - save: { type: page, record: { id: p1, title: One, location: pages/one/index.html, content: "<p>private words</p>" } }
+      - call: { operation: fxTraceLast }
+        expect:
+          status: 200
+          body:
+            handed: 1
+            hasTrace: true
+            origin: case
+            flow:
+              - request
+              - write system
+              - lock acquired siteData
+              - resolve siteData
+              - write siteData
+              - lock released siteData
+              - write site
+              - response
+            hooks: [transaction.before.start, transaction.after.start, config.before.save]
+            recordBeforeAfterSave: true
+          contains: ['"path":"plugins/fx-trace.json"', '"path":"fx-trace/notes.json"', '"hook entity.before.create"', '"hook entity.after.create"', '"hook transaction.before.end"']
+          notContains: [s3cr3t-fx, private words, Traced, '"path":"/']
+- id: hook-108
+  title: "a site plugin that asks for a trace runs without one, and the registry says so"
+  spec: spec/06-hooks-and-contracts.md
+  given: "fx-trace loaded at the site tier"
+  when: "read the registry, then run a transaction that saves a page"
+  then: "fx-trace is active with a hook.trace limit, runs on transaction.after.end and is handed no trace"
+  run:
+    plugins: [{ path: fx-trace, tier: site }]
+    steps:
+      - registry: true
+        expect: { body: { fx-trace: { status: active, limited: [{ key: hook.trace }] } } }
+      - transaction:
+          origin: case
+          steps:
+            - save: { type: page, record: { id: p1, title: One } }
+      - call: { operation: fxTraceLast }
+        expect: { status: 200, body: { handed: 1, hasTrace: false } }
+      - call: { operation: fxTraceInfo }
+        expect: { status: 200, body: { hasInfo: false } }
 - id: hook-107
-  title: "both backends produce the same trace for the same request"
+  title: "every engine produces the same trace for the same transaction"
   spec: spec/06-hooks-and-contracts.md
-  given: "the same fixture site in haxcms-nodejs and haxcms-php, each with a trace subscriber"
-  when: "run updateSiteOutline with a reorder and a rename"
-  then: "the two traces match event for event (kind, hook, result, scope, path, lock, status), ignoring ms and waitedMs"
+  given: "fx-trace (system tier) and two pages"
+  when: "in one transaction opened the way a site write request opens it (holding the site write lock): reorder the pages and rename one"
+  then: "the site lock is taken right after the request and released right before the response, around both page writes; the events match in every engine, kind by kind and field by field apart from ms and waitedMs (the cross-engine comparison checks the whole answer)"
+  run:
+    plugins: [fx-trace]
+    steps:
+      - save: { type: page, record: { id: a, title: Alpha, order: 0, location: pages/alpha/index.html } }
+      - save: { type: page, record: { id: b, title: Beta, order: 1, location: pages/beta/index.html } }
+      - transaction:
+          origin: operation:saveOutline
+          lock: { waitedMs: 0 }
+          steps:
+            - save: { type: page, record: { id: a, title: Alpha, order: 1, location: pages/alpha/index.html } }
+            - save: { type: page, record: { id: b, title: Beta renamed, order: 0, location: pages/beta/index.html } }
+      - call: { operation: fxTraceLast }
+        expect:
+          status: 200
+          body:
+            hasTrace: true
+            flow:
+              - request
+              - lock acquired site
+              - write site
+              - lock released site
+              - response
+            hooks: [transaction.before.start, transaction.after.start, entity.before.update, entity.after.update, entity.before.update, entity.after.update, transaction.before.end]
+          notContains: [Beta renamed, Alpha]
+- id: hook-109
+  title: "a trace says where it came from: the backend that recorded it and the client the request declared"
+  spec: spec/06-hooks-and-contracts.md
+  given: "fx-trace (system tier) subscribed to transaction.after.end with trace: true"
+  when: "a transaction opened for a request that sent X-HAX-Client: haxcms-mcp/1.4.0 saves a page"
+  then: "the subscriber is handed traceInfo next to the trace: format 1, haxcms with the backend's own version, runtime and target, and caller { name: haxcms-mcp, version: 1.4.0, declared: true }"
+  run:
+    plugins: [fx-trace]
+    steps:
+      - transaction:
+          origin: case
+          caller: haxcms-mcp/1.4.0
+          steps:
+            - save: { type: page, record: { id: p1, title: One } }
+      - call: { operation: fxTraceInfo }
+        expect:
+          status: 200
+          body: { hasInfo: true, format: 1, version: 26.10.1, target: server, ownRuntime: true, caller: { name: haxcms-mcp, version: 1.4.0, declared: true }, keys: [caller, format, haxcms] }
+- id: hook-110
+  title: "a caller a backend does not know, or a malformed one, is recorded as unknown and never copied; with no header there is no caller"
+  spec: spec/06-hooks-and-contracts.md
+  given: "fx-trace (system tier) subscribed to transaction.after.end with trace: true"
+  when: "three transactions save a page: one whose request named a client not in schema/trace-callers.json, one whose value carried markup, and one with no header"
+  then: "the first two record caller { name: unknown, declared: true } and nothing of what was sent; the last records no caller at all"
+  run:
+    plugins: [fx-trace]
+    steps:
+      - transaction:
+          origin: case
+          caller: my-scraper/2.0.0
+          steps:
+            - save: { type: page, record: { id: p1, title: One } }
+      - call: { operation: fxTraceInfo }
+        expect: { status: 200, body: { hasInfo: true, caller: { name: unknown, declared: true }, keys: [caller, format, haxcms] }, notContains: [my-scraper, "2.0.0"] }
+      - transaction:
+          origin: case
+          caller: "haxcms-mcp/<img src=x onerror=alert(1)>"
+          steps:
+            - save: { type: page, record: { id: p2, title: Two } }
+      - call: { operation: fxTraceInfo }
+        expect: { status: 200, body: { hasInfo: true, caller: { name: unknown, declared: true } }, notContains: ["<img", onerror] }
+      - transaction:
+          origin: case
+          steps:
+            - save: { type: page, record: { id: p3, title: Three } }
+      - call: { operation: fxTraceInfo }
+        expect: { status: 200, body: { hasInfo: true, caller: null, keys: [format, haxcms] } }
+- id: hook-111
+  title: "a trace records who the request said drove it (X-HAX-Actor): agent or human, next to the client; any other value is dropped"
+  spec: spec/06-hooks-and-contracts.md
+  given: "fx-trace (system tier) subscribed to transaction.after.end with trace: true"
+  when: "three transactions save a page: one whose request sent X-HAX-Client hax-cli/12.0.3 and X-HAX-Actor Agent, one that sent X-HAX-Actor human with no client, and one that sent X-HAX-Actor robot"
+  then: "the first records actor agent beside its caller, the second actor human and no caller, the third no actor and nothing of what was sent"
+  run:
+    plugins: [fx-trace]
+    steps:
+      - transaction:
+          origin: case
+          caller: hax-cli/12.0.3
+          actor: Agent
+          steps:
+            - save: { type: page, record: { id: p1, title: One } }
+      - call: { operation: fxTraceInfo }
+        expect: { status: 200, body: { hasInfo: true, caller: { name: hax-cli, version: 12.0.3, declared: true }, actor: agent, keys: [actor, caller, format, haxcms] } }
+      - transaction:
+          origin: case
+          actor: human
+          steps:
+            - save: { type: page, record: { id: p2, title: Two } }
+      - call: { operation: fxTraceInfo }
+        expect: { status: 200, body: { hasInfo: true, caller: null, actor: human, keys: [actor, format, haxcms] } }
+      - transaction:
+          origin: case
+          actor: robot
+          steps:
+            - save: { type: page, record: { id: p3, title: Three } }
+      - call: { operation: fxTraceInfo }
+        expect: { status: 200, body: { hasInfo: true, actor: null, keys: [format, haxcms] }, notContains: [robot] }
 - id: hook-104
   title: "every subscribed hook has a handler in every runtime the plugin ships"
   spec: spec/13-backend-platform-contract.md

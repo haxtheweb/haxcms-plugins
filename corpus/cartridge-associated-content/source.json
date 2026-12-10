@@ -1,0 +1,13 @@
+{
+  "importer": "importer-cartridge",
+  "what": "a Canvas course whose assignments carry associated content (documents for DocViewer), with Commons share pages in many languages",
+  "repo": "https://github.com/instructure/common-cartridge-viewer",
+  "commit": "3a4e1da4215a5de646e6230ed092647822168563",
+  "path": "public/test-cartridges/course-with-associated-content-assignments",
+  "layout": "root",
+  "file": "course.imscc",
+  "upload": "associated-content.imscc",
+  "license": "MIT",
+  "note": "one of Instructure's test cartridges for its Common Cartridge viewer: exported from Canvas, test content, no people's data",
+  "placeholders": []
+}
