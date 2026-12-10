@@ -5,7 +5,7 @@
 // runs the render pipeline and transactions, and builds the ctx object. Plugin code runs in Node directly, or in
 // PHP through harness/php/bridge.php, so the same cases can run against both runtimes.
 // It is a test double for plugins and for the spec, not a server: no HTTP, no disk writes, no network.
-import { readFileSync, existsSync, mkdtempSync, readdirSync, statSync, mkdirSync, writeFileSync, rmSync, realpathSync } from "node:fs";
+import { readFileSync, existsSync, mkdtempSync, readdirSync, statSync, mkdirSync, writeFileSync, rmSync, realpathSync, openSync, readSync, fstatSync, closeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, dirname, normalize, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -19,11 +19,14 @@ import { backendNeeds, targetFit, targetSummary, TARGETS } from "../scripts/back
 import CORE_CONTRACTS_FILE from "../schema/core-contracts.json" with { type: "json" };
 import CORE_HOOKS from "../schema/hook-contracts.json" with { type: "json" };
 import SPEC_PACKAGE from "../package.json" with { type: "json" };
+import TRACE_CALLERS from "../schema/trace-callers.json" with { type: "json" };
 
 // this module's folder, only where the PHP bridge needs it (Node on disk)
 const here = () => dirname(fileURLToPath(import.meta.url));
 const readAny = (p) => (p.endsWith(".json") ? JSON.parse(readFileSync(p, "utf8")) : parse(readFileSync(p, "utf8")));
 const CORE_CONTRACTS = CORE_CONTRACTS_FILE.contracts;
+// core's Markdown renderer for import.file (coreImportFile), made on first use
+let coreMarkdown = null;
 // a plugin's config/admin.yaml as the registry serves it (schema/admin.schema.json): panel title and group, screen
 // operation, nothing else; null when it has none
 const adminOf = (a) => {
@@ -71,42 +74,248 @@ export function outlineFromHtml(html, { method = "site", parentId = null, titleV
   }
   return items;
 }
-// ctx.archive.read (spec/13): a bounded zip reader core owns, so importers of docx, pptx, xlsx and site exports do not
-// each ship their own (and their own zip-bomb mistakes). Returns { path: utf8 text } for entries matching `match`.
-export function readZip(b64, { match = ".*", maxEntries = 5000, maxBytes = 100 * 1024 * 1024, binary = false } = {}) {
-  const buf = Buffer.from(String(b64 || ""), "base64");
-  if (buf.length < 22 || buf.readUInt32LE(0) !== 0x04034b50) throw new Error("not a zip archive");
+// ctx.archive (spec/13): a bounded zip reader core owns, so importers of docx, pptx, xlsx and site exports do not each
+// ship their own (and their own zip-bomb mistakes). An archive is a base64 string, a file entry from input.files
+// ({ name, data } or { name, upload }), or a path on disk (core's own use). An upload is read from the file core
+// saved it to, a part at a time, so the archive is never held in memory as a whole (haxtheweb/issues/3493).
+export const ZIP_LIMITS = Object.freeze({
+  maxEntries: 5000,
+  // what one read hands back in memory (text, or base64 with binary)
+  maxBytes: 100 * 1024 * 1024,
+  // one entry, however it is read or streamed
+  maxEntryBytes: 1024 * 1024 * 1024,
+  // an entry that expands this many times over, past 1 MB, is taken for a zip bomb and refused
+  maxRatio: 200,
+  // everything one archive.extract writes to a site's files/
+  maxExtractBytes: 1024 * 1024 * 1024,
+});
+const RATIO_FLOOR = 1024 * 1024;
+
+/** Random access to an archive: { size, read(offset, length) -> Buffer, close() }. */
+function zipReader(source) {
+  if (Buffer.isBuffer(source)) {
+    return { size: source.length, read: (o, n) => source.subarray(o, Math.min(o + n, source.length)), close() {} };
+  }
+  if (source && typeof source === "object" && typeof source.path === "string") {
+    let fs;
+    try { fs = { openSync, readSync, fstatSync, closeSync }; } catch { fs = null; }
+    if (!fs || typeof fs.openSync !== "function") return zipReader(readFileSync(source.path));
+    const fd = fs.openSync(source.path, "r");
+    const size = fs.fstatSync(fd).size;
+    return {
+      size,
+      read: (o, n) => { const len = Math.max(0, Math.min(n, size - o)); const b = Buffer.alloc(len); let got = 0; while (got < len) { const r = fs.readSync(fd, b, got, len - got, o + got); if (r <= 0) break; got += r; } return got === len ? b : b.subarray(0, got); },
+      close: () => { try { fs.closeSync(fd); } catch { /* closed already */ } },
+    };
+  }
+  return zipReader(Buffer.from(String(source || ""), "base64"));
+}
+
+/** The central directory: [{ name, method, csize, usize, off }] (directories left out). */
+function zipIndex(r, maxEntries) {
+  const head = r.read(0, 4);
+  if (r.size < 22 || head.length < 4 || head.readUInt32LE(0) !== 0x04034b50) throw new Error("not a zip archive");
+  const tailLen = Math.min(r.size, 65557);
+  const tail = r.read(r.size - tailLen, tailLen);
   let eocd = -1;
-  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  for (let i = tail.length - 22; i >= 0; i--) if (tail.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
   if (eocd < 0) throw new Error("zip archive has no central directory");
-  const count = buf.readUInt16LE(eocd + 10);
+  let count = tail.readUInt16LE(eocd + 10);
+  let cdSize = tail.readUInt32LE(eocd + 12);
+  let cdOff = tail.readUInt32LE(eocd + 16);
+  // Zip64 end of central directory (a 4 GB archive, or one Canvas wrote with Zip64 fields): its locator sits just before
+  if ((cdOff === 0xffffffff || count === 0xffff || cdSize === 0xffffffff) && eocd >= 20 && tail.readUInt32LE(eocd - 20) === 0x07064b50) {
+    const z = r.read(Number(tail.readBigUInt64LE(eocd - 12)), 56);
+    if (z.length === 56 && z.readUInt32LE(0) === 0x06064b50) { count = Number(z.readBigUInt64LE(32)); cdSize = Number(z.readBigUInt64LE(40)); cdOff = Number(z.readBigUInt64LE(48)); }
+  }
   if (count > maxEntries) throw new Error(`zip archive has ${count} entries (limit ${maxEntries})`);
-  const re = new RegExp(match);
-  const out = {};
-  let total = 0;
-  let p = buf.readUInt32LE(eocd + 16);
+  const cd = r.read(cdOff, cdSize);
+  const out = [];
+  let p = 0;
   for (let n = 0; n < count; n++) {
-    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error("corrupt zip central directory");
-    const method = buf.readUInt16LE(p + 10), csize = buf.readUInt32LE(p + 20), usize = buf.readUInt32LE(p + 24);
-    const nlen = buf.readUInt16LE(p + 28), elen = buf.readUInt16LE(p + 30), clen = buf.readUInt16LE(p + 32), off = buf.readUInt32LE(p + 42);
-    const name = buf.toString("utf8", p + 46, p + 46 + nlen);
+    if (p + 46 > cd.length || cd.readUInt32LE(p) !== 0x02014b50) throw new Error("corrupt zip central directory");
+    const method = cd.readUInt16LE(p + 10), csize32 = cd.readUInt32LE(p + 20), usize32 = cd.readUInt32LE(p + 24);
+    const nlen = cd.readUInt16LE(p + 28), elen = cd.readUInt16LE(p + 30), clen = cd.readUInt16LE(p + 32), off32 = cd.readUInt32LE(p + 42);
+    const name = cd.toString("utf8", p + 46, p + 46 + nlen);
+    // Zip64 (Canvas course exports use it even for small files): a 32-bit field of 0xffffffff means the real value is
+    // in the extra field 0x0001, in the order uncompressed size, compressed size, local header offset
+    let usize = usize32, csize = csize32, off = off32;
+    if (usize32 === 0xffffffff || csize32 === 0xffffffff || off32 === 0xffffffff) {
+      let x = p + 46 + nlen;
+      const xEnd = x + elen;
+      while (x + 4 <= xEnd) {
+        const id = cd.readUInt16LE(x), len = cd.readUInt16LE(x + 2);
+        if (id === 0x0001) {
+          let q = x + 4;
+          if (usize32 === 0xffffffff) { usize = Number(cd.readBigUInt64LE(q)); q += 8; }
+          if (csize32 === 0xffffffff) { csize = Number(cd.readBigUInt64LE(q)); q += 8; }
+          if (off32 === 0xffffffff) off = Number(cd.readBigUInt64LE(q));
+          break;
+        }
+        x += 4 + len;
+      }
+    }
     p += 46 + nlen + elen + clen;
-    if (name.endsWith("/") || !re.test(name)) continue;
-    total += usize;
-    if (total > maxBytes) throw new Error(`zip archive expands beyond ${maxBytes} bytes`);
-    const start = off + 30 + buf.readUInt16LE(off + 26) + buf.readUInt16LE(off + 28);
-    const raw = buf.subarray(start, start + csize);
-    const data = method === 0 ? raw : method === 8 ? inflateRawSync(raw, { maxOutputLength: Math.max(usize, 1) }) : null;
-    if (!data) throw new Error(`zip entry ${name} uses unsupported compression ${method}`);
-    out[name] = data.toString(binary ? "base64" : "utf8");
+    if (!name.endsWith("/")) out.push({ name, method, csize, usize, off });
   }
   return out;
+}
+
+/** Refuses an entry too large on its own, or one that expands like a zip bomb. */
+function guardEntry(e, { maxEntryBytes = ZIP_LIMITS.maxEntryBytes, maxRatio = ZIP_LIMITS.maxRatio } = {}) {
+  if (e.usize > maxEntryBytes) throw new Error(`zip entry ${e.name} expands beyond ${maxEntryBytes} bytes`);
+  if (e.usize > RATIO_FLOOR && e.usize > e.csize * maxRatio) throw new Error(`zip entry ${e.name} expands more than ${maxRatio} times; refused as a zip bomb`);
+  if (e.method !== 0 && e.method !== 8) throw new Error(`zip entry ${e.name} uses unsupported compression ${e.method}`);
+}
+
+/** Where an entry's data starts: after its local header (whose name and extra lengths can differ from the directory's). */
+function dataStart(r, e) {
+  const h = r.read(e.off, 30);
+  if (h.length < 30 || h.readUInt32LE(0) !== 0x04034b50) throw new Error(`zip entry ${e.name} has no local header`);
+  return e.off + 30 + h.readUInt16LE(26) + h.readUInt16LE(28);
+}
+
+/** An archive argument as zipReader takes it: a file entry from input.files resolves its upload through `uploads`. */
+export function zipSource(source, uploads = null) {
+  if (source && typeof source === "object" && !Buffer.isBuffer(source)) {
+    if (typeof source.upload === "string" && source.upload !== "") {
+      const path = uploads && typeof uploads.get === "function" ? uploads.get(source.upload) : null;
+      if (!path) throw new Error("the uploaded file is no longer available");
+      return { path };
+    }
+    if (typeof source.path === "string") return { path: source.path };
+    return String(source.data || "");
+  }
+  return source;
+}
+
+/** ctx.archive.read: { path: utf8 text } (or base64 with binary) for entries whose path matches `match`. */
+export function readZip(source, { match = ".*", maxEntries = ZIP_LIMITS.maxEntries, maxBytes = ZIP_LIMITS.maxBytes, maxEntryBytes, maxRatio, binary = false } = {}) {
+  const r = zipReader(source);
+  try {
+    const re = new RegExp(match);
+    const out = {};
+    let total = 0;
+    for (const e of zipIndex(r, maxEntries)) {
+      if (!re.test(e.name)) continue;
+      guardEntry(e, { maxEntryBytes, maxRatio });
+      total += e.usize;
+      if (total > maxBytes) throw new Error(`zip archive expands beyond ${maxBytes} bytes`);
+      const raw = r.read(dataStart(r, e), e.csize);
+      const data = e.method === 0 ? raw : inflateRawSync(raw, { maxOutputLength: Math.max(e.usize, 1) });
+      out[e.name] = data.toString(binary ? "base64" : "utf8");
+    }
+    return out;
+  } finally { r.close(); }
+}
+
+/** ctx.archive.list: { path: expanded size } for entries whose path matches `match`; nothing is decompressed. */
+export function listZip(source, { match = ".*", maxEntries = ZIP_LIMITS.maxEntries } = {}) {
+  const r = zipReader(source);
+  try {
+    const re = new RegExp(match);
+    const out = {};
+    for (const e of zipIndex(r, maxEntries)) if (re.test(e.name)) out[e.name] = e.usize;
+    return out;
+  } finally { r.close(); }
+}
+
+/**
+ * The entries ctx.archive.extract would write, in archive order: [{ entry, path, size }] for the ones it writes under
+ * `to`, and [{ entry, reason }] for the ones it leaves out. Nothing is decompressed. An entry is left out, never
+ * renamed, when its relative path climbs out of `to`, is absolute, uses a backslash, has a part starting with a dot,
+ * carries an extension a server may run, or uses a character a site file may not (spec/13, archive.extract).
+ */
+export function planZipExtract(source, to, { match = ".*", maxEntries = ZIP_LIMITS.maxEntries, maxTotalBytes = ZIP_LIMITS.maxExtractBytes } = {}) {
+  const r = zipReader(source);
+  try {
+    const re = new RegExp(match);
+    const write = [], skipped = [];
+    let total = 0;
+    for (const e of zipIndex(r, maxEntries)) {
+      if (!re.test(e.name)) continue;
+      const reason = extractRefusal(e.name);
+      if (reason) { skipped.push({ entry: e.name, reason }); continue; }
+      total += e.usize;
+      if (total > maxTotalBytes) throw new Error(`zip archive expands beyond ${maxTotalBytes} bytes`);
+      write.push({ entry: e.name, path: `${to}/${e.name}`, size: e.usize });
+    }
+    return { write, skipped };
+  } finally { r.close(); }
+}
+
+/** Why an entry may not become a site file (null when it may). */
+function extractRefusal(name) {
+  if (name.includes("\\")) return "path uses a backslash";
+  if (name.startsWith("/") || /^[A-Za-z]:/.test(name)) return "path is absolute";
+  const parts = name.split("/");
+  if (parts.some((x) => x === ".." || x === "." || x === "")) return "path leaves the folder it is extracted to";
+  if (parts.some((x) => x.startsWith("."))) return "a part of the path starts with a dot";
+  if (parts[parts.length - 1].toLowerCase().split(".").slice(1).some((ext) => EXECUTABLE_FILE_EXTENSIONS.has(ext))) return "a server may run a file with this extension";
+  if (!/^[A-Za-z0-9._/-]+$/.test(name)) return "path uses a character a site file may not";
+  return null;
+}
+
+/**
+ * Core's side of files: [{ path, entry }] (import.platform): one entry of an archive written to `dest`, read and
+ * inflated a part at a time, so a large file never sits in memory. The same guards as archive.read, and the bytes
+ * written are counted against the entry's stated size. Resolves to the number of bytes written.
+ */
+export async function extractZipEntry(source, name, dest, { maxEntries = ZIP_LIMITS.maxEntries, maxEntryBytes, maxRatio } = {}) {
+  const r = zipReader(source);
+  let fd = null;
+  try {
+    const e = zipIndex(r, maxEntries).find((x) => x.name === name);
+    if (!e) throw new Error(`the archive has no entry ${name}`);
+    guardEntry(e, { maxEntryBytes, maxRatio });
+    const { openSync: open, writeSync: write } = await import("node:fs");
+    const { createInflateRaw } = await import("node:zlib");
+    fd = open(dest, "w");
+    let written = 0;
+    const put = (chunk) => {
+      written += chunk.length;
+      if (written > e.usize) throw new Error(`zip entry ${name} expands beyond its stated size`);
+      write(fd, chunk);
+    };
+    let at = dataStart(r, e);
+    const end = at + e.csize;
+    const STEP = 256 * 1024;
+    if (e.method === 0) {
+      while (at < end) { const n = Math.min(STEP, end - at); put(r.read(at, n)); at += n; }
+    } else {
+      const inflate = createInflateRaw();
+      const done = new Promise((resolve, reject) => {
+        inflate.on("data", (chunk) => { try { put(chunk); } catch (err) { inflate.destroy(err); } });
+        inflate.on("error", reject);
+        inflate.on("end", resolve);
+      });
+      const pump = async () => {
+        while (at < end && !inflate.destroyed) {
+          const n = Math.min(STEP, end - at);
+          const chunk = r.read(at, n);
+          at += n;
+          if (!inflate.write(chunk)) await new Promise((ok) => { inflate.once("drain", ok); inflate.once("close", ok); });
+        }
+        if (!inflate.destroyed) inflate.end();
+      };
+      await Promise.all([pump(), done]);
+    }
+    if (written !== e.usize) throw new Error(`zip entry ${name} is ${written} bytes, not the ${e.usize} it states`);
+    return written;
+  } finally {
+    if (fd !== null) { const { closeSync: close } = await import("node:fs"); try { close(fd); } catch { /* closed already */ } }
+    r.close();
+  }
 }
 // implements entries are a name or { name, accepts }
 const implEntry = (m, name) => (m.implements || []).map((e) => (typeof e === "string" ? { name: e } : e)).find((e) => e.name === name) || null;
 const contractMethod = (name, op) => camelHook(name) + op[0].toUpperCase() + op.slice(1);
 const SPEC_VERSION = SPEC_PACKAGE.version;
 const USER_TOKEN_REQUIRED = "X-HAXCMS-User-Token header is required for this endpoint";
+// Security: file extensions a server may run. ctx.files never writes or removes a name that carries one, in any
+// position (shell.php, shell.php.jpg). The same list core's own uploads strip (haxcms-nodejs and haxcms-php
+// HAXCMSFile).
+const EXECUTABLE_FILE_EXTENSIONS = new Set(["php", "php3", "php4", "php5", "php7", "php8", "phtml", "phar", "phpt", "phps", "pht", "cgi", "pl", "py", "rb", "sh", "bash", "zsh", "ksh", "csh", "tcsh", "asp", "aspx", "jsp", "exe", "dll", "com", "bat", "cmd", "msi"]);
 const TIERS = { "haxiam-core": 1, "haxiam-contrib": 2, "system-core": 3, "system-contrib": 4, site: 5 };
 
 const studly = (id) => id.split("-").map((p) => p[0].toUpperCase() + p.slice(1)).join("") + "Plugin";
@@ -156,6 +365,8 @@ export class MemoryBackend {
     // a real, empty folder stands in for the site directory, so plugins that run commands there (git) can be tested
     if (site && (!site.path || site.path === "/sites/test-site")) site = { ...site, path: mkdtempSync(join(tmpdir(), "hax-site-")) };
     this.runtime = runtime;
+    // uploads core saved to disk, by the handle input.files carries ({ name, upload }); ctx.archive reads them in place
+    this.uploads = new Map();
     this.site = site;
     // fixed clock for byte-identical output across runtimes (ctx.now); a case may set run.now
     this.now = Date.parse("2026-01-01T00:00:00Z");
@@ -229,6 +440,8 @@ export class MemoryBackend {
       const fit = targetFit(m, p.needs, this.target);
       p.targetUnmet = fit.unmet;
       p.limited = fit.limited;
+      // traces are for core and system plugins (spec/06, Traces): a site plugin that asks runs without one
+      if (p.tier === "site" && (m.hooks || []).some((h) => h && h.trace === true)) p.limited = [...p.limited, { key: "hook.trace", message: "Traces are for core and system plugins; this site plugin gets no trace." }];
       if (api) {
         for (const [path, verbs] of Object.entries(api.paths || {})) for (const [verb, op] of Object.entries(verbs)) {
           if (!op || !op.operationId) continue;
@@ -300,6 +513,8 @@ export class MemoryBackend {
       return {
         id: p.id, title: m.title || p.id, description: m.description || null, version: m.version || null, tier: p.tier, kind: m.kind || "plugin",
         status: p.status, reason: p.reason, enabled: on, required: m.required === true,
+        // a helper other plugins depend on (spec/03): a plugin list leaves it out, a confirmation names it
+        hidden: m.hidden === true,
         unmet: p.unmet || [], limited: on ? p.limited || [] : [],
         needs: p.needs || [], targets: p.status === "refused" ? {} : targetSummary(m, p.needs || []),
         staticCapable: m.staticCapable === undefined ? !(p.needs || []).includes("backend") : m.staticCapable === true,
@@ -393,8 +608,60 @@ export class MemoryBackend {
     const items = r.result.items || outlineFromHtml(r.result.html || "", { method: input.method || "site", type: input.type || "", parentId: input.parentId || null, titleValue: title });
     return { status: 200, body: { plugin: r.plugin, title, items, ...(r.result.files ? { files: r.result.files.map((f) => f.path) } : {}) } };
   }
-  // what an import screen (or any chooser) lists for a contract
-  contractImplementers(name) { return this.plugins.filter((x) => x.status === "active" && implEntry(x.manifest, name)).map((x) => ({ id: x.id, title: x.manifest.title, description: x.manifest.description, ...(implEntry(x.manifest, name).accepts ? { accepts: implEntry(x.manifest, name).accepts } : {}), ...(implEntry(x.manifest, name).provides ? { provides: implEntry(x.manifest, name).provides } : {}) })); }
+  // core's own answer to import.file for the extensions the contract lists as `core` (Markdown): the same steps as the
+  // backends' Markdown import (bytes as UTF-8, or Windows-1252 when they are not; BOM dropped; a leading front matter
+  // title taken off; markdown-it 14 with html on, linkify off and footnotes). Core sanitizes page HTML when it saves, as
+  // for every import. A host replaces this with its own core code (haxcms-nodejs src/lib/markdownImport.js,
+  // haxcms-php MarkdownImport.php); markdown-it loads only when this runs, so a host that replaces it never loads it.
+  async coreImportFile(input) {
+    const bytes = Buffer.from(String((input && input.data) || ""), "base64");
+    if (!bytes.length) return { error: "Uploaded file is empty" };
+    if (bytes.includes(0)) return { error: "Uploaded file is not a valid text file." };
+    let text;
+    try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { text = new TextDecoder("windows-1252").decode(bytes); }
+    if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+    text = text.replace(/\r\n?/g, "\n");
+    let title = "", body = text;
+    const fm = /^---[ \t]*\n([\s\S]*?)\n(?:---|\.\.\.)[ \t]*(?:\n|$)/.exec(text);
+    if (fm) {
+      body = text.slice(fm[0].length);
+      for (const line of fm[1].split("\n")) {
+        if (!line.startsWith("title:") || line === "title:") continue;
+        title = line.slice(6).replace(/^[ \t]+|[ \t]+$/g, "").replace(/^(["'])(.*)\1$/, "$2").trim();
+        break;
+      }
+    }
+    if (!coreMarkdown) {
+      const [{ default: MarkdownIt }, { default: footnote }] = await Promise.all([import("markdown-it"), import("markdown-it-footnote")]);
+      coreMarkdown = new MarkdownIt({ html: true, linkify: false }).use(footnote);
+    }
+    return { html: coreMarkdown.render(body), ...(title ? { title } : {}) };
+  }
+  // what an import screen (or any chooser) lists for a contract. opts.surface (admin, cli, mcp) keeps the implementers
+  // offered there; a hidden plugin is never offered for a contract the caller chooses (spec/07, Choices)
+  contractImplementers(name, opts = {}) {
+    const chosen = (CORE_CONTRACTS[name] || {}).dispatch === "chosen";
+    const out = [];
+    for (const x of this.plugins) {
+      const e = x.status === "active" && implEntry(x.manifest, name);
+      if (!e || (chosen && x.manifest.hidden === true)) continue;
+      if (opts && opts.surface && !(e.surfaces || ["admin", "cli", "mcp"]).includes(opts.surface)) continue;
+      const row = { id: x.id, title: x.manifest.title, description: x.manifest.description };
+      for (const k of ["accepts", "provides", "input", "uploads", "surfaces"]) if (e[k]) row[k] = e[k];
+      out.push(row);
+    }
+    return out;
+  }
+  // choices (spec/07): for every core contract the caller chooses one implementer for, what one surface offers
+  contractChoices(surface) {
+    const out = {};
+    for (const [name, def] of Object.entries(CORE_CONTRACTS)) {
+      if (def.dispatch !== "chosen") continue;
+      const impl = this.contractImplementers(name, { surface }).map(({ surfaces, ...rest }) => (void surfaces, rest));
+      if (impl.length) out[name] = impl;
+    }
+    return out;
+  }
   // what the front end is told (spec/07, Front-end extension points): contract name -> the named results active
   // implementers provide; plugin titles only for display, so core screens key on contract and result names
   advertisedContracts() {
@@ -483,15 +750,18 @@ export class MemoryBackend {
   }
   // ctx.fetch: egress is checked on every hop, the call recorded, and fetchOnce answers each hop (the case's
   // `fetch` fakes here; a host's network); without a fake the network is simply off
-  async fetchFor(p, url, init = {}) {
+  // call: the contract call this fetch belongs to ({ inputHost }), when there is one. The host an { input: url }
+  // egress entry opens is that call's own, never kept on the plugin, so two calls running at once (two people
+  // importing from different addresses) each reach their own host and neither closes the other's.
+  async fetchFor(p, url, init = {}, call = null) {
     // redirects are followed (up to 5), and every hop is checked again: egress list, then the SSRF guard (spec/13)
     let current = String(url);
     for (let hop = 0; hop < 6; hop++) {
       const host = new URL(current).hostname;
-      const hosts = this.egressHosts(p);
+      const hosts = this.egressHosts(p, call);
       if (/^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.|\[?::1\]?$)/.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || host.endsWith(".internal") || host.endsWith(".local")) throw new Error(`fetch to ${host} not allowed (private address)`);
       if (!(p.manifest.capabilities || []).includes("network:egress") || !(hosts.includes("*") || hosts.includes(host))) throw new Error(`fetch to ${host} not allowed${hop ? " (redirected)" : ""}`);
-      this.secretGuard(p, host, current, init, hop);
+      this.secretGuard(p, host, current, init, hop, call);
       // header names are recorded so cases can see where a key travelled; values never are
       this.fetchCalls.push({ plugin: p.id, method: (init.method || "GET").toUpperCase(), url: current, headers: Object.keys(headerMap(init.headers)).sort() });
       const res = await this.fetchOnce(p, current, init, host);
@@ -516,17 +786,21 @@ export class MemoryBackend {
   }
 
   // egress: fixed hosts, plus hosts of the URLs in any setting named by { setting } (spec/08)
-  egressHosts(p) {
-    return this.hostsFrom(p, p.manifest.egress || []);
+  // the call a ctx belongs to (see fetchFor); null for a ctx this engine did not make
+  callOf(ctx) {
+    return (this.ctxCalls && this.ctxCalls.get(ctx)) || null;
+  }
+  egressHosts(p, call = null) {
+    return this.hostsFrom(p, p.manifest.egress || [], call);
   }
   // hosts named by a list of egress-shaped entries (egress itself, or a secret field's x-secret-egress)
-  hostsFrom(p, entries) {
+  hostsFrom(p, entries, call = null) {
     const eff = this.effectiveSettings(p);
-    return entries.flatMap((e) => (typeof e === "string" ? [e] : e.any ? ["*"] : e.input ? (p.inputHost ? [p.inputHost] : []) : String(eff[e.setting] || "").split("\n").map((u) => { try { return new URL(u.trim()).hostname; } catch { return null; } }).filter(Boolean)));
+    return entries.flatMap((e) => (typeof e === "string" ? [e] : e.any ? ["*"] : e.input ? (call && call.inputHost ? [call.inputHost] : []) : String(eff[e.setting] || "").split("\n").map((u) => { try { return new URL(u.trim()).hostname; } catch { return null; } }).filter(Boolean)));
   }
   // x-secret-egress (spec/07): a secret setting's value may only travel (URL, header or body; plain, URL-encoded or
   // base64) to the hosts its field names. A secret field without x-secret-egress may go to any egress host.
-  secretGuard(p, host, url, init, hop) {
+  secretGuard(p, host, url, init, hop, call = null) {
     const eff = this.effectiveSettings(p);
     const carriers = [String(url), ...Object.values(headerMap(init.headers)).map(String), typeof init.body === "string" ? init.body : ""];
     for (const f of p.form) {
@@ -535,7 +809,7 @@ export class MemoryBackend {
       if (typeof v !== "string" || v.length < 4) continue;
       const forms = [v, encodeURIComponent(v), Buffer.from(v).toString("base64")];
       if (!carriers.some((c) => forms.some((x) => c.includes(x)))) continue;
-      const allowed = this.hostsFrom(p, f["x-secret-egress"]);
+      const allowed = this.hostsFrom(p, f["x-secret-egress"], call);
       if (!(allowed.includes("*") || allowed.includes(host))) throw new Error(`secret setting "${f.property}" may not be sent to ${host}${hop ? " (redirected)" : ""}`);
     }
   }
@@ -647,6 +921,12 @@ export class MemoryBackend {
   }
 
   // ---- settings (spec/13 section 7) ----
+  // where a backend writes a plugin's saved settings (its record, and any secrets); the reference keeps them in memory
+  // and names the file. Called between config.before.save and config.after.save.
+  async persistConfig(p) {
+    // the plugin's record (spec/03): one JSON document per plugin in the system config folder
+    if (!this.tracesFiles) this.trace("write", { scope: "system", path: `plugins/${p.id}.json` });
+  }
   async saveConfig(id, values) {
     const p = this.get(id);
     const subject = { plugin: id, scope: "system", values: { ...p.settings, ...values } };
@@ -655,6 +935,8 @@ export class MemoryBackend {
     const prev = { ...p.settings };
     p.settings = { ...before.subject.values };
     for (const k of Object.keys(values)) p.explicit.add(k);
+    // the settings are written before config.after.save fires, so an after hook finds them saved
+    await this.persistConfig(p);
     await this.fire("config.after.save", { ...before.subject }, { previous: prev, configOf: id });
     if (p.status === "active" || p.status === "inactive") await this.refreshStatus(p);
     return { status: 200, body: { status: p.status }, warnings: before.warnings || [] };
@@ -678,6 +960,12 @@ export class MemoryBackend {
   }
   writeStore(p, id, value) {
     if (p.stores[id] && p.stores[id].scope === "package") throw new Error(`${p.id}: store "${id}" is read-only (package scope)`);
+    if (this.currentTx && this.currentTx.__trace && p.stores[id]) {
+      const place = this.storePlace(p, id);
+      // the resolver decides where a site-bound store goes; without a site there is nowhere, and nothing is written
+      if (SITE_SCOPES.includes(p.stores[id].scope) && !this.site) { this.trace("write", { ...place, result: "refused" }); }
+      else { this.traceResolve(p, id); if (!this.tracesFiles) this.trace("write", place); }
+    }
     if (p.storeOverrides) delete p.storeOverrides[id];
     if (p.stores[id] && p.stores[id].scope === "manifest") { this.requireSite(`${p.id}: store "${id}" (manifest scope)`); this.bump("site", this.site.id); const site = this.records.site[this.site.id]; site.metadata = site.metadata || {}; site.metadata.plugins = site.metadata.plugins || {}; site.metadata.plugins[p.id] = { ...(site.metadata.plugins[p.id] || {}), [id]: structuredClone(value) }; return; }
     this.memory.set(this.storeKey(p, id), structuredClone(value));
@@ -693,12 +981,16 @@ export class MemoryBackend {
     let release;
     const mine = before.then(() => new Promise((r) => { release = r; }));
     this.storeLocks.set(key, mine);
+    const waitFrom = Date.now();
     await before;
+    const place = this.currentTx && this.currentTx.__trace ? this.storePlace(p, id) : null;
+    if (place) this.trace("lock", { lock: "acquired", scope: place.scope, path: place.path, waitedMs: Date.now() - waitFrom });
     try {
       const next = await fn(this.readStore(p, id));
       if (next !== undefined) this.writeStore(p, id, next);
       return next === undefined ? this.readStore(p, id) : structuredClone(next);
     } finally {
+      if (place) this.trace("lock", { lock: "released", scope: place.scope, path: place.path });
       release();
       if (this.storeLocks.get(key) === mine) this.storeLocks.delete(key);
     }
@@ -744,6 +1036,8 @@ export class MemoryBackend {
     const warnings = [];
     const readRevs = new Map();
     const tx = extras.transaction || backend.currentTx || { id: `t${Date.now()}`, origin: "implicit", bulk: false, operations: [], marks: {} };
+    // what belongs to this one call (the host of its input URL); kept off the ctx a plugin sees
+    const call = extras.call || { inputHost: null };
     const ctx = {
       subject: extras.subject,
       previous: extras.previous,
@@ -754,7 +1048,8 @@ export class MemoryBackend {
       warn: (message, severity = "warning") => { warnings.push({ message, severity }); },
       respond: (html) => ({ __respond: html }),
       settings: Object.freeze(backend.effectiveSettings(p)),
-      storage: { read: async (id) => backend.readStore(p, id), write: async (id, v) => backend.writeStore(p, id, v), update: async (id, fn) => backend.updateStore(p, id, fn) },
+      // a plugin's own read is traced here, not in readStore, which core also uses to hand state to other runtimes
+      storage: { read: async (id) => { if (backend.currentTx && backend.currentTx.__trace && p.stores[id]) backend.trace("read", backend.storePlace(p, id)); return backend.readStore(p, id); }, write: async (id, v) => backend.writeStore(p, id, v), update: async (id, fn) => backend.updateStore(p, id, fn) },
       package: {
         read: async (path, { binary = false } = {}) => {
           const full = normalize(join(p.dir, path));
@@ -776,11 +1071,17 @@ export class MemoryBackend {
       now: () => backend.now,
       user: backend.userFor(p),
       log: Object.fromEntries(["info", "warn", "error"].map((level) => [level, (message, data) => backend.log.push({ level, plugin: p.id, message, data })])),
-      fetch: async (url, init = {}) => backend.fetchFor(p, url, init),
+      fetch: async (url, init = {}) => backend.fetchFor(p, url, init, call),
       config: { save: async (values) => backend.saveConfig(p.id, values) },
       // the only sanctioned way to run a process (spec/13): commands outside the exec list are refused
       exec: async (cmd, args = [], opts = {}) => backend.execFor(p, cmd, args, opts),
-      archive: { read: async (data, opts = {}) => readZip(data, opts) },
+      // an archive is base64, a file entry from input.files ({ data } or { upload }), as spec/13 says
+      archive: {
+        read: async (source, opts = {}) => readZip(backend.archiveSource(p, source), opts),
+        list: async (source, opts = {}) => listZip(backend.archiveSource(p, source), opts),
+        // { to: "files/<folder>", match? } -> { files: { path: bytes }, skipped: [{ entry, reason }] }; needs files:write
+        extract: async (source, opts = {}) => backend.extractToSite(p, backend.archiveSource(p, source), opts),
+      },
       // call a core contract another plugin implements (a site importer hands markdown to import.file); the callee
       // runs with its own ctx and capabilities. Returns the implementer's result (or { error }).
       contracts: {
@@ -839,6 +1140,7 @@ export class MemoryBackend {
       },
       __warnings: warnings,
     };
+    (backend.ctxCalls || (backend.ctxCalls = new WeakMap())).set(ctx, call);
     return ctx;
   }
 
@@ -872,6 +1174,12 @@ export class MemoryBackend {
   sitePath(p, path) {
     const clean = String(path).replace(/^\/+/, "");
     if (!/^files\/[A-Za-z0-9._\/-]+$/.test(clean) || clean.includes("..")) throw new Error(`${p.id}: site files live under files/ (${path})`);
+    // Security: files/ is served to visitors, so a plugin's file is held to what an upload is. No part of the path
+    // starts with a dot (.htaccess, .user.ini: files that change how the server treats the folder), and the name
+    // carries no extension a server may run. Refused, never renamed: the plugin asked for that exact path.
+    const segments = clean.split("/");
+    if (segments.some((part) => part.startsWith("."))) throw new Error(`${p.id}: no part of a site file's path starts with a dot (${path})`);
+    if (segments[segments.length - 1].toLowerCase().split(".").slice(1).some((ext) => EXECUTABLE_FILE_EXTENSIONS.has(ext))) throw new Error(`${p.id}: a site file is never a script the server may run (${path})`);
     this.requireSite(`${p.id}: site files`);
     return join(this.site.path, clean);
   }
@@ -882,6 +1190,32 @@ export class MemoryBackend {
     mkdirSync(dirname(full), { recursive: true });
     writeFileSync(full, Buffer.isBuffer(data) ? data : Buffer.from(String(data), "base64"));
     return { path };
+  }
+  // An archive as ctx.archive takes it: base64, a file entry from input.files, or { file: "files/<path>" }, a file
+  // already in the site (an author's upload), read in place; that needs files:read and follows the site file rules.
+  archiveSource(p, source) {
+    if (source && typeof source === "object" && !Buffer.isBuffer(source) && typeof source.file === "string") {
+      this.requireCap(p, "file", "read");
+      return { path: this.sitePath(p, source.file) };
+    }
+    return zipSource(source, this.uploads);
+  }
+  // ctx.archive.extract (spec/13): entries of an archive written under a folder of the site's files/, each streamed
+  // from the archive under the per-entry guards, so the archive never passes through the plugin. Needs files:write.
+  async extractToSite(p, source, opts = {}) {
+    this.requireCap(p, "file", "write");
+    const to = String(opts.to || "").replace(/^\/+/, "").replace(/\/+$/, "");
+    // the folder is held to what a site file's path is (sitePath refuses it otherwise), before anything is read
+    this.sitePath(p, `${to}/x`);
+    const plan = planZipExtract(source, to, opts);
+    const files = {};
+    for (const w of plan.write) {
+      const full = this.sitePath(p, w.path);
+      this.rememberFile(full);
+      mkdirSync(dirname(full), { recursive: true });
+      files[w.path] = await extractZipEntry(source, w.entry, full, opts);
+    }
+    return { files, skipped: plan.skipped };
   }
   rememberFile(full) {
     const snap = this.currentTx && this.currentTx.__snap;
@@ -928,6 +1262,64 @@ export class MemoryBackend {
   assetUrl(p, path) {
     if (!/^frontend\/dist\/[A-Za-z0-9._\/-]+$/.test(path) || path.includes("..")) throw new Error(`${p.id}: assets.url only serves files under frontend/dist`);
     return `x/api/v1/plugins/${p.id}/assets/${path.slice("frontend/dist/".length)}`;
+  }
+
+  /**
+   * Front-end delivery (spec/07, Delivery to the editor and pages): what the editor and the page shell load from
+   * plugins, with every plugin file as an absolute URL under `baseUrl`, the site's own base URL
+   * (https://host/sites/demo/). A backend merges these into payloads it already serves: `autoloader`, `apps` and
+   * `stax` into the appstore, `registry` into the site's wc-registry.json, `merlin` and `admin` into the site
+   * contributions. Blocks, apps, stax, Merlin and admin elements come from active plugins only; `registry` keeps every
+   * installed plugin's elements, so blocks already placed keep rendering after their plugin is turned off.
+   * `siteToken` is added as the X-HAXCMS-Site-Token header of apps whose connection points at their own routes. On the
+   * system engine (`scope: "system"`, the default with no site) files are under system/api/ and `baseUrl` is the
+   * HAXcms root.
+   */
+  frontEnd(baseUrl, { siteToken = "", scope = this.site ? "site" : "system" } = {}) {
+    const base = new URL(String(baseUrl || ""));
+    if (!/^https?:$/.test(base.protocol)) throw new Error("frontEnd needs an http(s) base URL");
+    const root = base.href.replace(/\/?$/, "/");
+    // the system engine (the dashboard, no site) serves the same assets under its own namespace (spec/07 8.2)
+    const api = scope === "system" ? "system/api/" : "x/api/";
+    const fileUrl = (p, path) => (String(path).startsWith("frontend/dist/") ? root + api + this.assetUrl(p, path).slice("x/api/".length) : path);
+    const active = this.plugins.filter((x) => x.status === "active");
+    const registryFiles = (p, name) => {
+      const d = join(p.dir, "registries", name);
+      return existsSync(d) ? readdirSync(d).filter((f) => /\.(ya?ml|json)$/.test(f)).sort().map((f) => readAny(join(d, f))) : [];
+    };
+    const autoloader = {};
+    const admin = [];
+    for (const x of active) {
+      for (const e of this.elements(x)) {
+        if (e.role === "block") {
+          const entry = { import: fileUrl(x, e.path) };
+          if (e.haxProperties) entry.haxProperties = readAny(join(x.dir, e.haxProperties));
+          autoloader[e.tag] = entry;
+        } else if (e.role === "admin") admin.push({ plugin: x.id, tag: e.tag, import: fileUrl(x, e.path) });
+      }
+    }
+    const registry = Object.fromEntries(this.plugins.filter((x) => x.status !== "refused").flatMap((x) => this.elements(x).map((e) => [e.tag, fileUrl(x, e.path)])).sort(([a], [b]) => a.localeCompare(b)));
+    const apps = [];
+    const stax = [];
+    for (const x of active) {
+      for (const frag of registryFiles(x, "appstore")) {
+        for (const app of frag.apps || []) {
+          const c = app.connection || {};
+          const own = `/v1/plugins/${x.id}/`;
+          // an app pointing at the plugin's own routes is rewritten to this site's API, like core's Local files app
+          if (typeof c.url === "string" && c.url.startsWith(own)) {
+            apps.push({ ...app, connection: { ...c, protocol: base.protocol.slice(0, -1), url: `${base.host}${new URL(root).pathname}x/api${c.url}`, headers: { ...(c.headers || {}), ...(siteToken ? { "X-HAXCMS-Site-Token": siteToken } : {}) } } });
+          } else apps.push(app);
+        }
+        stax.push(...(frag.stax || []));
+      }
+    }
+    const merlin = active.flatMap((x) => registryFiles(x, "merlin").map((d) => {
+      const out = { plugin: x.id, option: d.option };
+      if (d.program) out.program = d.program.kind === "module" ? { ...d.program, module: fileUrl(x, d.program.module) } : d.program;
+      return out;
+    }));
+    return { autoloader, registry, apps, stax, merlin, admin };
   }
 
   // ---- rebuild (spec/07 managed files): plugins mark fragment pages, then write their own files ----
@@ -982,6 +1374,9 @@ export class MemoryBackend {
     store[id] = structuredClone(before.subject);
     this.bump(type, id);
     await this.writeToDisk(type, store[id]); // a host may write asynchronously
+    // the reference keeps records in memory and names where they would go; a host with real files
+    // (tracesFiles) records each file it writes instead
+    if (this.currentTx && this.currentTx.__trace && !this.tracesFiles) this.trace("write", { entity: type, id: String(id), ...this.entityPlace(type, store[id]) });
     const after = await this.fire(`entity.after.${op}`, structuredClone(store[id]), { entity: type, previous });
     // before-hook warnings travel back to whoever saved (the editor shows them; spec/06)
     return { record: after.subject, warnings: [...(before.warnings || []), ...metaWarnings] };
@@ -995,6 +1390,7 @@ export class MemoryBackend {
     if (before.veto) return { deleted: false, veto: before.veto };
     delete store[id];
     this.bump(type, id);
+    if (this.currentTx && this.currentTx.__trace && !this.tracesFiles) this.trace("delete", { entity: type, id: String(id), ...this.entityPlace(type, previous) });
     await this.fire("entity.after.delete", structuredClone(previous), { entity: type });
     return { deleted: true };
   }
@@ -1069,15 +1465,109 @@ export class MemoryBackend {
     }
   }
 
+  // ---- traces (spec/06, Traces) ----
+  // A trace is recorded only while an active core or system plugin subscribes to transaction.after.end with
+  // trace: true; with none, nothing below does any work. Events never hold bodies, header values, tokens, secret
+  // settings, content, user names or absolute paths: only kinds, hook names, plugin ids, entity types and ids,
+  // scopes, paths relative to their scope's root, lock steps and statuses.
+  // traceSetting: the subscription asks only while that boolean setting of its plugin is on (the log plugin's
+  // traces setting), so with it off core keeps no recorder
+  // traceAll: record every transaction's trace whether or not a plugin subscribes, and keep each as a spec/06 export
+  // line in exportedTraces (spec/06, Comparing engines in CI). A subscriber is still handed a trace only as before.
+  traceWanted() {
+    if (this.traceAll) return true;
+    return this.plugins.some((p) => p.status === "active" && p.tier !== "site" && (p.manifest.hooks || []).some((h) => h && h.name === "transaction.after.end" && h.trace === true && (!h.traceSetting || (p.settings || {})[h.traceSetting] === true)));
+  }
+  // where a trace came from (spec/06, Traces): the client a request names in X-HAX-Client, as one of the names in
+  // schema/trace-callers.json and a version matching its pattern; anything else is "unknown". The raw value is
+  // never kept, and it is a claim, not a credential: nothing a request may do or gets back depends on it.
+  static declaredCaller(value) {
+    if (value === undefined || value === null || value === "") return null;
+    const raw = String(Array.isArray(value) ? value[0] : value);
+    const m = raw.length <= TRACE_CALLERS.maxLength ? /^([a-z][a-z0-9-]{0,40})\/(.+)$/.exec(raw) : null;
+    if (!m || !Object.hasOwn(TRACE_CALLERS.callers, m[1]) || !new RegExp(TRACE_CALLERS.versionPattern).test(m[2])) return { name: "unknown", declared: true };
+    return { name: m[1], version: m[2], declared: true };
+  }
+  static callerHeader(headers, name = TRACE_CALLERS.header) {
+    if (!headers || typeof headers !== "object") return null;
+    const want = name.toLowerCase();
+    const key = Object.keys(headers).find((k) => k.toLowerCase() === want);
+    return key === undefined ? null : headers[key];
+  }
+  // who the client says drove the request (X-HAX-Actor): one of the actors in schema/trace-callers.json, or nothing.
+  // Like the client, a claim recorded on a trace and never a credential.
+  static declaredActor(value) {
+    if (value === undefined || value === null || value === "") return null;
+    const raw = String(Array.isArray(value) ? value[0] : value).trim().toLowerCase();
+    return TRACE_CALLERS.actors.includes(raw) ? raw : null;
+  }
+  static actorHeader(headers) {
+    return MemoryBackend.callerHeader(headers, TRACE_CALLERS.actorHeader);
+  }
+  // one finished transaction as a spec/06 export line, kept when traceAll is on
+  // `upTo`: the events before transaction.after.end fired, which is not in the trace (spec/06, What is recorded)
+  exportTrace(tx, upTo) {
+    if (!this.traceAll || !tx || !tx.__trace) return;
+    const info = tx.__traceInfo || {};
+    this.exportedTraces = this.exportedTraces || [];
+    this.exportedTraces.push({ format: TRACE_CALLERS.format, trace: tx.id, origin: tx.origin, site: this.site && this.site.id ? String(this.site.id) : null, ...(info.haxcms ? { haxcms: info.haxcms } : {}), ...(info.caller ? { caller: info.caller } : {}), ...(info.actor ? { actor: info.actor } : {}), events: structuredClone(tx.__trace.slice(0, upTo)) });
+  }
+  trace(kind, fields = {}) {
+    const tx = this.currentTx;
+    const events = tx && tx.__trace;
+    if (!events) return;
+    const ev = { seq: events.length, ms: Math.max(0, Date.now() - tx.__traceStart), kind };
+    for (const [k, v] of Object.entries(fields)) if (v !== undefined && v !== null) ev[k] = v;
+    events.push(ev);
+  }
+  // before a write to a site-bound store: the scope the storage resolver gave it
+  traceResolve(p, id) {
+    const s = p.stores[id];
+    if (s && SITE_SCOPES.includes(s.scope) && this.currentTx && this.currentTx.__trace) this.trace("resolve", { scope: this.storePlace(p, id).scope });
+  }
+  // a backend's request layer holds the site write lock for a whole site write request (spec/04); it opens the
+  // transaction with lock: { waitedMs } so the trace shows the lock right after the request and its release
+  // right before the response
+  // where a store lives, relative to its scope's root (spec/04): the scope and path a trace names
+  storePlace(p, id) {
+    const s = p.stores[id] || { scope: "system", file: `${id}.json` };
+    const file = s.file || `${id}.json`;
+    if (s.scope === "site") return { scope: "site", path: `_config/data/${p.id}/${file}` };
+    if (s.scope === "manifest") return { scope: "site", path: "site.json" };
+    if (s.scope === "package") return { scope: "package", path: `data/${file}` };
+    if (s.scope === "system") return { scope: "system", path: `systemData/${p.id}/${file}` };
+    return { scope: s.scope, path: `${p.id}/${file}` };
+  }
+  // where a core record lives, relative to the site folder; a host with real files answers its own
+  entityPlace(type, record) {
+    if (type === "page") return { scope: "site", path: record && typeof record.location === "string" && record.location ? record.location : `pages/${record && record.id}/index.html` };
+    if (type === "site") return { scope: "site", path: "site.json" };
+    if (type === "file") return { scope: "site", path: `files/${record && (record.name || record.id)}` };
+    return { scope: this.site ? "siteData" : "system", path: `entities/${type}/${record && record.id}.json` };
+  }
+
   // ---- transactions (spec/06): nested ones join the outer one ----
   // atomic (opt-in): every record, store and site file the transaction wrote is put back if it fails, and no commit is
   // made; the default stays as before (writes that happened stay), which is what the outline editor relies on
-  async transaction(fn, { bulk = true, origin = "harness", atomic = false } = {}) {
+  // caller / actor: the X-HAX-Client and X-HAX-Actor values of the request that opened the transaction, when a client sent them (spec/06, Traces)
+  async transaction(fn, { bulk = true, origin = "harness", atomic = false, lock = null, statusOf = null, op: opName = null, caller = null, actor = null } = {}) {
     if (this.currentTx) {
       if (atomic && !this.currentTx.atomic) throw new Error(`an atomic transaction cannot join the open non-atomic one (${this.currentTx.origin})`);
       return fn(this.currentTx);
     }
     const tx = { id: `t${this.log.length}-${Date.now()}`, origin, bulk, atomic, operations: [], marks: {} };
+    // the trace is not part of the transaction object plugins see: only a trace subscriber is handed it
+    if (this.traceWanted()) {
+      Object.defineProperty(tx, "__trace", { value: [], enumerable: false });
+      Object.defineProperty(tx, "__traceStart", { value: Date.now(), enumerable: false });
+      // where the trace came from: the backend that recorded it, which it knows about itself, and the client the
+      // request declared, if any (spec/06, Traces)
+      const declared = MemoryBackend.declaredCaller(caller);
+      const who = MemoryBackend.declaredActor(actor);
+      Object.defineProperty(tx, "__traceInfo", { value: { format: TRACE_CALLERS.format, haxcms: { ...this.haxcms }, ...(declared ? { caller: declared } : {}), ...(who ? { actor: who } : {}) }, enumerable: false });
+    }
+    // the operation a trace names: a plugin operation's id, or the core operation a backend names (op)
+    const op = opName || (String(origin).startsWith("operation:") ? String(origin).slice("operation:".length) : undefined);
     const snap = atomic ? { records: structuredClone(this.records), memory: new Map([...this.memory].map(([k, v]) => [k, structuredClone(v)])), revs: new Map(this.revs), managed: new Map(this.managed), files: new Map() } : null;
     Object.defineProperty(tx, "__snap", { value: snap, enumerable: false });
     this.currentTx = tx;
@@ -1089,10 +1579,16 @@ export class MemoryBackend {
       for (const [full, before] of snap.files) { if (before === null) rmSync(full, { force: true }); else { mkdirSync(dirname(full), { recursive: true }); writeFileSync(full, before); } }
       tx.ok = false; tx.failed = { message, status };
       tx.marks = {}; // marked work (a commit, a reindex) is dropped with the writes
+      if (lock) this.trace("lock", { lock: "released", scope: "site" });
+      this.trace("response", { op, status });
+      const traced = tx.__trace ? tx.__trace.length : 0;
       await this.fire("transaction.after.end", tx, { transaction: tx });
+      this.exportTrace(tx, traced);
       const e = new Error(message); e.rolledBack = true; e.status = status; throw e;
     };
     try {
+      this.trace("request", { op });
+      if (lock) this.trace("lock", { lock: "acquired", scope: "site", waitedMs: Number(lock.waitedMs) || 0 });
       await this.fire("transaction.before.start", tx, { transaction: tx });
       await this.fire("transaction.after.start", tx, { transaction: tx });
       let result;
@@ -1101,7 +1597,13 @@ export class MemoryBackend {
       const end = await this.fire("transaction.before.end", tx, { transaction: tx });
       if (atomic && end.veto) return await rollBack(end.veto.message, end.veto.status || 409);
       tx.ok = !end.veto;
+      if (lock) this.trace("lock", { lock: "released", scope: "site" });
+      // statusOf: a backend whose operation answers the request inside the transaction names the status it sent
+      const sent = typeof statusOf === "function" ? Number(statusOf(result)) || undefined : undefined;
+      this.trace("response", { op, status: sent || (tx.ok ? 200 : (end.veto && end.veto.status) || 409) });
+      const traced = tx.__trace ? tx.__trace.length : 0;
       await this.fire("transaction.after.end", tx, { transaction: tx });
+      this.exportTrace(tx, traced);
       return result;
     } finally {
       this.currentTx = null;
@@ -1130,7 +1632,7 @@ export class MemoryBackend {
       // the system engine has no site, so a site-bound store refuses (the same message the reference throws)
       refusedStores: this.site ? {} : Object.fromEntries(Object.values(p.stores).filter((st) => SITE_SCOPES.includes(st.scope)).map((st) => [st.id, `${p.id}: store "${st.id}" (${st.scope} scope): needs a site; this is the system engine`])),
       contractImpls: Object.fromEntries(Object.keys(CORE_CONTRACTS).map((n) => [n, this.plugins.filter((x) => x.status === "active" && implEntry(x.manifest, n) && x.manifest.entry && x.manifest.entry.php).map((x) => ({ plugin: x.id, entry: join(x.dir, x.manifest.entry.php), class: studly(x.id), method: contractMethod(n, CORE_CONTRACTS[n].operations[0]), accepts: implEntry(x.manifest, n).accepts || null, dispatch: CORE_CONTRACTS[n].dispatch || "all" }))])),
-      fetch: { egress: (p.manifest.capabilities || []).includes("network:egress") ? this.egressHosts(p) : [], fakes: this.fetchFakes || {} },
+      fetch: { egress: (p.manifest.capabilities || []).includes("network:egress") ? this.egressHosts(p, this.callOf(ctx)) : [], fakes: this.fetchFakes || {} },
       exec: { allowed: (p.manifest.capabilities || []).includes("exec:run") ? p.manifest.exec || [] : [], fakes: this.execFakes || {} },
       ctx: { now: this.now, entityType: ctx.entityType, subject: ctx.subject, previous: ctx.previous, settings: ctx.settings, haxcms: ctx.haxcms, plugin: ctx.plugin, site: ctx.site, user: ctx.user, transaction: { id: ctx.transaction.id, origin: ctx.transaction.origin, bulk: ctx.transaction.bulk, marks: ctx.transaction.marks }, stores: storeState, enabled: this.plugins.filter((x) => x.status === "active").map((x) => x.id) },
     };
@@ -1163,14 +1665,38 @@ export class MemoryBackend {
       const child = spawn("php", [join(here(), "php/bridge.php")], { stdio: ["pipe", "pipe", "pipe"] });
       let buf = "", final = "", err = "", queue = Promise.resolve();
       const txEnds = [];
+      const storeHolds = [];
       const handle = async (msg) => {
         const [a, b, c] = msg.args || [];
         switch (msg.rpc) {
           case "entities.save": return ctx.entities.save(a, b);
           case "entities.delete": return ctx.entities.delete(a, b);
           case "storage.write": await ctx.storage.write(a, b); return true;
+          // a PHP plugin reads its stores from the state it was handed; this only records the read on the trace
+          case "storage.read": if (this.currentTx && this.currentTx.__trace && p.stores[a]) this.trace("read", this.storePlace(p, a)); return true;
+          // ctx->storage->update in PHP: the engine takes the store's update lock (the same queue a Node plugin's
+          // update waits in) and holds it until PHP has read, changed and written the value
+          case "storage.lock": {
+            if (b === "acquire") {
+              let release; const held = new Promise((r) => { release = r; });
+              let got; const ready = new Promise((r) => { got = r; });
+              const done = this.updateStore(p, a, async (v) => { got(v); await held; return undefined; });
+              done.catch(() => {});
+              storeHolds.push({ release, done });
+              return await Promise.race([ready, done.then(() => null)]);
+            }
+            const h = storeHolds.pop();
+            if (h) { h.release(); await h.done; }
+            return true;
+          }
           case "hooks.fire": return ctx.hooks.fire(a, b, c || {});
           case "contracts.call": return ctx.contracts.call(a, b, c, msg.args[3] || {});
+          // an upload handle from input.files, resolved to the file core saved (PHP reads it with ZipArchive in place)
+          case "upload.path": { const path = this.uploads.get(String(a || "")); if (!path) throw new Error("the uploaded file is no longer available"); return path; }
+          // ctx->archive->extract: the engine writes the site files, as it does for a Node plugin
+          case "archive.extract": return ctx.archive.extract(a, b || {});
+          // ctx->archive->read/list on { file }: the engine checks files:read and the path, then PHP reads it in place
+          case "archive.file": { const src = this.archiveSource(p, { file: String(a || "") }); return src.path; }
           case "fetch": { const r = await ctx.fetch(a, b || {}); const text = await r.text(); return { status: r.status, headers: Object.fromEntries(r.headers || []), body: text }; }
           case "tx.begin": {
             // open (or join) a transaction and hold it until tx.end
@@ -1215,6 +1741,16 @@ export class MemoryBackend {
     });
   }
 
+  // an upload core saved to disk, for a plugin to read through ctx.archive: the handle goes in input.files as
+  // { name, upload, size }, so the file is never handed over as base64 (haxtheweb/issues/3493)
+  // (a test may name the handle; core lets the engine choose it)
+  registerUpload(path, id = null) {
+    if (typeof id !== "string" || id === "") id = `upload-${createHash("sha256").update(`${path}:${this.uploads.size}:${Date.now()}`).digest("hex").slice(0, 16)}`;
+    this.uploads.set(id, path);
+    return id;
+  }
+  forgetUpload(id) { this.uploads.delete(id); }
+
   // ---- contracts: core (or a plugin) calls every active implementer (spec/06, spec/13) ----
   async callContract(name, op, input, { only } = {}) {
     const results = [];
@@ -1222,6 +1758,8 @@ export class MemoryBackend {
     if (def.dispatch === "chosen" && !only) throw new Error(`${name} calls one implementer the caller picks; choose one of: ${this.contractImplementers(name).map((x) => x.id).join(", ") || "none active"}`);
     if (def.dispatch === "accepts" && !only) {
       const ext = (String((input && input.name) || "").toLowerCase().match(/\.[a-z0-9]+$/) || [""])[0];
+      // core answers its own file types itself (import.file `core`), for an upload and a plugin's call alike
+      if ((def.core || []).includes(ext)) return [{ plugin: "core", result: await this.coreImportFile(input) }];
       const p = this.plugins.find((x) => x.status === "active" && ((implEntry(x.manifest, name) || {}).accepts || []).includes(ext));
       if (!p) throw new Error(`no active ${name} implementer accepts ${ext || "files without an extension"}`);
       only = p.id;
@@ -1230,19 +1768,19 @@ export class MemoryBackend {
     // none named calls every implementer, like dispatch all
     const wanted = def.dispatch === "provides" && input && Array.isArray(input.provides) && input.provides.length ? input.provides : null;
     for (const p of this.plugins.filter((x) => x.status === "active" && implEntry(x.manifest, name) && (!only || x.id === only) && (!wanted || (implEntry(x.manifest, name).provides || []).some((v) => wanted.includes(v))))) {
-      const ctx = this.makeCtx(p, { subject: input });
+      const call = { inputHost: null };
+      const ctx = this.makeCtx(p, { subject: input, call });
       // deployment host aliases (HAXiam: iam. sites are served from oer.) are applied to input.url by core, so
       // importers stay deployment-neutral; then egress { input: url } opens that host for this call only
       // a URL without a scheme gets https:// before anything else, so the reachable host is the one meant
       if (input && typeof input.url === "string" && input.url.trim() && !/^[a-z][a-z0-9+.-]*:\/\//i.test(input.url.trim())) input = { ...input, url: `https://${input.url.trim()}` };
       if (input && input.url && (this.urlAliases || []).length) { let u = String(input.url); for (const a of this.urlAliases) u = u.replace(new RegExp(a.from), a.to); input = { ...input, url: u }; }
-      let inputHost = null; try { inputHost = input && input.url ? new URL(input.url).hostname : null; } catch { inputHost = null; }
-      p.inputHost = inputHost;
+      try { call.inputHost = input && input.url ? new URL(input.url).hostname : null; } catch { call.inputHost = null; }
       try {
         const r = await this.invoke(p, "contract", `${name}#${op}`, ctx, [input]);
         if (!r.missing) results.push({ plugin: p.id, result: r.value ?? null });
       } catch (e) { this.log.push({ level: "error", plugin: p.id, message: `${name}.${op}: ${e.message}` }); }
-      finally { p.inputHost = null; }
+      finally { call.inputHost = null; }
     }
     return results;
   }
@@ -1252,9 +1790,13 @@ export class MemoryBackend {
     this.flushed = this.log.length;
     const sinks = this.plugins.filter((x) => x.status === "active" && implEntry(x.manifest, "log.sink"));
     if (!sinks.length) return;
+    // when it was handed over, by the engine's clock (the real one in a backend, fixed in the reference), and where
+    // it came from: the system, or the site by its UUID; an entry that names either keeps its own
+    const time = new Date(this.now).toISOString();
+    const scope = this.site && this.site.id ? `site:${this.site.id}` : "system";
     for (const entry of this.log.slice(start, this.flushed)) for (const sink of sinks) {
       if (entry.plugin === sink.id) continue;
-      await this.callContract("log.sink", "write", { time: new Date(0).toISOString(), scope: "system", ...entry }, { only: sink.id });
+      await this.callContract("log.sink", "write", { time, scope, ...entry }, { only: sink.id });
     }
     this.flushed = this.log.length;
   }
@@ -1267,10 +1809,14 @@ export class MemoryBackend {
     const op = p.ops[operationId];
     // `optional` auth (spec/05): an empty requirement {} next to the others lets anonymous calls through; the
     // handler sees ctx.user = null and applies its own setting-based filter
-    const optional = op.security.some((req) => req && Object.keys(req).length === 0);
+    // Security: fail closed (spec/05). An operation that declares no requirement, or {} alone, is not open: only
+    // x-hax-public opens one. It asks for both credentials, and {} makes an operation optional only next to a real
+    // requirement. The validator refuses such a plugin; this holds for one that was loaded without it.
+    const declared = op.security.some((req) => req && Object.keys(req).length > 0);
+    const optional = declared && op.security.some((req) => req && Object.keys(req).length === 0);
     if (!op.public && !(optional && credentials === "none")) {
-      const needsJwt = op.security.some((req) => "bearerAuth" in req);
-      const needsUser = op.security.some((req) => "userTokenHeader" in req || "siteTokenHeader" in req);
+      const needsJwt = !declared || op.security.some((req) => "bearerAuth" in req);
+      const needsUser = !declared || op.security.some((req) => "userTokenHeader" in req || "siteTokenHeader" in req);
       if (needsJwt && credentials === "none") return { status: 401, body: { error: "unauthorized" } };
       if (needsUser && credentials !== "both") return { status: 401, body: { error: op.security.some((req) => "siteTokenHeader" in req) ? "X-HAXCMS-Site-Token header is required for this endpoint" : USER_TOKEN_REQUIRED } };
     }
@@ -1298,7 +1844,7 @@ export class MemoryBackend {
     try {
       // x-hax-transaction: atomic wraps the whole operation; a veto it returns or a throw rolls everything back
       const r = op.atomic
-        ? await this.transaction(async () => { ctx = makeOpCtx(); const out = await this.invoke(p, "operation", operationId, ctx, [req]); return out.value && out.value.__veto ? out.value : out; }, { bulk: true, atomic: true, origin: `operation:${operationId}` })
+        ? await this.transaction(async () => { ctx = makeOpCtx(); const out = await this.invoke(p, "operation", operationId, ctx, [req]); return out.value && out.value.__veto ? out.value : out; }, { bulk: true, atomic: true, origin: `operation:${operationId}`, caller: MemoryBackend.callerHeader(req.headers), actor: MemoryBackend.actorHeader(req.headers) })
         : await this.invoke(p, "operation", operationId, ctx, [req]);
       if (r.missing) return { status: 501, body: { error: `operation ${operationId} is not implemented in ${this.runtime}` } };
       const v = r.value;
@@ -1356,6 +1902,20 @@ export class MemoryBackend {
   async fire(name, subject, opts = {}) {
     let current = structuredClone(subject);
     const warnings = [];
+    // a trace event for this hook: which plugins ran and how it ended (spec/06, Traces); transaction.after.end
+    // is the delivery, not part of the trace
+    const traced = name !== "transaction.after.end" && this.currentTx && this.currentTx.__trace;
+    const ran = [];
+    let traceResult = "ok";
+    const traceEnd = () => {
+      if (!traced) return;
+      const entityId = opts.entity && current && typeof current === "object" && current.id !== undefined ? String(current.id) : undefined;
+      if (warnings.length && traceResult === "ok") traceResult = "warn";
+      this.trace("hook", { hook: name, result: traceResult, plugins: ran.slice(), entity: opts.entity, id: entityId });
+    };
+    // only a core or system subscriber that asked for it is handed the trace
+    const fullTrace = name === "transaction.after.end" && subject && subject.__trace ? subject.__trace : null;
+    const traceInfo = fullTrace && subject.__traceInfo ? subject.__traceInfo : null;
     const setBy = {}; // top-level field -> plugin that last set it
     const phase = (this.hookContract(name) || {}).phase || (name.includes(".after") || name.endsWith(".after") ? "after" : "before");
     for (const { p, sub } of this.subscribers(name, { ...opts, subject })) {
@@ -1365,18 +1925,28 @@ export class MemoryBackend {
       this.running = this.running || new Set();
       if (this.running.has(key)) { this.log.push({ level: "info", plugin: p.id, message: `${sub.name}: not re-entered while it is already running` }); continue; }
       this.running.add(key);
-      const ctx = this.makeCtx(p, { subject: structuredClone(current), previous: opts.previous, transaction: opts.transaction, entityType: opts.entity });
+      const handed = structuredClone(current);
+      // a subscriber with a traceSetting gets the trace only while that setting is on, whatever else asked for one
+      if (fullTrace && sub.trace === true && p.tier !== "site" && (!sub.traceSetting || (p.settings || {})[sub.traceSetting] === true) && handed && typeof handed === "object") {
+        handed.trace = structuredClone(fullTrace);
+        if (traceInfo) handed.traceInfo = structuredClone(traceInfo);
+      }
+      const ctx = this.makeCtx(p, { subject: handed, previous: opts.previous, transaction: opts.transaction, entityType: opts.entity });
       try {
         const limit = sub.timeout || this.hookTimeout;
         const r = await withTimeout(this.invoke(p, "hook", sub.name, ctx), limit, `${p.id} ${sub.name}`);
         warnings.push(...ctx.__warnings.map((w) => ({ ...w, plugin: p.id })));
         if (r.missing) continue;
+        ran.push(p.id);
         let v = r.value;
         if (v && v.__veto) {
           if (phase === "after") { this.log.push({ level: "warn", plugin: p.id, message: `${sub.name}: after hooks cannot veto; ignored` }); continue; }
+          traceResult = "veto";
+          traceEnd();
           return { subject: current, veto: { message: v.message, status: v.status || 409, plugin: p.id }, warnings, transaction: opts.transaction };
         }
-        if (v && v.__respond !== undefined) return { subject: current, respond: v.__respond, warnings };
+        if (v && v.__respond !== undefined) { traceEnd(); return { subject: current, respond: v.__respond, warnings }; }
+        if (fullTrace && v && typeof v === "object" && ("trace" in v || "traceInfo" in v)) { v = { ...v }; delete v.trace; delete v.traceInfo; }
         if (v !== undefined && v !== null) {
           const req = opts.entity && name.startsWith("entity.") ? this.requiredFieldsFor(opts.entity) : null;
           if (req && typeof v === "object" && req.some((f) => !(f in v))) { this.log.push({ level: "warn", plugin: p.id, message: `${sub.name}: returned ${opts.entity} is missing required fields; discarded` }); continue; }
@@ -1403,6 +1973,7 @@ export class MemoryBackend {
         this.running.delete(key);
       }
     }
+    traceEnd();
     return { subject: current, warnings, transaction: opts.transaction };
   }
 

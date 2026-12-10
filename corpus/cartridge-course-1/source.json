@@ -1,0 +1,15 @@
+{
+  "importer": "importer-cartridge",
+  "what": "a Canvas course built to test modules: pages, a discussion, an assignment, a quiz, files and external links in modules",
+  "repo": "https://github.com/instructure/common-cartridge-viewer",
+  "commit": "3a4e1da4215a5de646e6230ed092647822168563",
+  "path": "public/test-cartridges/course-1",
+  "layout": "root",
+  "file": "course.imscc",
+  "upload": "course-1.imscc",
+  "license": "MIT",
+  "note": "one of Instructure's test cartridges for its Common Cartridge viewer: exported from Canvas, test content, no people's data",
+  "placeholders": [
+    "web_resources/photo.jpg"
+  ]
+}

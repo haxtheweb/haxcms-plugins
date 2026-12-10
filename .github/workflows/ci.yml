@@ -100,3 +100,47 @@ jobs:
           done < <(find . -path ./node_modules -prune -o -path ./.git -prune -o -name '*.php' -print0)
           echo "Checked ${count} PHP file(s)."
           exit "$failed"
+  traces:
+    # The same cases recorded by two engines, compared trace by trace (spec/06,
+    # Comparing engines in CI): every conformance case and every plugin's own
+    # cases run once with the Node plugin runtime and once with the PHP one, each
+    # transaction kept as a spec/06 trace line. scripts/trace-diff.mjs names the
+    # first event where a pair parts; the files are uploaded so a failing pair can
+    # be opened in the trace player (haxcms-trace-player) and compared there.
+    name: "Traces: Node and PHP runtimes compared"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        if: hashFiles('package.json') != ''
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+      - name: Set up PHP
+        if: hashFiles('package.json') != ''
+        uses: shivammathur/setup-php@b604ade2a87db23f8871b7182e69ec5e75effb45 # v2
+        with:
+          php-version: "8.4"
+          coverage: none
+      - name: Install (no lifecycle scripts)
+        if: hashFiles('package.json') != ''
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Record traces
+        if: hashFiles('package.json') != ''
+        run: |
+          node scripts/export-traces.mjs --out traces --runtime nodejs
+          node scripts/export-traces.mjs --out traces --runtime php
+      - name: Compare
+        if: hashFiles('package.json') != ''
+        run: node scripts/trace-diff.mjs traces/reference-nodejs.ndjson traces/reference-php.ndjson --summary "$GITHUB_STEP_SUMMARY"
+      - name: Upload the traces
+        if: always() && hashFiles('traces/*.ndjson') != ''
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: traces
+          path: traces/*.ndjson
+          retention-days: 14
+          if-no-files-found: ignore

@@ -1,0 +1,53 @@
+{
+  "title": "rich-content",
+  "items": [
+    {
+      "id": "item-1",
+      "title": "Front Page!",
+      "slug": "front-page",
+      "parent": null,
+      "order": 0,
+      "content": "<p>&nbsp;\n    <img role=\"presentation\" src=\"files/Uploaded-Media/border-copy.png\" alt=\"border copy.png\" width=\"908\" height=\"908\" data-decorative=\"true\">&nbsp;&nbsp;\n</p>\n<p>&nbsp;\n    <img role=\"presentation\" src=\"files/shapes.jpg\" alt=\"shapes.jpg\" width=\"500\" style=\"height: auto; max-width: 100%;\" height=\"270\" data-content-length=\"47422\" data-content-type=\"image/jpeg\">&nbsp;&nbsp;\n</p>\n<p>&nbsp;\n    <img role=\"presentation\" src=\"https://images.unsplash.com/photo-1514713350662-6c9e9d505330?ixlib=rb-1.2.1&amp;q=80&amp;fm=jpg&amp;crop=entropy&amp;cs=tinysrgb&amp;w=1080&amp;fit=max&amp;ixid=eyJhcHBfaWQiOjc2MDc0fQ\" alt=\" \" width=\"200\" height=\"250\" data-decorative=\"true\">.\n</p>\n<p>\n    <img role=\"presentation\" src=\"https://images.unsplash.com/photo-1571104508999-893933ded431?ixlib=rb-1.2.1&amp;q=80&amp;fm=jpg&amp;crop=entropy&amp;cs=tinysrgb&amp;w=1080&amp;fit=max&amp;ixid=eyJhcHBfaWQiOjc2MDc0fQ\" alt=\" \" width=\"300\" height=\"200\">\n</p>\n<p>\n    <img src=\"https://media0.giphy.com/media/VbnUQpnihPSIgIXuZv/giphy.gif?cid=790b7611cfc1c727496ede04daaf439d663bd28c9d5d7b93&amp;rid=giphy.gif\" alt=\"\" width=\"384\" height=\"480\" data-decorative=\"true\">\n</p>\n<p>\n    \n</p>\n<p>\n    \n</p>"
+    }
+  ],
+  "files": [
+    {
+      "path": "files/Uploaded-Media/border-copy.png",
+      "entry": "web_resources/Uploaded Media/border copy.png"
+    },
+    {
+      "path": "files/shapes.jpg",
+      "entry": "web_resources/shapes.jpg"
+    }
+  ],
+  "site": {
+    "description": "Dhealey Main 1"
+  },
+  "stats": {
+    "flavor": "canvas",
+    "version": "1.3.0",
+    "kinds": {
+      "syllabus": 0,
+      "page": 1,
+      "assignment": 0,
+      "discussion": 0,
+      "quiz": 0,
+      "link": 0
+    },
+    "files": 2,
+    "links": {
+      "pages": 0,
+      "files": 2,
+      "unresolved": 1,
+      "missingFiles": 1
+    },
+    "questions": {
+      "converted": 0,
+      "unconverted": {}
+    },
+    "skipped": {
+      "lti": 0,
+      "announcement": 0
+    }
+  }
+}
