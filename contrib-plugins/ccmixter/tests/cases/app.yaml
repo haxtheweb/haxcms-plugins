@@ -1,13 +1,13 @@
-- id: appstore-nasa-001
+- id: ccmixter-001
   title: "enabled: the app is in the editor; disabled: it is not"
   given: "the pack enabled"
   when: "rebuild, disable, rebuild"
-  then: "NASA listed, then not"
+  then: "CC Mixter listed, then not"
   run:
     steps:
       - rebuild: {}
-        expect: { body: { apps: ["NASA"] } }
-      - disable: appstore-nasa
+        expect: { body: { apps: ["CC Mixter"] } }
+      - disable: ccmixter
         expect: { status: 200 }
       - rebuild: {}
         expect: { body: { apps: [] } }

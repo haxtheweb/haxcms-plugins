@@ -2,7 +2,7 @@
 # community set as a showcase: off by default. The browser calls the public API (images-api.nasa.gov) directly, so there is no
 # route, no key and no code: a pack with one appstore fragment.
 specVersion: "0.1.0"
-id: appstore-nasa
+id: nasa
 uuid: c4cd3914-83b8-549d-bc3e-83660d7d9eac
 title: NASA images
 description: Search NASA's public image library from the editor. No API key needed.

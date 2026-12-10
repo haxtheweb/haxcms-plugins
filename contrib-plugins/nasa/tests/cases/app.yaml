@@ -1,13 +1,13 @@
-- id: appstore-dailymotion-001
+- id: nasa-001
   title: "enabled: the app is in the editor; disabled: it is not"
   given: "the pack enabled"
   when: "rebuild, disable, rebuild"
-  then: "Dailymotion listed, then not"
+  then: "NASA listed, then not"
   run:
     steps:
       - rebuild: {}
-        expect: { body: { apps: ["Dailymotion"] } }
-      - disable: appstore-dailymotion
+        expect: { body: { apps: ["NASA"] } }
+      - disable: nasa
         expect: { status: 200 }
       - rebuild: {}
         expect: { body: { apps: [] } }

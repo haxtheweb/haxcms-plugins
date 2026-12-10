@@ -1,4 +1,4 @@
-# AGENTS.md (appstore-cc-mixter)
+# AGENTS.md (ccmixter)
 
 ## Purpose
 Keyless appstore provider (CC Mixter) as a declarative pack.
@@ -8,4 +8,4 @@ Keyless appstore provider (CC Mixter) as a declarative pack.
 - The fragment follows @haxtheweb/appstore-spec; keep connection.url pointing at the public API.
 
 ## Build, test, validate
-`hax plugin validate`; `node harness/run-cases.mjs contrib-plugins/appstore-cc-mixter`.
+`hax plugin validate`; `node harness/run-cases.mjs contrib-plugins/ccmixter`.

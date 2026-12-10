@@ -240,7 +240,7 @@ Entry format:
 - Fixture: `conformance/reference/example` (every hook carries one).
 - Change: `open-media-apps` split into five contrib plugins; youtube, vimeo, giphy, unsplash and flickr are contrib (no `core: true`).
 - Upgrade recipe: a deployment that enabled `open-media-apps` enables `appstore-nasa`, `appstore-sketchfab`, `appstore-dailymotion`, `appstore-wikipedia` and `appstore-cc-mixter` instead.
-- Fixture: `contrib-plugins/appstore-nasa`.
+- Fixture: `contrib-plugins/nasa` (renamed from `appstore-nasa`: a plugin is named after the service it connects to).
 - Change: new contract `import.file` (`dispatch: accepts`); `implements` entries may be objects `{ name, accepts }`.
 - Upgrade recipe: a file importer that implemented `import.platform` with a file input switches to `import.file` and lists its extensions in `accepts`.
 - Fixture: `core-plugins/import-markdown`.
