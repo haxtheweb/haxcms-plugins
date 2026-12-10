@@ -92,7 +92,9 @@ class GlossaryPlugin {
     if (!$terms) { return null; }
     usort($terms, function ($a, $b) { return mb_strlen($b['name'], 'UTF-8') - mb_strlen($a['name'], 'UTF-8'); });
     $seen = [];
-    $parts = preg_split('/(<[^>]+>)/', (string) $ctx->subject['content'], -1, PREG_SPLIT_DELIM_CAPTURE);
+    // A tag's attributes may hold < and > inside quotes (HTML serializers, haxcms-php's storage among them, only escape & and
+    // " in attribute values), so a tag is matched by skipping quoted strings, not by stopping at the first >.
+    $parts = preg_split('/(<(?:[^>"\']|"[^"]*"|\'[^\']*\')+>)/', (string) $ctx->subject['content'], -1, PREG_SPLIT_DELIM_CAPTURE);
     $skip = 0;
     foreach ($parts as $i => $p) {
       if (strncmp($p, '<', 1) === 0) {

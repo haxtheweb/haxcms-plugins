@@ -1,6 +1,8 @@
 // Feeds (Node). Mirrored in src/php/Plugin.php; both must write identical bytes.
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
-const strip = (v) => String(v ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+// A tag's attributes may hold < and > inside quotes (HTML serializers, haxcms-php's storage among them, only escape & and
+// " in attribute values), so a tag is matched by skipping quoted strings, not by stopping at the first >.
+const strip = (v) => String(v ?? "").replace(/<(?:[^>"']|"[^"]*"|'[^']*')*>/g, " ").replace(/\s+/g, " ").trim();
 // unix seconds or milliseconds (both appear in site.json) to milliseconds
 export const ms = (v, fallback) => { const n = Number(v); if (v === undefined || v === null || v === "" || Number.isNaN(n)) return fallback; return n < 1e12 ? n * 1000 : n; };
 const rfc822 = (t) => new Date(t).toUTCString();

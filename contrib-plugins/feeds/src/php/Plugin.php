@@ -2,7 +2,9 @@
 // Feeds (PHP). Mirrors src/nodejs/index.js byte for byte.
 class FeedsPlugin {
   private function esc($v) { return str_replace(['&', '<', '>', '"', "'"], ['&amp;', '&lt;', '&gt;', '&quot;', '&apos;'], (string) $v); }
-  private function strip($v) { return trim(preg_replace('/\s+/', ' ', preg_replace('/<[^>]*>/', ' ', (string) $v))); }
+  // A tag's attributes may hold < and > inside quotes (HTML serializers, haxcms-php's storage among them, only escape & and
+  // " in attribute values), so a tag is matched by skipping quoted strings, not by stopping at the first >.
+  private function strip($v) { return trim(preg_replace('/\s+/', ' ', preg_replace('/<(?:[^>"\']|"[^"]*"|\'[^\']*\')*>/', ' ', (string) $v))); }
   private function ms($v, $fallback) { if ($v === null || $v === '' || !is_numeric($v)) { return $fallback; } $n = $v + 0; return $n < 1e12 ? $n * 1000 : $n; }
   private function rfc822($t) { return gmdate('D, d M Y H:i:s', intdiv((int) $t, 1000)) . ' GMT'; }
   private function iso($t) { return gmdate('Y-m-d\TH:i:s', intdiv((int) $t, 1000)) . sprintf('.%03dZ', ((int) $t) % 1000); }

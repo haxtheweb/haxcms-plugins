@@ -73,7 +73,9 @@ export default {
       const terms = (await ctx.entities.list("glossaryTerm")).flatMap((t) => [t.term, ...(t.aliases || [])].map((name) => ({ name, def: t.definition }))).sort((a, b) => b.name.length - a.name.length);
       if (!terms.length) return;
       const seen = new Set();
-      const parts = ctx.subject.content.split(/(<[^>]+>)/);
+      // A tag's attributes may hold < and > inside quotes (HTML serializers, haxcms-php's storage among them, only escape & and
+      // " in attribute values), so a tag is matched by skipping quoted strings, not by stopping at the first >.
+      const parts = ctx.subject.content.split(/(<(?:[^>"']|"[^"]*"|'[^']*')+>)/);
       let skip = 0;
       for (let i = 0; i < parts.length; i++) {
         const p = parts[i];

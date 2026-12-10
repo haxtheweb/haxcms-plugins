@@ -44,3 +44,18 @@
       - disable: feeds
       - rebuild: {}
         expect: { notContains: ["RSS feed"] }
+- id: feeds-004
+  title: "a > inside a quoted attribute does not leak into the description"
+  hook: rebuild.after
+  given: "a page whose content has an image with alt=\"2 > 1\", the way an HTML serializer stores it"
+  when: "rebuild"
+  then: "the RSS description holds only the page text"
+  run:
+    records:
+      site: { title: Site, description: "", metadata: { site: { domain: "https://example.org/s" } } }
+      page: [{ id: p1, title: One, slug: one, content: '<p><img alt="2 > 1" src="a.png">Comparing</p>', metadata: { created: 1767225600 } }]
+    steps:
+      - rebuild: {}
+        expect: { status: 200 }
+      - managed: rss.xml
+        expect: { contains: ["<description>Comparing</description>"], notContains: ["1&quot;", "src="] }

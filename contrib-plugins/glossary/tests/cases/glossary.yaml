@@ -43,3 +43,14 @@
     steps:
       - render: { page: { id: p1, content: "<p>HTML for the web</p>" } }
         expect: { contains: ['<p><vocab-term term="HTML" information="The language of web pages" popover-mode>HTML</vocab-term> for the <vocab-term term="web" information="The world wide web" popover-mode>web</vocab-term></p>'] }
+- id: glossary-005
+  title: "a > inside a quoted attribute does not end the tag"
+  hook: render.after.content
+  given: "HTML in the glossary, and an image whose alt text says see > HTML, stored the way an HTML serializer writes it"
+  when: "a page renders"
+  then: "the term is explained in the page text only, never inside the alt attribute"
+  run:
+    records: { glossaryTerm: [{ uuid: t1, term: HTML, definition: The language of web pages }] }
+    steps:
+      - render: { page: { id: p1, content: '<p><img alt="see > HTML" src="a.png">HTML rocks</p>' } }
+        expect: { contains: ['<img alt="see > HTML" src="a.png"><vocab-term term="HTML" information="The language of web pages" popover-mode>HTML</vocab-term> rocks</p>'], notContains: ["see > <vocab-term"] }
