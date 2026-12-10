@@ -205,6 +205,8 @@ class HarnessArchive {
       return $out;
     } finally { $z->close(); if ($tmp) { @unlink($tmp); } }
   }
+  // the engine writes the site files (capability, path rules, per-entry guards), as it does for a Node plugin
+  public function extract($source, $opts = []) { return harness_rpc('archive.extract', [$source, $opts]); }
   // names and expanded sizes only; nothing is decompressed
   public function list($source, $opts = []) {
     list($z, $tmp) = $this->open($source, $opts);

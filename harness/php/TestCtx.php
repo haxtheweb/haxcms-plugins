@@ -178,6 +178,16 @@ class PluginTestArchive {
       return $out;
     } finally { $z->close(); if ($tmp) { @unlink($tmp); } }
   }
+  // records what would be written under opts['to'] (entry => expanded size); a test reads $extracts. The path rules
+  // and guards are the engine's, run in the plugin's executable cases.
+  public $extracts = [];
+  public function extract($source, $opts = []) {
+    $to = rtrim(ltrim((string) ($opts['to'] ?? ''), '/'), '/');
+    $files = [];
+    foreach ($this->list($source, $opts) as $name => $size) { $files["$to/$name"] = $size; }
+    $this->extracts[] = ['to' => $to, 'files' => $files];
+    return ['files' => $files, 'skipped' => []];
+  }
   // names and expanded sizes only; nothing is decompressed
   public function list($source, $opts = []) {
     list($z, $tmp) = $this->open($source, $opts);

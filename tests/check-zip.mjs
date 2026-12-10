@@ -1,11 +1,12 @@
 // The zip reader core owns (spec/13 ctx.archive, haxtheweb/issues/3493): reads from base64, a file entry and a path on
 // disk agree; list decompresses nothing; extractZipEntry streams one entry to a file; the per-entry guards refuse a zip
-// bomb and an entry past its cap. Run by npm test.
+// bomb and an entry past its cap; archive.extract writes a package under a site folder and leaves out entries a site
+// file may not be. Run by npm test.
 import { deflateRawSync, crc32 } from "node:zlib";
-import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readZip, listZip, extractZipEntry, zipSource } from "../harness/memory-backend.mjs";
+import { readZip, listZip, extractZipEntry, zipSource, planZipExtract, MemoryBackend } from "../harness/memory-backend.mjs";
 
 let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} zip: ${what}`); if (!cond) failed++; };
@@ -57,6 +58,48 @@ ok(n === photo.length && readFileSync(dest).equals(photo), "extractZipEntry stre
 await extractZipEntry({ path }, "site/raw.txt", join(dir, "raw.txt"));
 ok(readFileSync(join(dir, "raw.txt"), "utf8") === "stored", "and a stored one");
 await throws(() => extractZipEntry({ path }, "site/nope.png", join(dir, "nope.png")), /has no entry/, "a missing entry is refused");
+
+// archive.extract (spec/13): what it writes and what it leaves out, decided before anything is decompressed
+const pkg = zip([
+  ["imsmanifest.xml", Buffer.from("<manifest/>")],
+  ["content/index.html", Buffer.from("<p>hi</p>")],
+  ["content/img/photo.jpg", photo],
+  ["../escape.html", Buffer.from("x")],
+  ["/abs.html", Buffer.from("x")],
+  ["content/.htaccess", Buffer.from("x")],
+  ["__MACOSX/._index.html", Buffer.from("x")],
+  ["content/run.php", Buffer.from("x")],
+  ["content/shell.php.jpg", Buffer.from("x")],
+  ["content/My Image.png", Buffer.from("x")],
+  ["content\\win.html", Buffer.from("x")],
+]);
+const pkgPath = join(dir, "pkg.zip");
+writeFileSync(pkgPath, pkg);
+const plan = planZipExtract({ path: pkgPath }, "files/scorm/abc");
+ok(JSON.stringify(plan.write.map((w) => w.path)) === JSON.stringify(["files/scorm/abc/imsmanifest.xml", "files/scorm/abc/content/index.html", "files/scorm/abc/content/img/photo.jpg"]), "extract writes the package's own files under the folder");
+const why = Object.fromEntries(plan.skipped.map((s) => [s.entry, s.reason]));
+ok(/leaves the folder/.test(why["../escape.html"]) && /absolute/.test(why["/abs.html"]), "an entry that climbs out or is absolute is left out");
+ok(/dot/.test(why["content/.htaccess"]) && /dot/.test(why["__MACOSX/._index.html"]), "a dotfile is left out");
+ok(/server may run/.test(why["content/run.php"]) && /server may run/.test(why["content/shell.php.jpg"]), "a script a server may run is left out, in any position");
+ok(/character/.test(why["content/My Image.png"]) && /backslash/.test(why["content\\win.html"]), "a name a site file may not use is left out, never renamed");
+await throws(() => planZipExtract({ path: pkgPath }, "files/scorm/abc", { maxTotalBytes: 1024 }), /expands beyond 1024 bytes/, "extract refuses a package past maxTotalBytes before writing");
+
+// through the engine: needs files:write, the folder is held to the site file rules, and files land byte for byte
+const siteDir = mkdtempSync(join(tmpdir(), "hax-extract-site-"));
+const caps = [];
+const fake = {
+  site: { path: siteDir },
+  requireSite() {},
+  requireCap(p, type, action) { caps.push(`${type}:${action}`); },
+  rememberFile() {},
+};
+fake.sitePath = MemoryBackend.prototype.sitePath.bind(fake);
+const out = await MemoryBackend.prototype.extractToSite.call(fake, { id: "fx" }, { path: pkgPath }, { to: "files/scorm/abc" });
+ok(caps.includes("file:write"), "extract asks for files:write");
+ok(out.files["files/scorm/abc/content/img/photo.jpg"] === photo.length && readFileSync(join(siteDir, "files/scorm/abc/content/img/photo.jpg")).equals(photo), "extract streams each entry into the site, byte for byte");
+ok(out.skipped.length === 8 && !existsSync(join(siteDir, "files/escape.html")), "and writes nothing it left out");
+await throws(() => MemoryBackend.prototype.extractToSite.call(fake, { id: "fx" }, { path: pkgPath }, { to: "files/../x" }), /files\//, "a folder outside files/ is refused");
+await throws(() => MemoryBackend.prototype.extractToSite.call(fake, { id: "fx" }, { path: pkgPath }, { to: "files/.hidden" }), /dot/, "and a dot folder");
 
 // a zip bomb: 8 MB of zeros deflates to a few KB, far past 200:1
 const bomb = zip([["bomb.bin", Buffer.alloc(8 * 1024 * 1024)]]);
