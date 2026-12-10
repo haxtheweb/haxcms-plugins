@@ -1077,10 +1077,10 @@ export class MemoryBackend {
       exec: async (cmd, args = [], opts = {}) => backend.execFor(p, cmd, args, opts),
       // an archive is base64, a file entry from input.files ({ data } or { upload }), as spec/13 says
       archive: {
-        read: async (source, opts = {}) => readZip(zipSource(source, backend.uploads), opts),
-        list: async (source, opts = {}) => listZip(zipSource(source, backend.uploads), opts),
+        read: async (source, opts = {}) => readZip(backend.archiveSource(p, source), opts),
+        list: async (source, opts = {}) => listZip(backend.archiveSource(p, source), opts),
         // { to: "files/<folder>", match? } -> { files: { path: bytes }, skipped: [{ entry, reason }] }; needs files:write
-        extract: async (source, opts = {}) => backend.extractToSite(p, zipSource(source, backend.uploads), opts),
+        extract: async (source, opts = {}) => backend.extractToSite(p, backend.archiveSource(p, source), opts),
       },
       // call a core contract another plugin implements (a site importer hands markdown to import.file); the callee
       // runs with its own ctx and capabilities. Returns the implementer's result (or { error }).
@@ -1190,6 +1190,15 @@ export class MemoryBackend {
     mkdirSync(dirname(full), { recursive: true });
     writeFileSync(full, Buffer.isBuffer(data) ? data : Buffer.from(String(data), "base64"));
     return { path };
+  }
+  // An archive as ctx.archive takes it: base64, a file entry from input.files, or { file: "files/<path>" }, a file
+  // already in the site (an author's upload), read in place; that needs files:read and follows the site file rules.
+  archiveSource(p, source) {
+    if (source && typeof source === "object" && !Buffer.isBuffer(source) && typeof source.file === "string") {
+      this.requireCap(p, "file", "read");
+      return { path: this.sitePath(p, source.file) };
+    }
+    return zipSource(source, this.uploads);
   }
   // ctx.archive.extract (spec/13): entries of an archive written under a folder of the site's files/, each streamed
   // from the archive under the per-entry guards, so the archive never passes through the plugin. Needs files:write.
@@ -1628,6 +1637,8 @@ export class MemoryBackend {
           case "upload.path": { const path = this.uploads.get(String(a || "")); if (!path) throw new Error("the uploaded file is no longer available"); return path; }
           // ctx->archive->extract: the engine writes the site files, as it does for a Node plugin
           case "archive.extract": return ctx.archive.extract(a, b || {});
+          // ctx->archive->read/list on { file }: the engine checks files:read and the path, then PHP reads it in place
+          case "archive.file": { const src = this.archiveSource(p, { file: String(a || "") }); return src.path; }
           case "fetch": { const r = await ctx.fetch(a, b || {}); const text = await r.text(); return { status: r.status, headers: Object.fromEntries(r.headers || []), body: text }; }
           case "tx.begin": {
             // open (or join) a transaction and hold it until tx.end

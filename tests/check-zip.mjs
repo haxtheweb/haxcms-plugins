@@ -98,6 +98,13 @@ const out = await MemoryBackend.prototype.extractToSite.call(fake, { id: "fx" },
 ok(caps.includes("file:write"), "extract asks for files:write");
 ok(out.files["files/scorm/abc/content/img/photo.jpg"] === photo.length && readFileSync(join(siteDir, "files/scorm/abc/content/img/photo.jpg")).equals(photo), "extract streams each entry into the site, byte for byte");
 ok(out.skipped.length === 8 && !existsSync(join(siteDir, "files/escape.html")), "and writes nothing it left out");
+// { file }: a zip already in the site (an author's upload) is read in place, with files:read and the path rules
+writeFileSync(join(siteDir, "files", "pkg.zip"), pkg);
+fake.uploads = new Map();
+caps.length = 0;
+const src = MemoryBackend.prototype.archiveSource.call(fake, { id: "fx" }, { file: "files/pkg.zip" });
+ok(caps.includes("file:read") && src.path === join(siteDir, "files/pkg.zip") && Object.keys(listZip(src)).length === 11, "a site file is an archive source, read in place with files:read");
+await throws(() => MemoryBackend.prototype.archiveSource.call(fake, { id: "fx" }, { file: "../outside.zip" }), /files\//, "a site file source outside files/ is refused");
 await throws(() => MemoryBackend.prototype.extractToSite.call(fake, { id: "fx" }, { path: pkgPath }, { to: "files/../x" }), /files\//, "a folder outside files/ is refused");
 await throws(() => MemoryBackend.prototype.extractToSite.call(fake, { id: "fx" }, { path: pkgPath }, { to: "files/.hidden" }), /dot/, "and a dot folder");
 
