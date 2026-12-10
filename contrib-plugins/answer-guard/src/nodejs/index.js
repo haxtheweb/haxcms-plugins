@@ -46,9 +46,12 @@ export const tagsFrom = (settings) => String(settings.elements || "multiple-choi
 export const scan = (html, tags, strip) => {
   const keys = {};
   if (!tags.length) return { content: String(html || ""), keys };
-  const re = new RegExp(`<(${tags.join("|")})\\b([^>]*)>([\\s\\S]*?)<\\/\\1\\s*>`, "gi");
+  // A tag's attributes may hold < and > inside quotes (HTML serializers, haxcms-php's storage among them, only escape &
+  // and " in attribute values). Every tag match here skips quoted strings instead of stopping at the first >, so no part
+  // of an input (and its answer) is left outside the match and served unstripped.
+  const re = new RegExp(`<(${tags.join("|")})\\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\\s\\S]*?)<\\/\\1\\s*>`, "gi");
   const content = String(html || "").replace(re, (whole, tag, attrs, inner) => {
-    const inputs = [...inner.matchAll(/<input\b([^>]*)>/gi)];
+    const inputs = [...inner.matchAll(/<input\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)];
     if (!inputs.length) return whole;
     const choices = inputs.map((m) => {
       const c = { label: norm(attr(m[1], "value") ?? ""), correct: inputCorrect(m[1]) };
@@ -58,14 +61,14 @@ export const scan = (html, tags, strip) => {
       if (unsel !== null) c.unselected = unsel;
       return c;
     });
-    const text = norm(decode(inner.replace(/<input\b[^>]*>/gi, " ").replace(/<[^>]*>/g, " ")));
+    const text = norm(decode(inner.replace(/<input\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi, " ").replace(/<(?:[^>"']|"[^"]*"|'[^']*')*>/g, " ")));
     const authored = attr(attrs, "id") || attr(attrs, "resource");
     let key = authored ? authored.replace(/[^A-Za-z0-9_.:-]/g, "").slice(0, 200) : "";
     if (!key) key = `fp-${createHash("sha256").update(`${tag.toLowerCase()}\n${text}\n${choices.map((c) => c.label).join("\n")}`).digest("hex").slice(0, 16)}`;
     for (let n = 2, base = key; keys[key]; n++) key = `${base}-${n}`;
     keys[key] = { tag: tag.toLowerCase(), choices };
     if (!strip) return whole;
-    const cleaned = inner.replace(/<input\b[^>]*>/gi, (t) => stripInput(t));
+    const cleaned = inner.replace(/<input\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi, (t) => stripInput(t));
     return `<${tag}${attrs} data-answer-guard-key="${esc(key)}">${cleaned}</${tag}>`;
   });
   return { content, keys };

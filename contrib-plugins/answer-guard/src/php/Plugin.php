@@ -43,10 +43,13 @@ class AnswerGuardPlugin {
     $keys = [];
     $html = (string) $html;
     if (!$tags) { return ['content' => $html, 'keys' => $keys]; }
-    $re = '/<(' . implode('|', $tags) . ')\b([^>]*)>([\s\S]*?)<\/\1\s*>/i';
+    // A tag's attributes may hold < and > inside quotes (HTML serializers, haxcms-php's storage among them, only escape &
+    // and " in attribute values). Every tag match here skips quoted strings instead of stopping at the first >, so no part
+    // of an input (and its answer) is left outside the match and served unstripped.
+    $re = '/<(' . implode('|', $tags) . ')\b((?:[^>"\']|"[^"]*"|\'[^\']*\')*)>([\s\S]*?)<\/\1\s*>/i';
     $content = preg_replace_callback($re, function ($mm) use (&$keys, $strip) {
       list($whole, $tag, $attrs, $inner) = $mm;
-      preg_match_all('/<input\b([^>]*)>/i', $inner, $inputs, PREG_SET_ORDER);
+      preg_match_all('/<input\b((?:[^>"\']|"[^"]*"|\'[^\']*\')*)>/i', $inner, $inputs, PREG_SET_ORDER);
       if (!$inputs) { return $whole; }
       $choices = [];
       foreach ($inputs as $in) {
@@ -58,7 +61,7 @@ class AnswerGuardPlugin {
         if ($unsel !== null) { $c['unselected'] = $unsel; }
         $choices[] = $c;
       }
-      $text = $this->norm($this->decode(preg_replace('/<[^>]*>/', ' ', preg_replace('/<input\b[^>]*>/i', ' ', $inner))));
+      $text = $this->norm($this->decode(preg_replace('/<(?:[^>"\']|"[^"]*"|\'[^\']*\')*>/', ' ', preg_replace('/<input\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>/i', ' ', $inner))));
       $authored = $this->attr($attrs, 'id');
       if ($authored === null || $authored === '') { $authored = $this->attr($attrs, 'resource'); }
       $key = ($authored !== null && $authored !== '') ? substr(preg_replace('/[^A-Za-z0-9_.:-]/', '', $authored), 0, 200) : '';
@@ -70,7 +73,7 @@ class AnswerGuardPlugin {
       for ($n = 2; isset($keys[$key]); $n++) { $key = $base . '-' . $n; }
       $keys[$key] = ['tag' => strtolower($tag), 'choices' => $choices];
       if (!$strip) { return $whole; }
-      $cleaned = preg_replace_callback('/<input\b[^>]*>/i', function ($t) { return $this->stripInput($t[0]); }, $inner);
+      $cleaned = preg_replace_callback('/<input\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>/i', function ($t) { return $this->stripInput($t[0]); }, $inner);
       return '<' . $tag . $attrs . ' data-answer-guard-key="' . $this->escAttr($key) . '">' . $cleaned . '</' . $tag . '>';
     }, $html);
     return ['content' => $content, 'keys' => $keys];

@@ -120,3 +120,16 @@
         expect: { body: { removed: 2 } }
       - exportUser: u2
         expect: { body: {} }
+- id: answer-guard-008
+  title: "a > inside a quoted attribute does not let an answer through"
+  hook: render.before.content
+  given: "a private site and a question whose choices have values with > in them, stored the way an HTML serializer writes them"
+  when: "the page is rendered live"
+  then: "data-correct is gone from every choice and both labels stay"
+  run:
+    settings: { protect: auto, elements: multiple-choice, blockUntrusted: true, minAnswerMs: 1500, honorPrompt: "I am answering myself." }
+    records: { site: { license: "", metadata: { plugins: {} } } }
+    steps:
+      - save: { type: page, record: { id: p1, title: Quiz, content: '<multiple-choice id="q1" title="Compare"><input type="checkbox" value="2 > 1" data-correct="true"><input type="checkbox" value="1 > 2"></multiple-choice>' } }
+      - render: { page: { id: p1, content: '<multiple-choice id="q1" title="Compare"><input type="checkbox" value="2 > 1" data-correct="true"><input type="checkbox" value="1 > 2"></multiple-choice>' } }
+        expect: { contains: ['value="2 > 1"', 'value="1 > 2"', 'data-answer-guard-key="q1"'], notContains: [data-correct] }
