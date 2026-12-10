@@ -31,6 +31,10 @@ await backend.disable("example");
 const off = backend.frontEnd(base);
 ok(Object.keys(off.autoloader).length === 0 && off.apps.length === 0 && off.merlin.length === 0, "a disabled plugin adds no blocks, apps or Merlin options");
 ok(off.registry["awesome-explosion"] === asset("awesome-explosion.js"), "but its elements stay in the registry, so placed blocks keep rendering");
+const sys = new MemoryBackend({ site: null });
+await sys.load([join(root, "conformance", "reference", "example")], { enabled: ["example"], settings: { example: { greeting: "hi" } } });
+const sfe = sys.frontEnd("https://haxcms.example.edu/");
+ok(sfe.merlin.find((m) => m.program && m.program.kind === "module").program.module === "https://haxcms.example.edu/system/api/v1/plugins/example/assets/explode-program.js", "the system engine serves plugin files under system/api");
 let threw = false;
 try { backend.frontEnd("javascript:alert(1)"); } catch { threw = true; }
 ok(threw, "a base URL that is not http(s) is refused");

@@ -1271,13 +1271,17 @@ export class MemoryBackend {
    * `stax` into the appstore, `registry` into the site's wc-registry.json, `merlin` and `admin` into the site
    * contributions. Blocks, apps, stax, Merlin and admin elements come from active plugins only; `registry` keeps every
    * installed plugin's elements, so blocks already placed keep rendering after their plugin is turned off.
-   * `siteToken` is added as the X-HAXCMS-Site-Token header of apps whose connection points at their own routes.
+   * `siteToken` is added as the X-HAXCMS-Site-Token header of apps whose connection points at their own routes. On the
+   * system engine (`scope: "system"`, the default with no site) files are under system/api/ and `baseUrl` is the
+   * HAXcms root.
    */
-  frontEnd(baseUrl, { siteToken = "" } = {}) {
+  frontEnd(baseUrl, { siteToken = "", scope = this.site ? "site" : "system" } = {}) {
     const base = new URL(String(baseUrl || ""));
     if (!/^https?:$/.test(base.protocol)) throw new Error("frontEnd needs an http(s) base URL");
     const root = base.href.replace(/\/?$/, "/");
-    const fileUrl = (p, path) => (String(path).startsWith("frontend/dist/") ? root + this.assetUrl(p, path) : path);
+    // the system engine (the dashboard, no site) serves the same assets under its own namespace (spec/07 8.2)
+    const api = scope === "system" ? "system/api/" : "x/api/";
+    const fileUrl = (p, path) => (String(path).startsWith("frontend/dist/") ? root + api + this.assetUrl(p, path).slice("x/api/".length) : path);
     const active = this.plugins.filter((x) => x.status === "active");
     const registryFiles = (p, name) => {
       const d = join(p.dir, "registries", name);
