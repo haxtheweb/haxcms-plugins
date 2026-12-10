@@ -251,3 +251,16 @@
         expect: { status: 200 }
       - call: { operation: quickPollList }
         expect: { body: { items: [{ question: "Tom & Jerry?", options: [{ id: c-bc4fc540, label: "A <b>", count: 0 }, { id: c-f7b905c7, label: B two, count: 1, percent: 100 }] }] } }
+- id: quick-poll-013
+  title: "a < or > inside a quoted attribute does not end the tag"
+  operation: quickPollList
+  given: "a poll stored the way an HTML serializer writes it, with a raw < and > inside option and question values"
+  when: "a visitor votes and an editor lists results"
+  then: "every option keeps its full label and the vote counts"
+  run:
+    records: { page: [{ id: p4, title: Compare, content: '<quick-poll question="Is 2 > 1?"><input value="A <b>"><input value="1 < 2"></quick-poll>' }] }
+    steps:
+      - call: { operation: quickPollVote, credentials: none, query: { pageId: p4 }, body: { activityId: "x#quick-poll-22bc0ae3", choice: c-f2f7452e, voter: 0123456789abcdef0123456789abcdef } }
+        expect: { status: 200 }
+      - call: { operation: quickPollList }
+        expect: { body: { items: [{ question: "Is 2 > 1?", options: [{ id: c-bc4fc540, label: "A <b>", count: 0 }, { id: c-f2f7452e, label: "1 < 2", count: 1, percent: 100 }] }] } }

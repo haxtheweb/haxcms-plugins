@@ -10,10 +10,12 @@ class QuickPollPlugin {
   const LATEST_ZONE = 43200000; // a closing time with no zone has passed everywhere 12 hours after it passed in UTC
   const ROUTE = 'x/api/v1/plugins/quick-poll/votes';
   const MODES = ['after', 'closed', 'never'];
-  const POLL_RE = '/<quick-poll\b([^>]*)>([\s\S]*?)<\/quick-poll\s*>/i';
-  const OPEN_RE = '/<quick-poll\b([^>]*)>/i';
+  // A tag's attributes may hold < and > inside quotes: HTML serializers (haxcms-php's storage among them) only escape
+  // & and " in attribute values, so the attribute part skips over quoted strings instead of stopping at the first >.
+  const POLL_RE = '/<quick-poll\b((?:[^>"\']|"[^"]*"|\'[^\']*\')*)>([\s\S]*?)<\/quick-poll\s*>/i';
+  const OPEN_RE = '/<quick-poll\b((?:[^>"\']|"[^"]*"|\'[^\']*\')*)>/i';
   const ATTR_RE = '/([^\s="\'<>\/]+)(?:\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'=<>`]+)))?/';
-  const INPUT_RE = '/<input\b([^>]*)>/i';
+  const INPUT_RE = '/<input\b((?:[^>"\']|"[^"]*"|\'[^\']*\')*)>/i';
   const ENTITY_RE = '/&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|amp|lt|gt|quot|apos|nbsp);/';
   const SPACE_RE = '/[\t\n\x{0B}\f\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]+/u';
   const CLOSES_RE = '/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})?)?$/D';

@@ -10,10 +10,12 @@ const HOUR = 3600000;
 const LATEST_ZONE = 12 * HOUR; // a closing time with no zone has passed everywhere 12 hours after it passed in UTC
 const ROUTE = "x/api/v1/plugins/quick-poll/votes";
 const MODES = ["after", "closed", "never"];
-const POLL_RE = /<quick-poll\b([^>]*)>([\s\S]*?)<\/quick-poll\s*>/gi;
-const OPEN_RE = /<quick-poll\b([^>]*)>/gi;
+// A tag's attributes may hold < and > inside quotes: HTML serializers (haxcms-php's storage among them) only escape
+// & and " in attribute values, so the attribute part skips over quoted strings instead of stopping at the first >.
+const POLL_RE = /<quick-poll\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/quick-poll\s*>/gi;
+const OPEN_RE = /<quick-poll\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi;
 const ATTR_RE = /([^\s="'<>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
-const INPUT_RE = /<input\b([^>]*)>/gi;
+const INPUT_RE = /<input\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi;
 const ENTITY_RE = /&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|amp|lt|gt|quot|apos|nbsp);/g;
 const SPACE_RE = /[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+/g;
 const CLOSES_RE = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})?)?$/;
