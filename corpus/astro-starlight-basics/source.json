@@ -1,0 +1,11 @@
+{
+  "importer": "importer-astro",
+  "what": "Starlight's basics starter, the site npm create astro -- --template starlight makes",
+  "repo": "https://github.com/withastro/starlight",
+  "commit": "73546e71013866867be763b625b08146cb7a0896",
+  "path": "examples/basics",
+  "license": "MIT",
+  "placeholders": [
+    "examples/basics/src/assets/houston.webp"
+  ]
+}

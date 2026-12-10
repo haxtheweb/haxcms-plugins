@@ -1,0 +1,65 @@
+{
+  "title": "latex",
+  "items": [
+    {
+      "id": "item-1",
+      "title": "Example Module",
+      "slug": "example-module",
+      "parent": null,
+      "order": 0,
+      "content": ""
+    },
+    {
+      "id": "item-2",
+      "title": "Page 1",
+      "slug": "page-1",
+      "parent": "item-1",
+      "order": 1,
+      "content": "<p>This is a test</p>\n\n<ul>\n<li>\\(f(10)\\)</li>\n<li>\\(f(10) - 1\\)</li>\n<li>\\(f(10 - 1)\\)</li>\n<li>\\(f(5) - f(4)\\)</li>\n<li>\\({z}_{score\\ for\\ my\\ height}\\ =\\ \\frac{\\ \\ \\ \\ \\ \\ \\ -\\ \\ \\ \\ \\ \\ \\ \\ }{\\ }\\)</li>\n</ul>",
+      "metadata": {
+        "published": false
+      }
+    },
+    {
+      "id": "item-3",
+      "title": "Page 2",
+      "slug": "page-2",
+      "parent": "item-1",
+      "order": 2,
+      "content": "<p>Other Example</p>\n\n<div>\nWhen \\(a \\ne 0\\), there are two solutions to \\(ax^2 + bx + c = 0\\) and they are\n$$x = {-b \\pm \\sqrt{b^2-4ac} \\over 2a}.$$\n</div>",
+      "metadata": {
+        "published": false
+      }
+    }
+  ],
+  "site": {
+    "description": "LaTeX Equations"
+  },
+  "stats": {
+    "flavor": "canvas",
+    "version": "1.1.0",
+    "kinds": {
+      "syllabus": 0,
+      "page": 2,
+      "assignment": 0,
+      "discussion": 0,
+      "quiz": 0,
+      "link": 0
+    },
+    "files": 0,
+    "links": {
+      "pages": 0,
+      "files": 0,
+      "unresolved": 0,
+      "missingFiles": 0
+    },
+    "questions": {
+      "converted": 0,
+      "unconverted": {}
+    },
+    "skipped": {
+      "lti": 0,
+      "announcement": 0
+    }
+  }
+}
