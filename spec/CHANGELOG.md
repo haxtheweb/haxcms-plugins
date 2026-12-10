@@ -15,7 +15,7 @@ Entry format:
 - Initial draft. No upgrade recipes needed yet.
 
 ### Plugin elements come from a second registry (0.1.0 draft)
-- Change: spec/07 8.3. Plugin elements no longer go into core's `wc-registry.json` response. That only worked where the backend serves the file; haxcms-php sites serve it as a symlink. A second registry now answers them: `GET /x/api/v1/plugins/elements.json` is public, returns `frontEnd().registry`, and returns `{}` when there are none. The page shell names it in `<meta name="hax-plugin-registry">`, and `wc-autoload` merges it after the built-in registry, with built-in tags winning. spec/05 reserves `elements.json` under `/v1/plugins/`.
+- Change: spec/07 8.3. Plugin elements no longer go into core's `wc-registry.json` response. That only worked where the backend serves the file; haxcms-php sites serve it as a symlink. A second registry now answers them: `GET /x/api/v1/plugins/elements.json` is public, returns `frontEnd().registry`, and returns `{}` when there are none. The page shell names it in `<meta name="hax-plugin-registry">`, and `wc-autoload` merges it after the built-in registry, with built-in tags winning. Plugin blocks in the appstore are no longer filtered by `enabledBlocks`: the core block chooser lists core blocks only, so the plugin being on is what turns its blocks on. spec/05 reserves `elements.json` under `/v1/plugins/`.
 - Upgrade recipe: nothing for a plugin. A backend serves the route (no credentials, `Cache-Control: no-cache`) and adds the meta tag to the page shell when the site's registry is not empty; it stops merging plugin elements into `wc-registry.json`.
 - Fixture: tests/check-front-end.mjs (unchanged: `registry` is what the route answers).
 
