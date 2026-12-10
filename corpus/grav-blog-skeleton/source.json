@@ -1,0 +1,20 @@
+{
+  "importer": "importer-grav",
+  "what": "Grav's Blog Site skeleton: a user folder with a modular home page, a blog of items and sidebar modules",
+  "repo": "https://github.com/getgrav/grav-skeleton-blog-site",
+  "commit": "cc7dbdbe29c4c45b0e9b0c22b192128af135ca7d",
+  "path": "",
+  "license": "MIT",
+  "placeholders": [
+    "pages/01.blog/classic-modern-architecture/unsplash-luca-bravo.jpg",
+    "pages/01.blog/focus-and-blur/unsplash-focus.jpg",
+    "pages/01.blog/hero-classes/unsplash-overcast-mountains.jpg",
+    "pages/01.blog/london-at-night/unsplash-london-night.jpg",
+    "pages/01.blog/london-at-night/unsplash-xbrunel-johnson.jpg",
+    "pages/01.blog/mountain.jpg",
+    "pages/01.blog/text-typography/unsplash-text.jpg",
+    "pages/01.blog/the-urban-jungle/unsplash-sidney-perry.jpg",
+    "screenshot.jpg",
+    "thumbnail.jpg"
+  ]
+}

@@ -130,26 +130,82 @@ class PluginTestAssets {
 }
 
 class PluginTestArchive {
-  public function read($b64, $opts = []) {
-    $bin = base64_decode((string) $b64, true);
-    if ($bin === false || substr($bin, 0, 4) !== "PK\x03\x04") { throw new Exception('not a zip archive'); }
-    $max = $opts['maxEntries'] ?? 5000; $maxBytes = $opts['maxBytes'] ?? 100 * 1024 * 1024; $match = '/' . str_replace('/', '\/', $opts['match'] ?? '.*') . '/';
-    $tmp = tempnam(sys_get_temp_dir(), 'hxz'); file_put_contents($tmp, $bin);
+  public $siteDir = null;
+  const MAX_ENTRY_BYTES = 1073741824;
+  const MAX_RATIO = 200;
+  const RATIO_FLOOR = 1048576;
+  // an archive is base64, a file entry from input.files ([name, data] or [name, upload]), or a path on disk
+  private function open($source, $opts) {
+    $tmp = null;
+    if (is_array($source) && isset($source['file']) && is_string($source['file'])) {
+      // a site file: a unit test points $siteDir at a folder holding it (the engine's path rules run in the cases)
+      if ($this->siteDir === null) { throw new Exception('set $ctx->archive->siteDir to read a site file in this test'); }
+      $path = rtrim($this->siteDir, '/') . '/' . ltrim($source['file'], '/');
+    } elseif (is_array($source) && isset($source['upload']) && is_string($source['upload']) && $source['upload'] !== '') {
+      $path = (function () { throw new Exception('the uploaded file is no longer available'); })();
+    } elseif (is_array($source) && isset($source['path']) && is_string($source['path'])) {
+      $path = $source['path'];
+    } else {
+      $bin = base64_decode((string) (is_array($source) ? ($source['data'] ?? '') : $source), true);
+      if ($bin === false || substr($bin, 0, 4) !== "PK\x03\x04") { throw new Exception('not a zip archive'); }
+      $tmp = tempnam(sys_get_temp_dir(), 'hxz'); file_put_contents($tmp, $bin);
+      $path = $tmp;
+    }
+    $h = @fopen($path, 'rb');
+    $sig = $h ? fread($h, 4) : '';
+    if ($h) { fclose($h); }
+    if ($sig !== "PK\x03\x04") { if ($tmp) { @unlink($tmp); } throw new Exception('not a zip archive'); }
     $z = new ZipArchive();
+    if ($z->open($path) !== true) { if ($tmp) { @unlink($tmp); } throw new Exception('zip archive has no central directory'); }
+    $max = $opts['maxEntries'] ?? 5000;
+    if ($z->numFiles > $max) { $z->close(); if ($tmp) { @unlink($tmp); } throw new Exception("zip archive has {$z->numFiles} entries (limit $max)"); }
+    return [$z, $tmp];
+  }
+  private static function guard($st, $opts) {
+    $maxEntry = $opts['maxEntryBytes'] ?? self::MAX_ENTRY_BYTES; $ratio = $opts['maxRatio'] ?? self::MAX_RATIO;
+    if ($st['size'] > $maxEntry) { throw new Exception("zip entry {$st['name']} expands beyond $maxEntry bytes"); }
+    if ($st['size'] > self::RATIO_FLOOR && $st['size'] > $st['comp_size'] * $ratio) { throw new Exception("zip entry {$st['name']} expands more than $ratio times; refused as a zip bomb"); }
+  }
+  public function read($source, $opts = []) {
+    list($z, $tmp) = $this->open($source, $opts);
+    $maxBytes = $opts['maxBytes'] ?? 100 * 1024 * 1024; $match = '/' . str_replace('/', '\/', $opts['match'] ?? '.*') . '/';
     try {
-      if ($z->open($tmp) !== true) { throw new Exception('zip archive has no central directory'); }
-      if ($z->numFiles > $max) { throw new Exception("zip archive has {$z->numFiles} entries (limit $max)"); }
       $out = []; $total = 0;
       for ($i = 0; $i < $z->numFiles; $i++) {
         $st = $z->statIndex($i); $name = $st['name'];
         if (substr($name, -1) === '/' || !preg_match($match, $name)) { continue; }
+        self::guard($st, $opts);
         $total += $st['size'];
         if ($total > $maxBytes) { throw new Exception("zip archive expands beyond $maxBytes bytes"); }
         $data = $z->getFromIndex($i);
         $out[$name] = !empty($opts['binary']) ? base64_encode($data) : $data;
       }
       return $out;
-    } finally { $z->close(); @unlink($tmp); }
+    } finally { $z->close(); if ($tmp) { @unlink($tmp); } }
+  }
+  // records what would be written under opts['to'] (entry => expanded size); a test reads $extracts. The path rules
+  // and guards are the engine's, run in the plugin's executable cases.
+  public $extracts = [];
+  public function extract($source, $opts = []) {
+    $to = rtrim(ltrim((string) ($opts['to'] ?? ''), '/'), '/');
+    $files = [];
+    foreach ($this->list($source, $opts) as $name => $size) { $files["$to/$name"] = $size; }
+    $this->extracts[] = ['to' => $to, 'files' => $files];
+    return ['files' => $files, 'skipped' => []];
+  }
+  // names and expanded sizes only; nothing is decompressed
+  public function list($source, $opts = []) {
+    list($z, $tmp) = $this->open($source, $opts);
+    $match = '/' . str_replace('/', '\/', $opts['match'] ?? '.*') . '/';
+    try {
+      $out = [];
+      for ($i = 0; $i < $z->numFiles; $i++) {
+        $st = $z->statIndex($i); $name = $st['name'];
+        if (substr($name, -1) === '/' || !preg_match($match, $name)) { continue; }
+        $out[$name] = $st['size'];
+      }
+      return $out;
+    } finally { $z->close(); if ($tmp) { @unlink($tmp); } }
   }
 }
 
