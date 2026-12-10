@@ -1,0 +1,79 @@
+{
+  "title": "Your awesome title",
+  "items": [
+    {
+      "id": "item-1",
+      "title": "Your awesome title",
+      "slug": "your-awesome-title",
+      "parent": null,
+      "order": 0,
+      "indent": 0,
+      "content": "<p></p>",
+      "metadata": {
+        "sourceType": "jekyll",
+        "jekyll": {
+          "path": "my-site/index.markdown",
+          "kind": "page"
+        }
+      }
+    },
+    {
+      "id": "item-2",
+      "title": "About",
+      "slug": "about",
+      "parent": null,
+      "order": 1,
+      "indent": 0,
+      "content": "<p>This is the base Jekyll theme. You can find out more info about customizing your Jekyll theme, as well as basic Jekyll usage documentation at <a href=\"https://jekyllrb.com/\">jekyllrb.com</a></p>\n<p>You can find the source code for Minima at GitHub:\n<a href=\"https://github.com/jekyll\">jekyll</a> /\n<a href=\"https://github.com/jekyll/minima\">minima</a></p>\n<p>You can find the source code for Jekyll at GitHub:\n<a href=\"https://github.com/jekyll\">jekyll</a> /\n<a href=\"https://github.com/jekyll/jekyll\">jekyll</a></p>",
+      "metadata": {
+        "sourceType": "jekyll",
+        "jekyll": {
+          "path": "my-site/about.markdown",
+          "kind": "page"
+        }
+      }
+    },
+    {
+      "id": "item-3",
+      "title": "Posts",
+      "slug": "posts",
+      "parent": null,
+      "order": 2,
+      "indent": 0,
+      "content": "<p></p>",
+      "metadata": {
+        "sourceType": "jekyll",
+        "jekyll": {
+          "kind": "posts"
+        }
+      }
+    },
+    {
+      "id": "item-4",
+      "title": "Welcome to Jekyll!",
+      "slug": "posts/welcome-to-jekyll",
+      "parent": "item-3",
+      "order": 0,
+      "indent": 1,
+      "content": "<p>You’ll find this post in your <code>_posts</code> directory. Go ahead and edit it and re-build the site to see your changes. You can rebuild the site in many different ways, but the most common way is to run <code>jekyll serve</code>, which launches a web server and auto-regenerates your site when a file is updated.</p>\n<p>Jekyll requires blog post files to be named according to the following format:</p>\n<p><code>YEAR-MONTH-DAY-title.MARKUP</code></p>\n<p>Where <code>YEAR</code> is a four-digit number, <code>MONTH</code> and <code>DAY</code> are both two-digit numbers, and <code>MARKUP</code> is the file extension representing the format used in the file. After that, include the necessary front matter. Take a look at the source for this post to get an idea about how it works.</p>\n<p>Jekyll also offers powerful support for code snippets:</p>\n<pre><code class=\"language-ruby\">def print_hi(name)\n  puts &quot;Hi, #{name}&quot;\nend\nprint_hi('Tom')\n#=&gt; prints 'Hi, Tom' to STDOUT.\n</code></pre>\n<p>Check out the <a href=\"https://jekyllrb.com/docs/home\">Jekyll docs</a> for more info on how to get the most out of Jekyll. File all bugs/feature requests at <a href=\"https://github.com/jekyll/jekyll\">Jekyll’s GitHub repo</a>. If you have questions, you can ask them on <a href=\"https://talk.jekyllrb.com/\">Jekyll Talk</a>.</p>",
+      "metadata": {
+        "sourceType": "jekyll",
+        "jekyll": {
+          "path": "my-site/_posts/2026-01-15-welcome-to-jekyll.markdown",
+          "kind": "post"
+        },
+        "created": 1768485600
+      }
+    }
+  ],
+  "files": [],
+  "site": {
+    "description": "Write an awesome description for your new site here. You can edit this line in _config.yml. It will appear in your document head meta (for Google search results) and in your feed.xml site description."
+  },
+  "stats": {
+    "pages": 4,
+    "posts": 1,
+    "media": 0,
+    "drafts": 0
+  }
+}

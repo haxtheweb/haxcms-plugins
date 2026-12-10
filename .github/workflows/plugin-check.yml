@@ -11,6 +11,8 @@ name: plugin-check
 #             dark mode, reduced motion
 #   live      a real haxcms-nodejs server with the plugin installed: plugin
 #             list, contributions, its GET routes, a real page save
+#   corpus    the importers on real sites from their own ecosystems (corpus/,
+#             golden snapshots, Node and PHP with parity; corpus/README.md)
 #
 # The live job runs against haxcms-nodejs's plugin platform branch
 # (HAXCMS_NODEJS_REF; main, where the engine landed in haxcms-nodejs#406), with
@@ -67,6 +69,8 @@ jobs:
         run: node harness/check/self-test.mjs
       - name: Check every plugin
         run: node harness/check/run.mjs
+      - name: Golden import snapshots (corpus/, real sites, Node and PHP with parity)
+        run: node corpus/run.mjs
 
   php:
     # The PHP side of every plugin on the other PHP versions haxcms-php supports: the executable cases in the
@@ -107,6 +111,8 @@ jobs:
         run: node harness/check/run.mjs --only cases,php
       - name: Conformance cases with the fixtures' PHP code (reference engine, PHP bridge)
         run: node conformance/run.mjs --runtime php
+      - name: Golden import snapshots (corpus/, real sites, Node and PHP with parity)
+        run: node corpus/run.mjs
 
   live:
     name: "hax-plugin-check live (real haxcms-nodejs)"
