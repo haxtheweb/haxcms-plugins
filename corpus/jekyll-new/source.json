@@ -1,0 +1,20 @@
+{
+  "importer": "importer-jekyll",
+  "what": "the site jekyll new makes (lib/site_template, with its welcome post rendered as jekyll new renders it)",
+  "repo": "https://github.com/jekyll/jekyll",
+  "commit": "97c3bdc822df9d5bea4c269b29a28de5a5e29d70",
+  "path": "lib/site_template",
+  "license": "MIT",
+  "render": {
+    "lib/site_template/_posts/0000-00-00-welcome-to-jekyll.markdown.erb": {
+      "as": "lib/site_template/_posts/2026-01-15-welcome-to-jekyll.markdown",
+      "replace": {
+        "<%= Time.now.strftime('%Y-%m-%d %H:%M:%S %z') %>": "2026-01-15 09:00:00 -0500"
+      }
+    }
+  },
+  "rename": {
+    "lib/site_template": "my-site"
+  },
+  "placeholders": []
+}

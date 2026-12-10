@@ -64,6 +64,7 @@ const broken = [
   ["schedule handler missing from an entry", (d) => writeFileSync(join(d, "plugin.yaml"), readFileSync(join(d, "plugin.yaml"), "utf8").replace("handler: tidy", "handler: sweep"))],
   ["detached hook where the caller waits", (d) => writeFileSync(join(d, "plugin.yaml"), readFileSync(join(d, "plugin.yaml"), "utf8").replace("  - name: rest.after.request\n", "  - name: rest.after.request\n    detached: true\n"))],
   ["trace on a hook other than transaction.after.end", (d) => writeFileSync(join(d, "plugin.yaml"), readFileSync(join(d, "plugin.yaml"), "utf8").replace("  - name: rest.after.request\n", "  - name: rest.after.request\n    trace: true\n"))],
+  ["traceSetting without trace: true", (d) => writeFileSync(join(d, "plugin.yaml"), readFileSync(join(d, "plugin.yaml"), "utf8").replace("  - name: rest.after.request\n", "  - name: rest.after.request\n    traceSetting: traces\n"))],
   ["alias pointing at an unknown hook", (d) => writeFileSync(join(d, "config/hooks.yaml"), readFileSync(join(d, "config/hooks.yaml"), "utf8").replace("{ hook: entity.before.update, entities: [awesomeFile] }", "{ hook: entity.before.nope }"))],
   ["defined hook outside the plugin namespace", (d) => writeFileSync(join(d, "config/hooks.yaml"), readFileSync(join(d, "config/hooks.yaml"), "utf8").replace("name: example.after.explode", "name: other.after.explode"))],
   ["dashboard contribution calling an unknown operation", (d) => writeFileSync(join(d, "registries/dashboard/explosions.yaml"), readFileSync(join(d, "registries/dashboard/explosions.yaml"), "utf8").replace("operation: exampleListExplosions", "operation: exampleNope"))],
@@ -86,6 +87,22 @@ for (const [label, mutate] of broken) {
   mutate(dir);
   const r = run(dir);
   check(r.status === 1, `validator rejects: ${label}`, r.stdout.slice(0, 200));
+  rmSync(tmp, { recursive: true, force: true });
+}
+// 4. --strict fails on warnings (the author's to fix) and never on notes (what a derived tag already discloses, or
+// what could not be checked here): a plugin that uses a feature as the spec designed it passes
+const strictCases = [
+  ["a single runtime is a note (derived tag single-runtime)", false, (d) => { writeFileSync(join(d, "plugin.yaml"), readFileSync(join(d, "plugin.yaml"), "utf8").replace(/^runtimes: .*$/m, "runtimes: [nodejs]").replace(/^  php: .*\n/m, "")); rmSync(join(d, "src/php"), { recursive: true }); rmSync(join(d, "tests/php"), { recursive: true, force: true }); }],
+  ["an unknown category is a warning", true, (d) => writeFileSync(join(d, "plugin.yaml"), readFileSync(join(d, "plugin.yaml"), "utf8").replace(/^category: \S+/m, "category: integrations"))],
+];
+for (const [label, failsStrict, mutate] of strictCases) {
+  const tmp = mkdtempSync(join(tmpdir(), "plugin-"));
+  const dir = join(tmp, "example");
+  cpSync(ex, dir, { recursive: true });
+  mutate(dir);
+  const r = spawnSync(process.execPath, [validator, "--json", "--strict", dir], { encoding: "utf8" });
+  const report = JSON.parse(r.stdout)[0];
+  check(report.errors.length === 0 && r.status === (failsStrict ? 1 : 0) && (failsStrict ? report.warnings.length > 0 : report.warnings.length === 0 && report.notes.length > 0), `--strict: ${label}`, JSON.stringify({ status: r.status, errors: report.errors, warnings: report.warnings, notes: report.notes }).slice(0, 400));
   rmSync(tmp, { recursive: true, force: true });
 }
 if (failures) { console.error(`${failures} failure(s)`); process.exit(1); }
