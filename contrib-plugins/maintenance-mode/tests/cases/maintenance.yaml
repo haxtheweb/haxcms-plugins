@@ -16,16 +16,15 @@
 - id: maintenance-mode-002
   title: "other plugins' operations answer 503 for non-admins"
   hook: rest.before.request
-  given: "maintenance on; comments installed"
-  when: "an editor posts a comment"
+  given: "maintenance on; another plugin with a route installed (log)"
+  when: "an editor calls that plugin's operation"
   then: "503"
   run:
-    with: [contrib-plugins/comments]
+    with: [core-plugins/log]
     settings: { on: true }
-    records: { page: [{ id: p1, title: One, content: "" }] }
     steps:
       - asUser: { id: u2, name: ed, displayName: Ed, roles: [editor], avatar: null }
-      - call: { operation: commentsCreate, params: { pageId: p1 }, body: { body: hi } }
+      - call: { operation: logList }
         expect: { status: 503, message: "maintenance in progress" }
 - id: maintenance-mode-003
   title: "scheduled jobs are skipped"
