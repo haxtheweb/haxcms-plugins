@@ -13,7 +13,7 @@ Speed bumps against automated answering of question blocks on private course sit
 - Node and PHP must produce identical output, including the fingerprint keys.
 
 ## Build, test, validate
-`hax plugin validate`; `node harness/run-cases.mjs contrib-plugins/answer-guard`.
+`hax plugin validate`; `node harness/run-cases.mjs optional-plugins/answer-guard`.
 
 ## Diagnose
 - Answers still visible: the site has an open license and `protect` is `auto`; or the page was loaded from its raw file (see README, not done here).
