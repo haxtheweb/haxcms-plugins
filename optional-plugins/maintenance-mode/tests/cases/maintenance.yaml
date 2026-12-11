@@ -20,7 +20,7 @@
   when: "an editor calls that plugin's operation"
   then: "503"
   run:
-    with: [core-plugins/log]
+    with: [optional-plugins/log]
     settings: { on: true }
     steps:
       - asUser: { id: u2, name: ed, displayName: Ed, roles: [editor], avatar: null }
