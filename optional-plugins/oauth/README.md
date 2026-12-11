@@ -2,7 +2,7 @@
 
 Lets other apps act for a person with tokens that person approves, instead of their password. HAXcms becomes an OAuth 2.1 authorization server: authorization code with PKCE (S256 only), short access tokens, rotating refresh tokens, audience-bound tokens (RFC 8707), revocation (RFC 7009), and, if you turn it on, dynamic client registration (RFC 7591). Off until you enable it, and it needs the **Issuer URL** setting (this HAXcms's public address) before it does anything.
 
-It is not tied to any one app. A plugin that accepts its tokens implements the `oauth.resource` contract this plugin defines: it names its audience URL and scopes (what the consent screen shows) and decides, call by call, what a token may do. MCP is the first (`contrib-plugins/mcp`), and it requires this plugin.
+It is not tied to any one app. A plugin that accepts its tokens implements the `oauth.resource` contract this plugin defines: it names its audience URL and scopes (what the consent screen shows) and decides, call by call, what a token may do. MCP is the first (`optional-plugins/mcp`), and it requires this plugin.
 
 - **People approve, and can take it back.** The consent screen (`admin/oauth/authorize`) shows which app, which resource and which scopes. Every approval is listed for the person who gave it (`oauthGrantList`) and can be revoked (`oauthGrantRevoke`), which stops every token from it at once.
 - **Headless clients** (stdio MCP, scripts) get a personal token for one resource and its scopes (`oauthPersonalTokenCreate`), shown once.
