@@ -17,7 +17,7 @@ OAuth 2.1 authorization server for HAXcms: clients, consent, codes with PKCE, ac
 - Keep both runtimes byte-identical in what they return (JSON with unescaped slashes; `encodeURIComponent` in redirects).
 
 ## Build, test, validate
-`node scripts/validate.mjs contrib-plugins/oauth`; `node harness/run-cases.mjs contrib-plugins/oauth` (Node, PHP and parity).
+`node scripts/validate.mjs optional-plugins/oauth`; `node harness/run-cases.mjs optional-plugins/oauth` (Node, PHP and parity).
 
 ## Diagnose
 - Every request with a token gets 401: check the token kind (`hax_at_`, `hax_pt_`), its expiry, and whether its grant was revoked.
