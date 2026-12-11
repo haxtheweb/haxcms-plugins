@@ -11,7 +11,7 @@ class OauthPlugin {
   private function shortId($prefix) { return $prefix . bin2hex(random_bytes(4)); }
   private function fail($status, $error, $description) { return ['status' => $status, 'body' => ['error' => $error, 'error_description' => $description]]; }
   private function read($ctx, $id) { return $ctx->storage->read($id) ?: []; }
-  private function words($s) { return array_values(array_filter(preg_split('/\s+/', (string) ($s ?? '')), 'strlen')); }
+  private function words($s) { return array_values(array_filter(preg_split('/\s+/', (string) ($s ?? '')), fn($w) => $w !== '')); }
   private function issuerOf($ctx) { return rtrim((string) ($ctx->settings['issuer'] ?? ''), '/'); }
   private function userId($ctx) { return $ctx->user ? ($ctx->user['id'] ?? null) : null; }
   // what a resource and the grant header may see of a grant (never hashes, never other people's data)
@@ -251,7 +251,7 @@ class OauthPlugin {
    *
    * @param object $ctx  Platform context (spec/13).
    * @param array  $req  body.token: the token to revoke.
-   * @return array  [].
+   * @return object  an empty object (answered as {}).
    */
   public function oauthRevoke($ctx, $req) {
     $tokens = $this->read($ctx, 'tokens');
