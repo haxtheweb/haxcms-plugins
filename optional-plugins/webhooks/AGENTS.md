@@ -8,7 +8,7 @@ Signed outgoing webhooks to admin-chosen https URLs.
 - Never send or log the signing secret.
 
 ## Build, test, validate
-`hax plugin validate`; `node harness/run-cases.mjs contrib-plugins/webhooks`.
+`hax plugin validate`; `node harness/run-cases.mjs optional-plugins/webhooks`.
 
 ## Diagnose
 - Receiver rejects messages: compare its HMAC of the raw body with X-HAX-Signature using the same secret.
