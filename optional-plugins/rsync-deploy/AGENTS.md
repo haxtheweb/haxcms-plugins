@@ -9,7 +9,7 @@ rsync deployment by hand or after commits, using ctx.exec and a secret key.
 - Deploy-on-commit stays optional: git is suggested, not a dependency.
 
 ## Build, test, validate
-`hax plugin validate`; `node harness/run-cases.mjs contrib-plugins/rsync-deploy`.
+`hax plugin validate`; `node harness/run-cases.mjs optional-plugins/rsync-deploy`.
 
 ## Diagnose
 - 502 from deploy now: read the log line 'rsync failed: ...' (often host key or permissions).
