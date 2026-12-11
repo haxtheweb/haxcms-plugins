@@ -7,7 +7,7 @@
   when: "list what tokens can be issued for, then allow writes and list again"
   then: "only mcp:read at first; mcp:read and mcp:write once readOnly is off"
   run:
-    with: [contrib-plugins/oauth]
+    with: [optional-plugins/oauth]
     settings: { serverUrl: "https://mcp.example.edu/mcp" }
     steps:
       - config: { plugin: oauth, values: { issuer: "https://cms.example.edu" } }
@@ -24,7 +24,7 @@
   then: "logList is offered, read-only; oauth's own routes are not"
   parityIgnore: [token, id]
   run:
-    with: [contrib-plugins/oauth, core-plugins/log]
+    with: [optional-plugins/oauth, core-plugins/log]
     settings: { serverUrl: "https://mcp.example.edu/mcp" }
     steps:
       - config: { plugin: oauth, values: { issuer: "https://cms.example.edu" } }
@@ -40,7 +40,7 @@
   when: "discovery"
   then: "401 every time"
   run:
-    with: [contrib-plugins/oauth]
+    with: [optional-plugins/oauth]
     settings: { serverUrl: "https://mcp.example.edu/mcp" }
     steps:
       - config: { plugin: oauth, values: { issuer: "https://cms.example.edu" } }
@@ -57,7 +57,7 @@
   then: "logList works; oauthGrantList is refused (not offered to MCP)"
   parityIgnore: [token, id]
   run:
-    with: [contrib-plugins/oauth, core-plugins/log]
+    with: [optional-plugins/oauth, core-plugins/log]
     settings: { serverUrl: "https://mcp.example.edu/mcp" }
     steps:
       - config: { plugin: oauth, values: { issuer: "https://cms.example.edu" } }
@@ -76,7 +76,7 @@
   then: "mcp:write is refused while read-only; afterwards a token gets it and discovery says readOnly false; a read-only grant still cannot write"
   parityIgnore: [token, id]
   run:
-    with: [contrib-plugins/oauth]
+    with: [optional-plugins/oauth]
     settings: { serverUrl: "https://mcp.example.edu/mcp" }
     steps:
       - config: { plugin: oauth, values: { issuer: "https://cms.example.edu" } }
@@ -98,7 +98,7 @@
   when: "check a write"
   then: "refused: the instance-wide switch wins over the token"
   run:
-    with: [contrib-plugins/oauth]
+    with: [optional-plugins/oauth]
     settings: { serverUrl: "https://mcp.example.edu/mcp", readOnly: true }
     steps:
       - config: { plugin: oauth, values: { issuer: "https://cms.example.edu" } }
@@ -111,7 +111,7 @@
   when: "list resources"
   then: "MCP is not listed"
   run:
-    with: [contrib-plugins/oauth]
+    with: [optional-plugins/oauth]
     steps:
       - config: { plugin: oauth, values: { issuer: "https://cms.example.edu" } }
       - call: { operation: oauthResourceList }

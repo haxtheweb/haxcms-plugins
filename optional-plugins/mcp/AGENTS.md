@@ -11,7 +11,7 @@ HAXcms's side of MCP: the instance switch (enabled = this plugin is on; `readOnl
 - Core keeps publishing `data.mcp` on `GET /system/api/v1` from this plugin's state; that shape is a base contract haxcms-mcp depends on.
 
 ## Build, test, validate
-`node scripts/validate.mjs contrib-plugins/mcp`; `node harness/run-cases.mjs contrib-plugins/mcp` (loads contrib-plugins/oauth).
+`node scripts/validate.mjs optional-plugins/mcp`; `node harness/run-cases.mjs optional-plugins/mcp` (loads optional-plugins/oauth).
 
 ## Diagnose
 - Plugin inactive: `serverUrl` is not set (it is required).
