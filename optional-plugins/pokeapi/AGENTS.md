@@ -17,7 +17,7 @@ Appstore provider for PokeAPI plus the `pokeapi-card` block it inserts. Keyless,
 - Use `ctx.now()`, never the runtime clock, so cache expiry is testable.
 
 ## Build, test, validate
-`hax plugin validate`; `node harness/run-cases.mjs contrib-plugins/pokeapi` (Node, PHP and parity); element tests with `npx web-test-runner "test/**/*.test.js" --node-resolve`.
+`hax plugin validate`; `node harness/run-cases.mjs optional-plugins/pokeapi` (Node, PHP and parity); element tests with `npx web-test-runner "test/**/*.test.js" --node-resolve`.
 
 ## Diagnose
 - Search answers 502: PokeAPI (or the mirror) is unreachable and no list is stored yet; see the log.
