@@ -24,7 +24,7 @@ class Backend extends MemoryBackend {
 
 const backend = new Backend();
 backend.reached = [];
-await backend.load([join(root, "core-plugins", "importer-elmsln")]);
+await backend.load([join(root, "optional-plugins", "importer-elmsln")]);
 const convert = (host) => backend.callContract("import.platform", "convert", { url: `https://${host}/sites/a/` }, { only: "importer-elmsln" });
 const title = (r) => (r[0] && r[0].result ? r[0].result.title : null);
 const items = (r) => (r[0] && r[0].result && Array.isArray(r[0].result.items) ? r[0].result.items : []);
