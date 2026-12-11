@@ -23,7 +23,7 @@
 - Output must match between runtimes: whole-number percentages by integer arithmetic, the same key order, the same messages.
 
 ## Build, test, validate
-`hax plugin validate`; `node harness/run-cases.mjs contrib-plugins/page-feedback` (Node, PHP and parity); element tests with `npx web-test-runner "test/**/*.test.js" --node-resolve`; `node scripts/plugin-docs.mjs contrib-plugins/page-feedback` after changing a docblock.
+`hax plugin validate`; `node harness/run-cases.mjs optional-plugins/page-feedback` (Node, PHP and parity); element tests with `npx web-test-runner "test/**/*.test.js" --node-resolve`; `node scripts/plugin-docs.mjs optional-plugins/page-feedback` after changing a docblock.
 
 ## Diagnose
 - The block thanks readers but nothing arrives: it has no endpoint (static publish, or the page was not rendered through the plugin), or Insights and the webhook are both off.
