@@ -20,7 +20,7 @@ The `quick-poll` block plus the server side it needs: votes counted on the serve
 - Use `ctx.now()`, never the runtime clock. Regular expressions stay linear. Output must match between runtimes: integer percentages, the same key order, the same messages.
 
 ## Build, test, validate
-`hax plugin validate`; `node harness/run-cases.mjs contrib-plugins/quick-poll` (Node, PHP and parity); element tests with `npx web-test-runner "test/**/*.test.js" --node-resolve` from a checkout where `@haxtheweb/*`, `lit` and `@open-wc/testing` resolve (the webcomponents monorepo); `node scripts/plugin-docs.mjs contrib-plugins/quick-poll` after changing a docblock.
+`hax plugin validate`; `node harness/run-cases.mjs optional-plugins/quick-poll` (Node, PHP and parity); element tests with `npx web-test-runner "test/**/*.test.js" --node-resolve` from a checkout where `@haxtheweb/*`, `lit` and `@open-wc/testing` resolve (the webcomponents monorepo); `node scripts/plugin-docs.mjs optional-plugins/quick-poll` after changing a docblock.
 
 ## Diagnose
 - The poll shows no results and nothing is counted: it has no endpoint (static publish, the plugin is off, or the page was not rendered through the plugin).
