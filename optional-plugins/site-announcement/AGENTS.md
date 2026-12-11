@@ -10,7 +10,7 @@ One visitor-facing line of news at the top of every page of a site, on any theme
 - Inject at `body.start` (render.before.body), not inside the theme: it has to work on every theme.
 
 ## Build, test, validate
-`hax plugin validate`; `node harness/run-cases.mjs contrib-plugins/site-announcement`.
+`hax plugin validate`; `node harness/run-cases.mjs optional-plugins/site-announcement`.
 
 ## Diagnose
 - No bar: title and text are both empty, the end date has passed, or this browser dismissed this exact announcement
