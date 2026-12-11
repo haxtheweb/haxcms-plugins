@@ -1,6 +1,6 @@
 # Golden import snapshots
 
-Each importer's own test cases (`core-plugins/importer-*/tests/cases/`) use small synthetic sites, written to reach every rule in the importer's README. This folder holds the other half: **real sites from each ecosystem**, as their own tools make them, imported in Node and in PHP and compared with a reviewed snapshot. The cases show that each rule works. The corpus shows the rules fit what people actually have.
+Each importer's own test cases (`optional-plugins/importer-*/tests/cases/`) use small synthetic sites, written to reach every rule in the importer's README. This folder holds the other half: **real sites from each ecosystem**, as their own tools make them, imported in Node and in PHP and compared with a reviewed snapshot. The cases show that each rule works. The corpus shows the rules fit what people actually have.
 
 ```
 node corpus/run.mjs                    # every sample, Node and PHP
