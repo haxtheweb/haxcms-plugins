@@ -24,7 +24,7 @@
   then: "logList is offered, read-only; oauth's own routes are not"
   parityIgnore: [token, id]
   run:
-    with: [optional-plugins/oauth, core-plugins/log]
+    with: [optional-plugins/oauth, optional-plugins/log]
     settings: { serverUrl: "https://mcp.example.edu/mcp" }
     steps:
       - config: { plugin: oauth, values: { issuer: "https://cms.example.edu" } }
@@ -57,7 +57,7 @@
   then: "logList works; oauthGrantList is refused (not offered to MCP)"
   parityIgnore: [token, id]
   run:
-    with: [optional-plugins/oauth, core-plugins/log]
+    with: [optional-plugins/oauth, optional-plugins/log]
     settings: { serverUrl: "https://mcp.example.edu/mcp" }
     steps:
       - config: { plugin: oauth, values: { issuer: "https://cms.example.edu" } }
