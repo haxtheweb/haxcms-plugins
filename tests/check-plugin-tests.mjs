@@ -9,7 +9,7 @@ import { isDeepStrictEqual } from "node:util";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 let failures = 0;
 const hasPhp = spawnSync("php", ["-v"]).status === 0;
-for (const name of ["conformance/reference", "core-plugins", "contrib-plugins"].filter((g) => existsSync(join(root, g))).flatMap((g) => readdirSync(join(root, g)).map((n) => `${g}/${n}`))) {
+for (const name of ["conformance/reference", "core-plugins", "optional-plugins"].filter((g) => existsSync(join(root, g))).flatMap((g) => readdirSync(join(root, g)).map((n) => `${g}/${n}`))) {
   const dir = join(root, name);
   const nodeTests = join(dir, "tests/nodejs");
   if (existsSync(nodeTests)) {
@@ -33,7 +33,7 @@ for (const name of ["conformance/reference", "core-plugins", "contrib-plugins"].
   }
 }
 // executable cases through the reference harness (Node and PHP, plus parity)
-for (const name of ["conformance/reference", "core-plugins", "contrib-plugins"].filter((g) => existsSync(join(root, g))).flatMap((g) => readdirSync(join(root, g)).map((n) => `${g}/${n}`))) {
+for (const name of ["conformance/reference", "core-plugins", "optional-plugins"].filter((g) => existsSync(join(root, g))).flatMap((g) => readdirSync(join(root, g)).map((n) => `${g}/${n}`))) {
   const dir = join(root, name);
   if (!existsSync(join(dir, "tests/cases"))) continue;
   const r = spawnSync(process.execPath, [join(root, "harness/run-cases.mjs"), dir], { encoding: "utf8" });
