@@ -8,7 +8,7 @@ Timed publish and unpublish of pages.
 - Compare times with ctx.now(), never the runtime clock.
 
 ## Build, test, validate
-`hax plugin validate`; `node harness/run-cases.mjs contrib-plugins/publish-scheduler`.
+`hax plugin validate`; `node harness/run-cases.mjs optional-plugins/publish-scheduler`.
 
 ## Diagnose
 - A page did not publish: is the schedule running (hax plugin schedule run publish-scheduler publish), and is publishAt in the past in UTC?
