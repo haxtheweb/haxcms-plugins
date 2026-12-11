@@ -12,7 +12,7 @@ const check = (ok, label, detail = "") => { if (!ok) failures++; console.log(`${
 const run = (dir) => spawnSync(process.execPath, [validator, "--json", dir], { encoding: "utf8" });
 
 // 1. every example validates cleanly
-const examples = ["conformance/reference", "core-plugins", "contrib-plugins"].filter((g) => existsSync(join(root, g))).flatMap((g) => readdirSync(join(root, g)).map((n) => `${g}/${n}`));
+const examples = ["conformance/reference", "core-plugins", "optional-plugins"].filter((g) => existsSync(join(root, g))).flatMap((g) => readdirSync(join(root, g)).map((n) => `${g}/${n}`));
 for (const name of examples) {
   const r = run(join(root, name));
   const report = JSON.parse(r.stdout)[0];
