@@ -34,9 +34,9 @@ for (const n of named) if (!samples.includes(n)) { console.error(`no sample ${n}
 async function importSample(source, zip, runtime) {
   const backend = new MemoryBackend({ haxcmsVersion: "26.10.1", runtime });
   // the importer with the plugins it depends on (plugin.yaml dependencies), as an install would enable them
-  const dir = join(root, "core-plugins", source.importer);
+  const dir = join(root, "optional-plugins", source.importer);
   const deps = (readFileSync(join(dir, "plugin.yaml"), "utf8").match(/^dependencies:\s*\[([^\]]*)\]/m) || [, ""])[1].split(",").map((s) => s.trim()).filter(Boolean);
-  await backend.load([dir, ...deps.map((d) => join(root, "core-plugins", d))], { settings: {}, stores: {} });
+  await backend.load([dir, ...deps.map((d) => join(root, "optional-plugins", d))], { settings: {}, stores: {} });
   // the name a person's upload would have: some importers name the site after it
   const body = await backend.callContract("import.platform", "convert", { files: [{ name: source.upload || source.file || "site.zip", data: zip.toString("base64") }] }, { only: source.importer });
   const fetched = (backend.fetchCalls || []).length;
