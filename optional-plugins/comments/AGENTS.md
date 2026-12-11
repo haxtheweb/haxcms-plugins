@@ -9,7 +9,7 @@ Moderated page comments with personal-data handling and a static snapshot.
 - Erase: core removes store rows; the plugin only tracks published copies that need a republish.
 
 ## Build, test, validate
-`hax plugin validate`; `node harness/run-cases.mjs contrib-plugins/comments`.
+`hax plugin validate`; `node harness/run-cases.mjs optional-plugins/comments`.
 
 ## Diagnose
 - Visitors get 401: anonymousRead is off for the site.

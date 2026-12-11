@@ -5,7 +5,7 @@
   when: "a reader posts two links"
   then: "422 from comments, nothing stored"
   run:
-    with: [contrib-plugins/comments]
+    with: [optional-plugins/comments]
     records: { page: [{ id: p1, title: One, content: "" }] }
     steps:
       - config: { plugin: comments, values: { moderation: false } }
@@ -20,7 +20,7 @@
   when: "a reader posts about a casino"
   then: "stored as pending"
   run:
-    with: [contrib-plugins/comments]
+    with: [optional-plugins/comments]
     settings: { blockedWords: "casino\ncheap pills" }
     records: { page: [{ id: p1, title: One, content: "" }] }
     steps:
