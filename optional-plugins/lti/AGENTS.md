@@ -22,7 +22,7 @@ HAXcms as an LTI 1.3 tool: OIDC login initiation, signed launch verification, th
 - System scope only: this plugin vouches for who someone is, so the auth rule in spec/03 applies.
 
 ## Build, test, validate
-`node scripts/validate.mjs contrib-plugins/lti`; `node harness/run-cases.mjs contrib-plugins/lti`; `node --test contrib-plugins/lti/tests/nodejs/lti.test.mjs`.
+`node scripts/validate.mjs optional-plugins/lti`; `node harness/run-cases.mjs optional-plugins/lti`; `node --test optional-plugins/lti/tests/nodejs/lti.test.mjs`.
 
 ## Diagnose
 - "this LMS is not registered": the login's `iss` (and `client_id`, when sent) match no registration.
