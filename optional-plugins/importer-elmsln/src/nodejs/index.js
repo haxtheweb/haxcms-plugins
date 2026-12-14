@@ -13,6 +13,110 @@ const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v)
 const text = (v) => (typeof v === "string" ? v : typeof v === "number" && Number.isFinite(v) ? String(v) : "");
 const whole = (v, fallback) => (typeof v === "number" && Number.isInteger(v) ? v : typeof v === "string" && /^-?\d+$/.test(v.trim()) ? parseInt(v.trim(), 10) : fallback);
 
+// --- table repair ---------------------------------------------------------------------------------------------------
+// ELMS:LN course tables often mark every cell of a body row as a header (<th>), so the numbers in them read, and look,
+// like headers. repairTables keeps the first cell of a row as its row header and makes the rest of a row's header cells
+// data cells (<td>), for rows that already have a data cell; a row of header cells only is a header row and stays. In
+// <thead>, a header cell marked scope="row" is a column header (scope="col"). Rows holding a nested table are left as
+// they are. Scanning is plain string work (no regular expression over the page), the same in Node and PHP.
+
+const NAME_END = " \t\n\r\f/>";
+
+// the tag at k ("<" at lower[k]): { close, name, end } or null; end is the index after ">"
+function tagAt(lower, k) {
+  let i = k + 1;
+  const close = lower[i] === "/";
+  if (close) i++;
+  let j = i;
+  while (j < lower.length && lower[j] >= "a" && lower[j] <= "z") j++;
+  if (j === i || (j < lower.length && NAME_END.indexOf(lower[j]) === -1)) return null;
+  const end = lower.indexOf(">", j);
+  if (end === -1) return null;
+  return { close, name: lower.slice(i, j), end: end + 1 };
+}
+
+// an opening <th ...> tag with its scope attribute dropped or set
+function withScope(tag, scope) {
+  const l = lower(tag);
+  const at = l.indexOf(" scope=");
+  let out = tag;
+  if (at !== -1) {
+    let v = at + 7;
+    let stop;
+    if (tag[v] === '"' || tag[v] === "'") stop = tag.indexOf(tag[v], v + 1) + 1;
+    else {
+      stop = v;
+      while (stop < tag.length && NAME_END.indexOf(tag[stop]) === -1) stop++;
+    }
+    if (stop <= 0) return tag;
+    out = tag.slice(0, at) + tag.slice(stop);
+  }
+  if (scope === "") return out;
+  return out.slice(0, 3) + ` scope="${scope}"` + out.slice(3);
+}
+
+function repairRow(row, inHead) {
+  const l = lower(row);
+  let hasTd = false;
+  for (let k = l.indexOf("<"); k !== -1; k = l.indexOf("<", k + 1)) {
+    const t = tagAt(l, k);
+    if (t && !t.close && t.name === "td") { hasTd = true; break; }
+  }
+  if (!hasTd && !inHead) return row;
+  let out = "";
+  let from = 0;
+  let cell = 0;
+  let demoting = false;
+  for (let k = l.indexOf("<"); k !== -1; k = l.indexOf("<", k + 1)) {
+    const t = tagAt(l, k);
+    if (!t || (t.name !== "th" && t.name !== "td")) continue;
+    if (t.close) {
+      if (t.name === "th" && demoting) {
+        out += row.slice(from, k) + "</td>";
+        from = t.end;
+        demoting = false;
+      }
+      continue;
+    }
+    const tag = row.slice(k, t.end);
+    if (t.name === "th" && hasTd && cell > 0) {
+      out += row.slice(from, k) + "<td" + withScope(tag, "").slice(3);
+      from = t.end;
+      demoting = true;
+    } else if (t.name === "th" && inHead && lower(tag).indexOf(' scope="row"') !== -1) {
+      out += row.slice(from, k) + withScope(tag, "col");
+      from = t.end;
+    }
+    cell++;
+  }
+  return out + row.slice(from);
+}
+
+/** A page's HTML with its tables' header cells repaired (see above); anything else is returned as it was. */
+export function repairTables(html) {
+  const src = String(html);
+  const l = lower(src);
+  if (l.indexOf("<table") === -1) return src;
+  let out = "";
+  let from = 0;
+  let k = l.indexOf("<tr", 0);
+  while (k !== -1) {
+    const t = tagAt(l, k);
+    if (!t || t.close || t.name !== "tr") { k = l.indexOf("<tr", k + 3); continue; }
+    const end = l.indexOf("</tr>", t.end);
+    if (end === -1) break;
+    const stop = end + 5;
+    const nested = l.slice(t.end, end).indexOf("<table") !== -1;
+    if (!nested) {
+      const inHead = l.lastIndexOf("<thead", k) > l.lastIndexOf("</thead>", k);
+      out += src.slice(from, k) + repairRow(src.slice(k, stop), inHead);
+      from = stop;
+    }
+    k = l.indexOf("<tr", nested ? t.end : stop);
+  }
+  return out + src.slice(from);
+}
+
 /** The site's address without site.json, a trailing slash, a query or a fragment; null when it is not http(s). */
 export function siteBase(url) {
   let u = String(url || "").trim().replace(/[?#].*$/, "");
@@ -123,7 +227,7 @@ async function importSite(ctx, input) {
       unreachable++;
       // a page that could not be read keeps a link to where it was, so nothing is lost silently
       if (url !== null) it.content = `<p>This page could not be read from <a href="${escapeAttr(url)}">${escapeAttr(url)}</a>.</p>`;
-    } else if (html.trim() !== "") it.content = html.trim();
+    } else if (html.trim() !== "") it.content = repairTables(html.trim());
   }
   const files = listedFiles(base, json);
   const out = { title: text(json.title).trim() || siteName, items, files };
