@@ -373,6 +373,8 @@ export const REGISTRY_REFUSALS = Object.freeze({
   locked: "locked by deployment config",
   systemEnabled: "enabled for the whole system; a site cannot turn it off",
   settingsScope: "these settings are not saved in this scope",
+  // a system enable with everySite for a plugin whose manifest does not say everySite (spec/03, Every site)
+  notEverySite: "this plugin is not turned on site by site",
 });
 
 export class MemoryBackend {
