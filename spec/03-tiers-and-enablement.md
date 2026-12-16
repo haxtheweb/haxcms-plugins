@@ -70,7 +70,7 @@ blocked: [mcp]
 
 A plugin is enabled for a site when its system record or that site's record says `enabled: true`, or the deployment locks it, unless the deployment blocked it. In a `single-site` deployment, a static-capable plugin is also enabled for the site when the site's own plugin list names it (below).
 
-**A site's own plugin list.** A site carries which static-capable plugins it has on in its public `_config/plugins.json`, so a site built from its folder alone (`hax site site:build-static` on a static host's build, `hax serve`, a fresh checkout) runs the plugins its owner turned on, though no system config came with it (https://github.com/haxtheweb/issues/issues/3535). It is the `site-plugins` config entity (key `plugins`, site scope, published with the site):
+**A site's own plugin list.** A site carries which static-capable plugins it has on in its public `_config/plugins/enabled.json`, so a site built from its folder alone (`hax site site:build-static` on a static host's build, `hax serve`, a fresh checkout) runs the plugins its owner turned on, though no system config came with it (https://github.com/haxtheweb/issues/issues/3535). It is the `site-plugins` config entity (site scope, location `plugins/{key}.json`, key `enabled`, published with the site):
 
 ```json
 { "schemaVersion": 1, "enabled": ["network-bar"] }
