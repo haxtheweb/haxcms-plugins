@@ -575,7 +575,7 @@ export class MemoryBackend {
         everySite: m.everySite === true,
         // where it can be turned on, and whether site owners are offered it (spec/03)
         enableScopes: enableScopesOf(m),
-        offered: enableScopesOf(m).includes("site") && offeredBySitePlugins(this.sitePlugins, p.id),
+        offered: enableScopesOf(m).includes("site") && (p.tier === "site" || offeredBySitePlugins(this.sitePlugins, p.id)),
         // what the workbench offers under Configure (spec/07 7.1a): a settings form, and admin.yaml's panel and screen
         settingsForm: (p.form || []).length > 0,
         admin: p.admin || null,
@@ -958,7 +958,8 @@ export class MemoryBackend {
     // only where the manifest says it can be turned on, and on a site only when the deployment offers it (spec/03);
     // refused before any hook runs
     if (!enableScopesOf(p.manifest).includes(this.scopeName())) return { status: 409, body: { error: REGISTRY_REFUSALS.wrongScope, enableScopes: enableScopesOf(p.manifest) } };
-    if (this.site && !offeredBySitePlugins(this.sitePlugins, id)) return { status: 409, body: { error: REGISTRY_REFUSALS.notOffered } };
+    // a site's own copy (tier site) is the site's, not something the deployment offers
+    if (this.site && p.tier !== "site" && !offeredBySitePlugins(this.sitePlugins, id)) return { status: 409, body: { error: REGISTRY_REFUSALS.notOffered } };
     const choices = this.enableChoices(p, opts.options);
     if (choices.error) return { status: 400, body: { error: choices.error } };
     const subject = this.lifecycleSubject(p, choices.options);
