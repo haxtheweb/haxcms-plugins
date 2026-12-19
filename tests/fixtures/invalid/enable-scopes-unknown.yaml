@@ -1,0 +1,8 @@
+specVersion: "0.1.0"
+id: bad-enable-scopes
+uuid: 6f1d0b0a-4c55-4f5e-9a0e-3c2a8f0e7d11
+title: Bad enable scopes
+description: enableScopes names a scope that does not exist
+version: 0.1.0
+kind: pack
+enableScopes: [page]

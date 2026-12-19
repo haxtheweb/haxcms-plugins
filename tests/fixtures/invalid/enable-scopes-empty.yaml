@@ -1,0 +1,8 @@
+specVersion: "0.1.0"
+id: empty-enable-scopes
+uuid: 0b7f5f9e-8a51-4a2c-b1f1-5b0b7d6e2a30
+title: Empty enable scopes
+description: enableScopes must list at least one scope
+version: 0.1.0
+kind: pack
+enableScopes: []
