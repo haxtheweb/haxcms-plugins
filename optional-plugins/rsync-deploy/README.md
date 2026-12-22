@@ -1,6 +1,6 @@
 # rsync deploy (community)
 
-Copies the site folder to your own server with rsync over SSH, by hand (`rsyncDeployNow`) or after every git commit (`deployOnCommit`, needs the git plugin, which is only suggested).
+Copies the site folder to your own server with rsync over SSH, from the **Deploy now** button (Site Settings, Plugins, Configure) or after every save (`deployOnCommit`). The copy runs on any plain web server; elements it does not carry load from the HAX CDN. The whole site folder is copied, unpublished pages included. The server HAXcms runs on needs `rsync` and `ssh`.
 
 It runs one command, `rsync`, through `ctx.exec`: an argument list with no shell, refused unless the command is in the manifest's `exec` list. The SSH key is a secret setting (`x-secret`). `ctx.exec` writes it to a private temp file for the length of the run (`files: { id: ... }`, referenced as `{tmp}/id`), and it is never logged or returned.
 
@@ -12,9 +12,10 @@ It runs one command, `rsync`, through `ctx.exec`: an argument list with no shell
 
 | Kind | Name | Runs when | What this plugin does |
 |---|---|---|---|
-| hook | `config.before.save` | configuration is about to be written (dashboard, `hax plugin config set`, install migration) | Refuses a target that is not user@host:/path and a key that is not a private key, and warns when deploy after commit is on but the git plugin is off. |
+| hook | `config.before.save` | configuration is about to be written (dashboard, `hax plugin config set`, install migration) | Refuses a target that is not user@host:/path and a key that is not a private key. |
 | hook | `git.after.commit` | the commit was made (detached) | Copies the site to the target after each commit when deployOnCommit is on. |
-| operation | `rsyncDeployNow` | `POST /x/api/v1/plugins/<id>/deploy` (bearerAuth) | Copies the site to the configured target with rsync right away, for an admin who does not want to wait for a commit. |
+| operation | `rsyncDeployScreen` | `GET /x/api/v1/plugins/<id>/screen` (bearerAuth + siteTokenHeader) | The screen Configure opens: where the site goes, when it is sent, and a button to send it now. |
+| operation | `rsyncDeployNow` | `POST /x/api/v1/plugins/<id>/deploy` (bearerAuth + siteTokenHeader) | Copies the site to the configured target with rsync right away, for an admin who does not want to wait for a commit. |
 
 Each code row matches a docblock (`Implements hook ...`, `Implements operation ...`) directly above the implementation in `src/nodejs` and `src/php`.
 <!-- implements:end -->

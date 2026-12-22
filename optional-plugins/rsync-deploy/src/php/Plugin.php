@@ -3,7 +3,8 @@
 // list (no shell), refused unless the command is in the exec list. The SSH key reaches rsync as a private temp file
 // that exec writes into {tmp} for the length of the run and removes afterwards; the key is never logged or returned.
 class RsyncDeployPlugin {
-  const TARGET = '/^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[A-Za-z0-9._~\/-]+$/';
+  // Security (arguments): a target never starts with a dash, so rsync cannot read it as an option
+  const TARGET = '/^[A-Za-z0-9_][A-Za-z0-9._-]*@[A-Za-z0-9.-]+:[A-Za-z0-9._~\/-]+$/';
 
   public static function rsyncArgs($settings, $sitePath) {
     $port = (int) ($settings['port'] ?? 0) ?: 22;
@@ -20,7 +21,23 @@ class RsyncDeployPlugin {
     $r = $ctx->exec('rsync', self::rsyncArgs($s, $ctx->site['path']), ['files' => ['id' => ['content' => $key, 'mode' => 0600]], 'timeout' => 55000]);
     if ($r['code'] !== 0) { throw new \RuntimeException(substr((string) $r['stderr'], -500) ?: "exit {$r['code']}"); }
     $ctx->log->info("deployed to {$s['target']} ($reason)" . (!empty($s['dryRun']) ? ' [dry run]' : ''));
-    return ['ran' => true, 'reason' => $reason, 'dryRun' => !empty($s['dryRun']), 'output' => substr((string) $r['stdout'], -2000)];
+    return ['ran' => true, 'reason' => $reason, 'dryRun' => !empty($s['dryRun']), 'message' => !empty($s['dryRun']) ? "Dry run: nothing was copied to {$s['target']}" : "The site was copied to {$s['target']}", 'output' => substr((string) $r['stdout'], -2000)];
+  }
+
+  /**
+   * Implements operation rsyncDeployScreen.
+   *
+   * The screen Configure opens: where the site goes, when it is sent, and a button to send it now.
+   *
+   * @param object $ctx
+   * @return array  a screen document (schema/admin-screen.schema.json).
+   */
+  public function rsyncDeployScreen($ctx) {
+    $s = $ctx->settings;
+    $blocks = [['type' => 'stats', 'items' => [['label' => 'Destination', 'value' => $s['target']], ['label' => 'After every save', 'value' => !empty($s['deployOnCommit']) ? 'On' : 'Off']]]];
+    if (!empty($s['dryRun'])) { $blocks[] = ['type' => 'notice', 'level' => 'warning', 'text' => 'Dry run is on: nothing is copied until you turn it off.']; }
+    $blocks[] = ['type' => 'actions', 'items' => [['id' => 'deploy', 'label' => 'Deploy now', 'icon' => 'icons:cloud-upload', 'variant' => 'primary', 'operation' => 'rsyncDeployNow', 'confirm' => "Copy this site to {$s['target']}? Files there that are not part of this site are removed."]]];
+    return ['title' => 'rsync deploy', 'description' => "Copies this site's folder to your own web server. Unpublished pages are copied too.", 'blocks' => $blocks];
   }
 
   /**
@@ -30,18 +47,17 @@ class RsyncDeployPlugin {
    * commit.
    *
    * @param object $ctx
-   * @return array  { ran, reason, dryRun, output }, or a 502 response when rsync fails (details go to the log).
+   * @return array  { ran, reason, dryRun, message, output }, or a 502 response with the last line rsync wrote.
    */
   public function rsyncDeployNow($ctx) {
     try { return $this->deploy($ctx, 'manual'); }
-    catch (\Throwable $e) { $ctx->log->error('rsync failed: ' . $e->getMessage()); return ['status' => 502, 'body' => ['error' => 'rsync failed; see the log']]; }
+    catch (\Throwable $e) { $ctx->log->error('rsync failed: ' . $e->getMessage()); $lines = explode("\n", trim($e->getMessage())); return ['status' => 502, 'body' => ['error' => 'rsync failed: ' . end($lines)]]; }
   }
 
   /**
    * Implements hook config.before.save.
    *
-   * Refuses a target that is not user@host:/path and a key that is not a private key, and warns when deploy after
-   * commit is on but the git plugin is off.
+   * Refuses a target that is not user@host:/path and a key that is not a private key.
    *
    * @param object $ctx  subject: the settings being saved (values); previous: the stored settings.
    * @return array  the settings, or a veto.
@@ -50,7 +66,6 @@ class RsyncDeployPlugin {
     $v = $ctx->subject['values'] ?? [];
     if (!empty($v['target']) && !preg_match(self::TARGET, $v['target'])) { return $ctx->veto("\"{$v['target']}\" is not user@host:/path", 422); }
     if (!empty($v['privateKey']) && !preg_match('/-----BEGIN [A-Z ]*PRIVATE KEY-----/', $v['privateKey'])) { return $ctx->veto('that does not look like a private key', 422); }
-    if (!empty($v['deployOnCommit']) && !$ctx->pluginEnabled('git')) { $ctx->warn('deploy after commit does nothing until the git plugin is enabled'); }
     return $ctx->subject;
   }
 

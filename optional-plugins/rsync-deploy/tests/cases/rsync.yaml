@@ -47,7 +47,7 @@
     settings: { target: "deploy@example.com:/var/www/site", privateKey: "-----BEGIN OPENSSH PRIVATE KEY-----\nx\n-----END OPENSSH PRIVATE KEY-----" }
     steps:
       - call: { operation: rsyncDeployNow }
-        expect: { status: 502, log: { contains: ["rsync failed: some files could not be transferred"] } }
+        expect: { status: 502, body: { error: "rsync failed: some files could not be transferred" }, log: { contains: ["rsync failed: some files could not be transferred"] } }
 - id: rsync-deploy-004
   parityIgnore: [args]   # the site folder is a fresh temp folder per run; each runtime still checks the args itself
   title: "with deployOnCommit, a commit deploys (detached)"
@@ -62,12 +62,22 @@
       - fire: { hook: git.after.commit, subject: { siteId: s1, hash: abcdef123456, message: m, files: [], author: a } }
         expect: { exec: { count: 1 }, log: { contains: ["deployed to deploy@example.com:/var/www/site (commit abcdef1)"] } }
 - id: rsync-deploy-005
-  title: "without git, deployOnCommit saves with a warning"
+  title: "the screen says where the site goes and offers Deploy now; the key is never on it"
+  given: "a destination and a key"
+  when: "Configure is opened"
+  then: "a valid screen with the button"
+  run:
+    settings: { target: "deploy@example.com:/var/www/site", privateKey: "-----BEGIN OPENSSH PRIVATE KEY-----\nx\n-----END OPENSSH PRIVATE KEY-----", dryRun: true }
+    steps:
+      - call: { operation: rsyncDeployScreen }
+        expect: { status: 200, body: { title: "rsync deploy" }, contains: ["Deploy now", "deploy@example.com:/var/www/site", "Dry run is on"], notContains: [BEGIN OPENSSH] }
+- id: rsync-deploy-006
+  title: "a target that starts with a dash is refused, so rsync never reads it as an option"
   hook: config.before.save
-  given: "git not loaded"
-  when: "save deployOnCommit true"
-  then: "saved, with a warning that it does nothing yet"
+  given: "any settings"
+  when: "save a target of -x@example.com:/var/www/site"
+  then: "422"
   run:
     steps:
-      - config: { plugin: rsync-deploy, values: { target: "deploy@example.com:/var/www/site", deployOnCommit: true } }
-        expect: { status: 200, warnings: ["does nothing until the git plugin is enabled"] }
+      - config: { plugin: rsync-deploy, values: { target: "-x@example.com:/var/www/site" } }
+        expect: { status: 422 }

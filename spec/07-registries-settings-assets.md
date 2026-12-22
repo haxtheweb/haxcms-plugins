@@ -42,7 +42,7 @@ Plugins get admin UI in one place, the workbench's **Plugins** area, without shi
 
 **The plugin's page (admin/plugins/`<id>`).** Its `panel.title`, status and health, then its settings form (7.1) when it has one, then its screen when `admin.yaml` names one, then its README, skills and prompts (below).
 
-**The screen.** `admin.yaml` `screen.operation` names one of the plugin's own GET operations: system scope, both credentials (the validator checks all three). The workbench finds it, and every operation an action names, by operation id in the plugin's own document (`GET /system/api/v1/plugins/<id>/openapi.json`, spec/13 section 5), calls it and draws the answer, a screen document (`schema/admin-screen.schema.json`):
+**The screen.** `admin.yaml` `screen.operation` names one of the plugin's own GET operations: system scope, both credentials (the validator checks all three). A plugin turned on site by site only (`enableScopes: [site]`) is configured in Site Settings, Plugins, so its screen is a site-scope GET that requires `bearerAuth` and `siteTokenHeader`, and everything below reads the site's own routes and `openapi.json` instead of the system's. The workbench finds it, and every operation an action names, by operation id in the plugin's own document (`GET /system/api/v1/plugins/<id>/openapi.json`, spec/13 section 5), calls it and draws the answer, a screen document (`schema/admin-screen.schema.json`):
 
 | Block | What the workbench draws | What it sends back |
 |---|---|---|
