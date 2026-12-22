@@ -7,3 +7,6 @@ stores:
   - id: republish       # page ids whose published snapshot is out of date after an erase
     scope: siteData
     file: republish.json
+  - id: meta            # the last comment number given out ({ seq }), so an id is never used twice
+    scope: siteData
+    file: meta.json

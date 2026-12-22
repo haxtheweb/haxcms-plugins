@@ -49,7 +49,13 @@ class CommentsPlugin {
     if (!empty($before['veto'])) { return ['status' => $before['veto']['status'] ?? 422, 'body' => ['error' => $before['veto']['message']]]; }
     $s = $before['subject'];
     $list = $this->all($ctx);
-    $comment = ['id' => 'c' . (count($list) + 1), 'pageId' => $draft['pageId'], 'authorId' => $draft['authorId'], 'authorName' => $draft['authorName'],
+    // Security (moderation): an id is never used twice, so approving or deleting one comment can never reach another
+    $meta = $ctx->storage->read('meta');
+    $seq = is_array($meta) ? (int) ($meta['seq'] ?? 0) : 0;
+    foreach ($list as $c) { $seq = max($seq, (int) substr((string) $c['id'], 1)); }
+    $seq++;
+    $ctx->storage->write('meta', ['seq' => $seq]);
+    $comment = ['id' => 'c' . $seq, 'pageId' => $draft['pageId'], 'authorId' => $draft['authorId'], 'authorName' => $draft['authorName'],
       'body' => (string) ($s['body'] ?? $draft['body']), 'status' => ($s['status'] ?? '') === 'pending' ? 'pending' : $draft['status']];
     $list[] = $comment;
     $ctx->storage->write('comments', $list);

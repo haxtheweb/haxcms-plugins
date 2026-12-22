@@ -9,6 +9,7 @@ uuid: 96522c56-30fc-5757-bdcf-c1b903c55eba
 title: PokeAPI
 description: Search Pokémon from the editor and insert them as interactive cards with stats, abilities and cries.
 version: 0.1.0
+enableScopes: [site, system]   # on for everyone, or site by site (spec/03)
 category: media
 icon: icons:style
 tags: [appstore, games, education]

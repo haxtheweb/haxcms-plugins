@@ -10,6 +10,7 @@ uuid: 7e307b27-93c6-47af-811e-b5d82b860aef
 title: OAuth
 description: Lets other apps act for a person with tokens they approve, scoped and revocable, instead of their password.
 version: 0.1.0
+enableScopes: [system]   # turned on for the whole deployment only (spec/03)
 category: security
 icon: icons:verified-user
 tags: [oauth, tokens, agents]

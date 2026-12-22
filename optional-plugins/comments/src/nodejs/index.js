@@ -44,7 +44,10 @@ export default {
       if (before.veto) return { status: before.veto.status || 422, body: { error: before.veto.message } };
       const list = await all(ctx);
       const s = before.subject;
-      const comment = { id: `c${list.length + 1}`, pageId: draft.pageId, authorId: draft.authorId, authorName: draft.authorName, body: String(s.body ?? draft.body), status: s.status === "pending" ? "pending" : draft.status };
+      // Security (moderation): an id is never used twice, so approving or deleting one comment can never reach another
+      const seq = Math.max(Number(((await ctx.storage.read("meta")) || {}).seq) || 0, ...list.map((c) => Number(String(c.id).slice(1)) || 0)) + 1;
+      await ctx.storage.write("meta", { seq });
+      const comment = { id: `c${seq}`, pageId: draft.pageId, authorId: draft.authorId, authorName: draft.authorName, body: String(s.body ?? draft.body), status: s.status === "pending" ? "pending" : draft.status };
       await ctx.storage.write("comments", [...list, comment]);
       await ctx.hooks.fire("comments.after.create", comment);
       return comment;

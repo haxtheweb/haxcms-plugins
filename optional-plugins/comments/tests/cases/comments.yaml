@@ -93,3 +93,23 @@
         expect: { body: [p1] }
       - render: { page: { id: p1, content: "" } }
         expect: { notContains: ["<strong>R</strong>"], contains: ["<strong>O</strong>"] }
+- id: comments-007
+  title: "a comment id is never used twice, so moderating one comment cannot reach another"
+  given: "c1 and c2 by two people"
+  when: "c1 is deleted and a comment posted, then that one is deleted and another posted"
+  then: "the new comments are c3 and c4, and c2 is untouched"
+  run:
+    records: { page: [{ id: p1, title: One, content: "" }] }
+    stores: { comments: [{ id: c1, pageId: p1, authorId: u2, authorName: R, body: a, status: approved }, { id: c2, pageId: p1, authorId: u3, authorName: O, body: b, status: approved }] }
+    steps:
+      - asUser: { id: u2, name: reader, displayName: Reader, roles: [viewer], avatar: null }
+      - call: { operation: commentsDelete, params: { id: c1 } }
+        expect: { status: 200, body: { deleted: c1 } }
+      - call: { operation: commentsCreate, params: { pageId: p1 }, body: { body: first } }
+        expect: { status: 200, body: { id: c3 } }
+      - call: { operation: commentsDelete, params: { id: c3 } }
+        expect: { status: 200, body: { deleted: c3 } }
+      - call: { operation: commentsCreate, params: { pageId: p1 }, body: { body: second } }
+        expect: { status: 200, body: { id: c4 } }
+      - call: { operation: commentsDelete, params: { id: c2 } }
+        expect: { status: 403 }

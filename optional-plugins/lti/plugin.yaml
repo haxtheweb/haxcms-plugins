@@ -10,6 +10,7 @@ uuid: c671763b-8156-4546-bc9d-7308e2ef3865
 title: LTI 1.3 tool
 description: Lets an LMS open a HAXcms site or lesson for its teachers and students, signed in by the LMS.
 version: 0.1.0
+enableScopes: [system]   # turned on for the whole deployment only (spec/03)
 category: integration
 icon: icons:school
 tags: [lti, lms, launch]

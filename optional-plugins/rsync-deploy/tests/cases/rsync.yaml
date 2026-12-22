@@ -71,3 +71,13 @@
     steps:
       - config: { plugin: rsync-deploy, values: { target: "deploy@example.com:/var/www/site", deployOnCommit: true } }
         expect: { status: 200, warnings: ["does nothing until the git plugin is enabled"] }
+- id: rsync-deploy-006
+  title: "a target that starts with a dash is refused, so rsync never reads it as an option"
+  hook: config.before.save
+  given: "any settings"
+  when: "save a target of -x@example.com:/var/www/site"
+  then: "422"
+  run:
+    steps:
+      - config: { plugin: rsync-deploy, values: { target: "-x@example.com:/var/www/site" } }
+        expect: { status: 422 }

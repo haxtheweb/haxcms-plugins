@@ -8,6 +8,7 @@ uuid: 2b3c4d5e-6f70-4182-93a4-b5c6d7e8f901
 title: Comments
 description: Lets signed-in readers comment on pages, with moderation and an optional read-only view for visitors.
 version: 0.1.0
+enableScopes: [site]   # turned on site by site only (spec/03)
 category: content
 icon: icons:question-answer
 tags: [comments, community]

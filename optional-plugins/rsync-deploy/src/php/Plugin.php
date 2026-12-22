@@ -3,7 +3,8 @@
 // list (no shell), refused unless the command is in the exec list. The SSH key reaches rsync as a private temp file
 // that exec writes into {tmp} for the length of the run and removes afterwards; the key is never logged or returned.
 class RsyncDeployPlugin {
-  const TARGET = '/^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[A-Za-z0-9._~\/-]+$/';
+  // Security (arguments): a target never starts with a dash, so rsync cannot read it as an option
+  const TARGET = '/^[A-Za-z0-9_][A-Za-z0-9._-]*@[A-Za-z0-9.-]+:[A-Za-z0-9._~\/-]+$/';
 
   public static function rsyncArgs($settings, $sitePath) {
     $port = (int) ($settings['port'] ?? 0) ?: 22;

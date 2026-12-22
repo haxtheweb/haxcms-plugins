@@ -12,6 +12,7 @@ uuid: 3e5a7c9e-1b3d-4e5a-7c9e-1b3d5f7a9c1e
 title: MCP access
 description: Lets AI agents you approve use this HAXcms through MCP, read-only unless you allow changes.
 version: 0.1.0
+enableScopes: [system]   # turned on for the whole deployment only (spec/03)
 category: integration
 icon: icons:settings-ethernet
 tags: [agents, mcp]
