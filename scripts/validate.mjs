@@ -46,7 +46,7 @@ const validators = {
 const hookContracts = Object.fromEntries(readJson(join(root, "schema/hook-contracts.json")).map((c) => [c.name, c]));
 const knownHooks = new Set(Object.keys(hookContracts));
 // sub-paths of /plugins/<id>/ that core answers itself (spec/05): a plugin operation cannot take them
-const RESERVED_PATHS = ["assets", "openapi.json", "openapi.yaml", "enable", "disable", "settings"];
+const RESERVED_PATHS = ["assets", "page", "openapi.json", "openapi.yaml", "enable", "disable", "settings"];
 const knownCaps = new Set(readJson(join(root, "schema/capabilities.json")));
 const cliReserved = new Set(readJson(join(root, "schema/cli-reserved.json")));
 const knownCategories = new Set(readJson(join(root, "schema/categories.json")));
