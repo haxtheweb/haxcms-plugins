@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### A plugin list says each plugin's category (0.1.0 draft)
+- Change: spec/03 (What is served). Most plugins name no `admin.panel.group`, so a list showed them all under "Other plugins". Each registry entry now carries the manifest's `category`, which every plugin already declares.
+- Upgrade recipe: nothing for a plugin. A backend adds `category` (a string or null) to each registry entry; a screen groups by `admin.panel.group`, then by `category`.
+- Fixture: none; the field is the manifest's own value.
+
 ### An imported site's plugins are offered, not lost (0.1.0 draft)
 - Change: spec/03 (A site's own plugin list). A site made in the browser and imported into a shared HAXcms arrived with its plugins off and nothing saying so. A site zip import now answers the ids in the site's list, for a screen to offer; only the ones the person agrees to are turned on, through the normal enable. A shared deployment still never acts on the list by itself.
 - Upgrade recipe: nothing for a plugin. A backend answers `plugins` from the site zip import and, for a site made from an import, turns on exactly the ids in `build.plugins` (none when it is left out).
