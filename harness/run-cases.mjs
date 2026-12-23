@@ -26,6 +26,9 @@ const manifest = parse(readFileSync(join(dir, "plugin.yaml"), "utf8"));
 const hasPhp = spawnSync("php", ["-v"]).status === 0;
 let runtimes = runtimeArg === "both" ? (manifest.runtimes || ["nodejs"]) : [runtimeArg];
 const skipped = [];
+// A runtime asked for by name that the plugin does not ship is skipped, not run: a single-runtime plugin (spec/03) is
+// refused by the other backend, so its cases cannot pass there (export-traces asks for each runtime in turn).
+if (manifest.runtimes && runtimeArg !== "both" && !manifest.runtimes.includes(runtimeArg)) { runtimes = []; skipped.push(`${runtimeArg} (the plugin has no ${runtimeArg} runtime)`); }
 if (runtimes.includes("php") && !hasPhp) { runtimes = runtimes.filter((r) => r !== "php"); skipped.push("php (not installed)"); }
 
 import { canon } from "./expect.mjs";
