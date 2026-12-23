@@ -41,7 +41,8 @@ class WebhooksPlugin {
       if ($parts === false || empty($parts['scheme']) || empty($parts['host'])) { return $ctx->veto("\"$u\" is not a URL", 422); }
       if (strtolower($parts['scheme']) !== 'https') { return $ctx->veto("$u: only https URLs", 422); }
       $host = strtolower($parts['host']);
-      if (preg_match('/^(localhost|127\.|10\.|192\.168\.|169\.254\.)/', $host) || substr($host, -9) === '.internal') { return $ctx->veto("$u: private addresses are not allowed", 422); }
+      // a first check for the person saving; every send is checked again by core's guarded fetch (spec/08)
+      if (preg_match('/^(localhost$|127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.|\[)/D', $host) || substr($host, -9) === '.internal' || substr($host, -6) === '.local') { return $ctx->veto("$u: private addresses are not allowed", 422); }
     }
     return $ctx->subject;
   }

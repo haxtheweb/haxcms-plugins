@@ -3,6 +3,11 @@ const MODERATORS = ["admin", "editor"];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const isMod = (user) => !!user && (user.roles || []).some((r) => MODERATORS.includes(r));
 const all = async (ctx) => (await ctx.storage.read("comments")) || [];
+// Security (storage): a store is read, changed and written as one step (spec/04, storage.update), so two comments sent
+// at once are both kept, each with its own id, and the hourly count misses neither
+const change = (ctx, id, fn) => ctx.storage.update(id, (stored) => fn(Array.isArray(stored) ? stored : []));
+// Security (unpublished): a page that is not published takes no comments and shows none, except to moderators
+const hidden = (page, user) => !!page && !!page.metadata && page.metadata.published === false && !isMod(user);
 
 const HOUR = 3600000;
 const ROUTE = "x/api/v1/plugins/comments/";
@@ -17,7 +22,8 @@ const sameSite = (ctx, req) => {
 // Security (privacy): a visitor never gets the account a comment belongs to
 const publicView = (c) => ({ id: c.id, pageId: c.pageId, authorName: c.authorName, body: c.body, at: c.at || null, status: c.status });
 /** The last number given out and this hour's count of visitors' comments. */
-const metaOf = async (ctx) => { const m = (await ctx.storage.read("meta")) || {}; return { seq: Number(m.seq) || 0, windowStart: Number(m.windowStart) || 0, count: Number(m.count) || 0 }; };
+const metaFrom = (stored) => { const m = stored || {}; return { seq: Number(m.seq) || 0, windowStart: Number(m.windowStart) || 0, count: Number(m.count) || 0 }; };
+const metaOf = async (ctx) => metaFrom(await ctx.storage.read("meta"));
 
 export default {
   operations: {
@@ -72,10 +78,11 @@ export default {
       const b = req.body || {};
       const ids = (Array.isArray(b.ids) ? b.ids : []).map(String);
       if (!["approve", "delete"].includes(b.do)) return { status: 422, body: { error: "do is approve or delete" } };
-      const list = await all(ctx);
-      const changed = list.filter((c) => ids.includes(c.id)).length;
-      const next = b.do === "delete" ? list.filter((c) => !ids.includes(c.id)) : list.map((c) => (ids.includes(c.id) ? { ...c, status: "approved" } : c));
-      if (changed) await ctx.storage.write("comments", next);
+      let changed = 0;
+      await change(ctx, "comments", (list) => {
+        changed = list.filter((c) => ids.includes(c.id)).length;
+        return b.do === "delete" ? list.filter((c) => !ids.includes(c.id)) : list.map((c) => (ids.includes(c.id) ? { ...c, status: "approved" } : c));
+      });
       return { changed, message: `${changed} ${changed === 1 ? "comment" : "comments"} ${b.do === "delete" ? "deleted" : "approved"}` };
     },
     /**
@@ -93,8 +100,10 @@ export default {
       // optional auth: the handler applies the setting-based filter
       if (!ctx.user && !ctx.settings.anonymousRead) return { status: 401, body: { error: "sign in to read comments" } };
       const mod = isMod(ctx.user);
+      if (hidden(await ctx.entities.get("page", req.params.pageId), ctx.user)) return [];
       const shown = (await all(ctx)).filter((c) => c.pageId === req.params.pageId && (c.status === "approved" || mod || (ctx.user && c.authorId === ctx.user.id)));
-      return ctx.user ? shown : shown.map(publicView);
+      // Security (privacy): the account a comment belongs to goes to moderators and to its own author, nobody else
+      return shown.map((c) => (mod || (ctx.user && c.authorId === ctx.user.id) ? c : publicView(c)));
     },
     /**
      * Implements operation commentsCreate.
@@ -112,7 +121,8 @@ export default {
       const guest = !ctx.user;
       if (guest && !ctx.settings.guestComments) return { status: 401, body: { error: "sign in to comment" } };
       if (!sameSite(ctx, req)) return { status: 403, body: { error: "Comments can only be sent from this site" } };
-      if (!(await ctx.entities.get("page", req.params.pageId))) return { status: 404, body: { error: "no such page" } };
+      const page = await ctx.entities.get("page", req.params.pageId);
+      if (!page || hidden(page, ctx.user)) return { status: 404, body: { error: "no such page" } };
       const b = req.body || {};
       const body = String(b.body || "").trim();
       if (!body || body.length > 2000) return { status: 422, body: { error: "a comment needs 1 to 2000 characters" } };
@@ -121,13 +131,10 @@ export default {
       // a field people never see was filled in: answered like any other, and not kept
       if (guest && String(b.website || "") !== "") return { id: null, status: "pending" };
       const now = ctx.now();
-      const meta = await metaOf(ctx);
-      if (guest) {
-        if (now - meta.windowStart >= HOUR) { meta.windowStart = now; meta.count = 0; }
-        const cap = Number(ctx.settings.maxPerHour) || 0;
-        if (cap > 0 && meta.count >= cap) return { status: 429, body: { error: "Too many comments in the last hour. Please try again later." } };
-        meta.count += 1;
-      }
+      const cap = Number(ctx.settings.maxPerHour) || 0;
+      const tooMany = { status: 429, body: { error: "Too many comments in the last hour. Please try again later." } };
+      const seen = await metaOf(ctx);
+      if (guest && cap > 0 && now - seen.windowStart < HOUR && seen.count >= cap) return tooMany;
       const draft = { pageId: req.params.pageId, authorId: guest ? null : ctx.user.id, authorName: name, body, status: guest || (ctx.settings.moderation && !isMod(ctx.user)) ? "pending" : "approved" };
       // other plugins may hold (status pending), edit or refuse it
       const before = await ctx.hooks.fire("comments.before.create", draft);
@@ -135,10 +142,23 @@ export default {
       const list = await all(ctx);
       const s = before.subject;
       // Security (moderation): an id is never used twice, so approving or deleting one comment can never reach another
-      meta.seq = Math.max(meta.seq, ...list.map((c) => Number(String(c.id).slice(1)) || 0)) + 1;
-      await ctx.storage.write("meta", meta);
-      const comment = { id: `c${meta.seq}`, pageId: draft.pageId, authorId: draft.authorId, authorName: draft.authorName, body: String(s.body ?? draft.body), status: s.status === "pending" ? "pending" : draft.status, at: new Date(now).toISOString() };
-      await ctx.storage.write("comments", [...list, comment]);
+      // the number and the hourly count are taken in one step, so two comments at once get two numbers and both count
+      let seq = 0;
+      let full = false;
+      await ctx.storage.update("meta", (stored) => {
+        const meta = metaFrom(stored);
+        if (guest) {
+          if (now - meta.windowStart >= HOUR) { meta.windowStart = now; meta.count = 0; }
+          if (cap > 0 && meta.count >= cap) { full = true; return meta; }
+          meta.count += 1;
+        }
+        meta.seq = Math.max(meta.seq, ...list.map((c) => Number(String(c.id).slice(1)) || 0)) + 1;
+        seq = meta.seq;
+        return meta;
+      });
+      if (full) return tooMany;
+      const comment = { id: `c${seq}`, pageId: draft.pageId, authorId: draft.authorId, authorName: draft.authorName, body: String(s.body ?? draft.body), status: s.status === "pending" ? "pending" : draft.status, at: new Date(now).toISOString() };
+      await change(ctx, "comments", (stored) => [...stored, comment]);
       await ctx.hooks.fire("comments.after.create", comment);
       return guest ? publicView(comment) : comment;
     },
@@ -153,13 +173,12 @@ export default {
      */
     async commentsModerate(ctx, req) {
       if (!isMod(ctx.user)) return { status: 403, body: { error: "only editors can moderate" } };
-      const list = await all(ctx);
-      const c = list.find((x) => x.id === req.params.id);
-      if (!c) return { status: 404, body: { error: "not found" } };
-      if (!["approved", "rejected"].includes(req.body.status)) return { status: 422, body: { error: "status is approved or rejected" } };
-      c.status = req.body.status;
-      await ctx.storage.write("comments", list);
-      return c;
+      const status = (req.body || {}).status;
+      if (!(await all(ctx)).some((x) => x.id === req.params.id)) return { status: 404, body: { error: "not found" } };
+      if (!["approved", "rejected"].includes(status)) return { status: 422, body: { error: "status is approved or rejected" } };
+      let c = null;
+      await change(ctx, "comments", (list) => list.map((x) => (x.id === req.params.id ? (c = { ...x, status }) : x)));
+      return c || { status: 404, body: { error: "not found" } };
     },
     /**
      * Implements operation commentsDelete.
@@ -175,7 +194,7 @@ export default {
       const c = list.find((x) => x.id === req.params.id);
       if (!c) return { status: 404, body: { error: "not found" } };
       if (c.authorId !== ctx.user.id && !isMod(ctx.user)) return { status: 403, body: { error: "not your comment" } };
-      await ctx.storage.write("comments", list.filter((x) => x.id !== c.id));
+      await change(ctx, "comments", (stored) => stored.filter((x) => x.id !== c.id));
       return { deleted: c.id };
     },
     /**
@@ -201,12 +220,13 @@ export default {
      * @returns {undefined}
      */
     "page.after.delete": async (ctx) => {
-      const list = await all(ctx);
-      const keep = list.filter((c) => c.pageId !== ctx.subject.id);
-      if (keep.length !== list.length) {
-        await ctx.storage.write("comments", keep);
-        ctx.log.info(`removed ${list.length - keep.length} comments with page ${ctx.subject.id}`);
-      }
+      let gone = 0;
+      await change(ctx, "comments", (list) => {
+        const keep = list.filter((c) => c.pageId !== ctx.subject.id);
+        gone = list.length - keep.length;
+        return keep;
+      });
+      if (gone) ctx.log.info(`removed ${gone} comments with page ${ctx.subject.id}`);
     },
     /**
      * Implements hook render.after.content.
@@ -268,9 +288,7 @@ export default {
      */
     "user.after.erase": async (ctx) => {
       if (!ctx.subject.removed["comments.comments"] || !(ctx.transaction.marks.commentsPages || []).length) return;
-      const pages = new Set((await ctx.storage.read("republish")) || []);
-      for (const id of ctx.transaction.marks.commentsPages || []) pages.add(id);
-      await ctx.storage.write("republish", [...pages].sort());
+      await change(ctx, "republish", (stored) => [...new Set([...stored, ...(ctx.transaction.marks.commentsPages || [])])].sort());
       ctx.log.warn("an erased user had comments; republish the listed pages so the published copies drop them");
     },
   },

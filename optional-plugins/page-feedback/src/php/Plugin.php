@@ -104,6 +104,14 @@ class PageFeedbackPlugin {
   private static function isoOf($ms) { return gmdate('Y-m-d\TH:i:s', intdiv($ms, 1000)) . sprintf('.%03dZ', $ms % 1000); }
   private static function seqOf($item) { return self::int(substr((string) $item['id'], 1), 0); }
 
+  // Security (storage): the inbox is read, changed and written as one step (spec/04, storage.update), so two responses
+  // sent at once are both kept, each with its own id, and the hourly count misses neither
+  private static function changeFeedback($ctx, callable $fn) { $ctx->storage->update('feedback', function ($stored) use ($fn) { return $fn(is_array($stored) ? array_values($stored) : []); }); }
+  private static function metaFrom($stored) {
+    $stored = is_array($stored) ? $stored : [];
+    return ['seq' => self::int($stored['seq'] ?? null, 0), 'windowStart' => self::int($stored['windowStart'] ?? null, 0), 'count' => self::int($stored['count'] ?? null, 0)];
+  }
+
   private static function allFeedback($ctx) {
     $list = $ctx->storage->read('feedback');
     return is_array($list) ? array_values($list) : [];
@@ -216,7 +224,8 @@ class PageFeedbackPlugin {
     $pageId = $b['pageId'] ?? null;
     if (!is_string($pageId) || $pageId === '' || strlen($pageId) > 200) { return self::bad(422, 'pageId must name a page'); }
     $page = $ctx->entities->get('page', $pageId);
-    if (!$page) { return self::bad(404, 'No such page'); }
+    // Security (unpublished): a page that is not published answers like one that does not exist, except to editors
+    if (!$page || (self::isObj($page['metadata'] ?? null) && ($page['metadata']['published'] ?? null) === false && !self::isEditor($ctx->user))) { return self::bad(404, 'No such page'); }
     $reasons = self::reasonsOf($s);
     $given = $b['reasons'] ?? [];
     if (!self::isList($given) || count($given) > 12) { return self::bad(422, 'reasons must be a short list'); }
@@ -234,12 +243,10 @@ class PageFeedbackPlugin {
     if (self::chars($comment) > $max) { return self::bad(422, 'A comment can be up to ' . $max . ' characters'); }
     // flood guard: a count per hour for the whole site, with nothing recorded about who sent what
     $now = $ctx->now();
-    $stored = $ctx->storage->read('meta');
-    $stored = is_array($stored) ? $stored : [];
-    $meta = ['seq' => self::int($stored['seq'] ?? null, 0), 'windowStart' => self::int($stored['windowStart'] ?? null, 0), 'count' => self::int($stored['count'] ?? null, 0)];
-    if ($now - $meta['windowStart'] >= self::HOUR) { $meta['windowStart'] = $now; $meta['count'] = 0; }
     $cap = self::int($s['maxPerHour'] ?? null, 0);
-    if ($cap > 0 && $meta['count'] >= $cap) { return self::bad(429, 'Too much feedback was sent in the last hour. Please try again later.'); }
+    $tooMuch = self::bad(429, 'Too much feedback was sent in the last hour. Please try again later.');
+    $seen = self::metaFrom($ctx->storage->read('meta'));
+    if ($cap > 0 && $now - $seen['windowStart'] < self::HOUR && $seen['count'] >= $cap) { return $tooMuch; }
     $pageTitle = isset($page['title']) && is_string($page['title']) && $page['title'] !== '' ? $page['title'] : $pageId;
     $draft = ['pageId' => $pageId, 'pageTitle' => $pageTitle, 'helpful' => $b['helpful'], 'reasons' => $b['helpful'] ? [] : $picked, 'comment' => $comment];
     // other plugins may refuse it or change the comment (a spam filter, a redactor)
@@ -249,18 +256,25 @@ class PageFeedbackPlugin {
       $changed = self::cleanText($before['subject']['comment']);
       if (self::chars($changed) <= $max) { $comment = $changed; }
     }
-    $meta['seq'] += 1;
-    $meta['count'] += 1;
-    $ctx->storage->write('meta', $meta);
-    $item = ['id' => 'f' . $meta['seq'], 'pageId' => $draft['pageId'], 'pageTitle' => $pageTitle, 'helpful' => $draft['helpful'], 'reasons' => $draft['reasons'], 'comment' => $comment, 'at' => self::isoOf($now), 'ts' => $now, 'handled' => false];
+    // the number and the hourly count are taken in one step, so two responses at once get two numbers and both count
+    $seq = 0;
+    $ctx->storage->update('meta', function ($stored) use ($now, $cap, &$seq) {
+      $meta = self::metaFrom($stored);
+      if ($now - $meta['windowStart'] >= self::HOUR) { $meta['windowStart'] = $now; $meta['count'] = 0; }
+      if ($cap > 0 && $meta['count'] >= $cap) { return $meta; }
+      $meta['seq'] += 1;
+      $meta['count'] += 1;
+      $seq = $meta['seq'];
+      return $meta;
+    });
+    if ($seq === 0) { return $tooMuch; }
+    $item = ['id' => 'f' . $seq, 'pageId' => $draft['pageId'], 'pageTitle' => $pageTitle, 'helpful' => $draft['helpful'], 'reasons' => $draft['reasons'], 'comment' => $comment, 'at' => self::isoOf($now), 'ts' => $now, 'handled' => false];
     if (($s['anonymous'] ?? true) === false && is_array($ctx->user)) {
       $item['userId'] = $ctx->user['id'];
       $item['userName'] = ($ctx->user['displayName'] ?? '') !== '' ? $ctx->user['displayName'] : $ctx->user['name'];
     }
     if (($s['inbox'] ?? true) !== false) {
-      $list = self::fresh(self::allFeedback($ctx), $s, $now);
-      $list[] = $item;
-      $ctx->storage->write('feedback', $list);
+      self::changeFeedback($ctx, function ($list) use ($s, $now, $item) { $list = self::fresh($list, $s, $now); $list[] = $item; return $list; });
     }
     $labelled = [];
     foreach ($item['reasons'] as $id) { $labelled[] = ['id' => $id, 'label' => self::labelOf($reasons, $id)]; }
@@ -361,13 +375,15 @@ class PageFeedbackPlugin {
     if ($do !== 'handle' && $do !== 'delete') { return self::bad(422, 'do is handle or delete'); }
     $ids = is_array($req['body']['ids'] ?? null) ? array_map('strval', $req['body']['ids']) : [];
     $changed = 0;
-    $next = [];
-    foreach (self::allFeedback($ctx) as $x) {
-      if (!in_array($x['id'], $ids, true)) { $next[] = $x; continue; }
-      $changed++;
-      if ($do === 'handle') { $x['handled'] = true; $next[] = $x; }
-    }
-    if ($changed) { $ctx->storage->write('feedback', $next); }
+    self::changeFeedback($ctx, function ($list) use ($ids, $do, &$changed) {
+      $next = [];
+      foreach ($list as $x) {
+        if (!in_array($x['id'], $ids, true)) { $next[] = $x; continue; }
+        $changed++;
+        if ($do === 'handle') { $x['handled'] = true; $next[] = $x; }
+      }
+      return $next;
+    });
     return ['changed' => $changed, 'message' => $changed . ($do === 'delete' ? ' deleted' : ' marked as handled')];
   }
 
@@ -383,15 +399,14 @@ class PageFeedbackPlugin {
   public function pageFeedbackHandle($ctx, $req) {
     if (!self::isEditor($ctx->user)) { return self::bad(403, 'Only site editors can change feedback'); }
     if (!is_array($req['body'] ?? null) || !is_bool($req['body']['handled'] ?? null)) { return self::bad(422, 'handled must be true or false'); }
-    $list = self::allFeedback($ctx);
-    foreach ($list as $i => $x) {
-      if ($x['id'] === ($req['params']['id'] ?? null)) {
-        $list[$i]['handled'] = $req['body']['handled'];
-        $ctx->storage->write('feedback', $list);
-        return ['id' => $x['id'], 'handled' => $list[$i]['handled']];
-      }
-    }
-    return self::bad(404, 'Not found');
+    $id = $req['params']['id'] ?? null;
+    $handled = $req['body']['handled'];
+    $found = false;
+    self::changeFeedback($ctx, function ($list) use ($id, $handled, &$found) {
+      foreach ($list as $i => $x) { if ($x['id'] === $id) { $list[$i]['handled'] = $handled; $found = true; break; } }
+      return $list;
+    });
+    return $found ? ['id' => $id, 'handled' => $handled] : self::bad(404, 'Not found');
   }
 
   /**
@@ -405,15 +420,13 @@ class PageFeedbackPlugin {
    */
   public function pageFeedbackDelete($ctx, $req) {
     if (!self::isEditor($ctx->user)) { return self::bad(403, 'Only site editors can delete feedback'); }
-    $list = self::allFeedback($ctx);
-    foreach ($list as $i => $x) {
-      if ($x['id'] === ($req['params']['id'] ?? null)) {
-        array_splice($list, $i, 1);
-        $ctx->storage->write('feedback', $list);
-        return ['deleted' => $x['id']];
-      }
-    }
-    return self::bad(404, 'Not found');
+    $id = $req['params']['id'] ?? null;
+    $found = false;
+    self::changeFeedback($ctx, function ($list) use ($id, &$found) {
+      foreach ($list as $i => $x) { if ($x['id'] === $id) { array_splice($list, $i, 1); $found = true; break; } }
+      return $list;
+    });
+    return $found ? ['deleted' => $id] : self::bad(404, 'Not found');
   }
 
   /**
@@ -566,13 +579,14 @@ class PageFeedbackPlugin {
    * @return void
    */
   public function pageAfterDelete($ctx) {
-    $list = self::allFeedback($ctx);
     $id = $ctx->subject['id'] ?? null;
-    $keep = array_values(array_filter($list, function ($x) use ($id) { return $x['pageId'] !== $id; }));
-    if (count($keep) !== count($list)) {
-      $ctx->storage->write('feedback', $keep);
-      $ctx->log->info('removed ' . (count($list) - count($keep)) . ' feedback responses with page ' . $id);
-    }
+    $gone = 0;
+    self::changeFeedback($ctx, function ($list) use ($id, &$gone) {
+      $keep = array_values(array_filter($list, function ($x) use ($id) { return $x['pageId'] !== $id; }));
+      $gone = count($list) - count($keep);
+      return $keep;
+    });
+    if ($gone) { $ctx->log->info('removed ' . $gone . ' feedback responses with page ' . $id); }
   }
 
   /**
@@ -584,9 +598,14 @@ class PageFeedbackPlugin {
    * @return array  { removed } with the number of responses deleted.
    */
   public function prune($ctx) {
-    $list = self::allFeedback($ctx);
-    $keep = self::fresh($list, $ctx->settings, $ctx->now());
-    if (count($keep) !== count($list)) { $ctx->storage->write('feedback', $keep); }
-    return ['removed' => count($list) - count($keep)];
+    $removed = 0;
+    $settings = $ctx->settings;
+    $now = $ctx->now();
+    self::changeFeedback($ctx, function ($list) use ($settings, $now, &$removed) {
+      $keep = self::fresh($list, $settings, $now);
+      $removed = count($list) - count($keep);
+      return $keep;
+    });
+    return ['removed' => $removed];
   }
 }

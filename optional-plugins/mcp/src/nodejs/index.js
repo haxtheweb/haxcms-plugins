@@ -13,9 +13,14 @@ const isWrite = (method) => String(method || "GET").toUpperCase() !== "GET";
 // among them; a site's own API is, with the write scope for changes.
 const SYSTEM_READS = /^(|openapi.*|session|session\/user|session\/connection-settings|sites(\/.*)?|archived-sites|jobs(\/.*)?|status|system\/version|entities(\/.*)?|schemas|themes|blocks|skeletons(\/.*)?|languages(\/.*)?|integrations\/app-store(\/.*)?|configuration\/(media|localization|performance)|plugins(\/contributions|\/openapi\.(json|yaml))?)$/;
 const SYSTEM_WRITES = /^(sites(\/.*)?|archived-sites\/.*|site\/import\/.*|actions\/.*|jobs\/[^/]+\/cancel)$/;
+// what a token approved for one site may read on the system API, besides that site's own entry
+const SITE_BOUND_READS = /^(session|session\/user|session\/connection-settings)$/;
 /** Whether a core route is one MCP offers. Compared in lower case: a backend may match routes in any case. */
 function offered(path, write) {
   const p = String(path || "").toLowerCase().replace(/\/+$/, "");
+  // Security (routes): an address is one API's or the other's. One that names both could be read here as a site
+  // route and served as a system route, so it is offered as neither
+  if ((p.match(/\/(?:system|x)\/api(?=\/|$)/g) || []).length !== 1) return false;
   if (/^\/x\/api(\/|$)/.test(p)) return !/^\/x\/api\/v1\/plugins\//.test(p) || (!write && /\/plugins\/(contributions|openapi\.(json|yaml))$/.test(p));
   const m = /^\/system\/api(?:\/v1)?(?:\/(.*))?$/.exec(p);
   return !!m && (write ? SYSTEM_WRITES : SYSTEM_READS).test(m[1] || "");
@@ -68,10 +73,22 @@ export default {
           const op = (await ctx.plugins.operations({})).find((o) => o.operationId === r.operationId);
           if (!op || !op.mcp) return { allow: false, message: `${r.operationId || "this"} is not offered to MCP` };
         } else if (!offered(r.path, isWrite(r.method))) return { allow: false, message: "this is not offered to MCP" };
-        // the site the request is for; the site in context stands for it when the request does not say
-        const c = ctx.site && (!r.site || r.site === ctx.site.name || r.site === ctx.site.id) ? [ctx.site.name, ctx.site.id] : [];
-        const here = [r.site, ...c];
-        if (g.site && (ctx.site || r.site || isWrite(r.method)) && !here.includes(g.site)) return { allow: false, message: `this MCP token is for the site ${g.site}` };
+        // Security (site-bound tokens): a token approved for one site reaches that site and nothing else. On the system
+        // API it reads its own session and its own site's entry and never writes. On a site's API the site has to be
+        // known and be its own: a request that names no site is refused, never guessed
+        if (g.site) {
+          const refuse = { allow: false, message: `this MCP token is for the site ${g.site}` };
+          const want = String(g.site).toLowerCase();
+          const sys = /^\/system\/api(?:\/v1)?(?:\/(.*))?$/.exec(String(r.path || "").toLowerCase().replace(/\/+$/, ""));
+          if (sys) {
+            const route = sys[1] || "";
+            if (isWrite(r.method) || !(SITE_BOUND_READS.test(route) || route === `sites/${want}` || route.startsWith(`sites/${want}/`))) return refuse;
+          } else {
+            // the site the request is for; the site in context stands for it when the request does not say
+            const c = ctx.site && (!r.site || r.site === ctx.site.name || r.site === ctx.site.id) ? [ctx.site.name, ctx.site.id] : [];
+            if (![r.site, ...c].filter(Boolean).map((x) => String(x).toLowerCase()).includes(want)) return refuse;
+          }
+        }
         return { allow: true };
       },
     },

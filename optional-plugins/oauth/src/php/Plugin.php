@@ -4,13 +4,23 @@
 // hax_ac_ authorization code, hax_at_ access token, hax_rt_ refresh token, hax_pt_ personal token.
 class OauthPlugin {
   const GRANT_HEADER = 'x-hax-oauth-grant';
+  // what a client that registers itself may store, and how many of them are kept (RFC 7591 registration is anonymous)
+  const NAME_MAX = 100;
+  const URI_MAX = 2000;
+  const URIS_MAX = 5;
+  const DYNAMIC_MAX = 200;
+  const DAY = 86400000;
 
   private function hash($t) { return hash('sha256', (string) $t); }
   private function s256($v) { return rtrim(strtr(base64_encode(hash('sha256', (string) $v, true)), '+/', '-_'), '='); }
   private function rand($prefix) { return $prefix . bin2hex(random_bytes(24)); }
-  private function shortId($prefix) { return $prefix . bin2hex(random_bytes(4)); }
+  private function newId($prefix) { return $prefix . bin2hex(random_bytes(8)); }
   private function fail($status, $error, $description) { return ['status' => $status, 'body' => ['error' => $error, 'error_description' => $description]]; }
   private function read($ctx, $id) { return $ctx->storage->read($id) ?: []; }
+  // Security (tokens): a store is read, changed and written as one step (spec/04, storage.update), so two requests at
+  // once can neither both spend one code or one refresh token, nor write back a list from before a revocation
+  private function change($ctx, $id, callable $fn) { $ctx->storage->update($id, function ($stored) use ($fn) { return $fn(is_array($stored) ? array_values($stored) : []); }); }
+  private function clean($v) { return trim(preg_replace('/ +/', ' ', preg_replace('/[\x00-\x1f\x7f]/', ' ', is_scalar($v) ? (string) $v : ''))); }
   private function words($s) { return array_values(array_filter(preg_split('/\s+/', (string) ($s ?? '')), fn($w) => $w !== '')); }
   private function issuerOf($ctx) { return rtrim((string) ($ctx->settings['issuer'] ?? ''), '/'); }
   private function userId($ctx) { return $ctx->user ? ($ctx->user['id'] ?? null) : null; }
@@ -23,9 +33,10 @@ class OauthPlugin {
     foreach ($params as $k => $v) { if ($v !== null && $v !== '') { $pairs[] = $k . '=' . $this->encode($v); } }
     return $uri . (strpos($uri, '?') !== false ? '&' : '?') . implode('&', $pairs);
   }
-  // https anywhere, http only on this machine (native and CLI clients); custom schemes are a later decision
+  // https anywhere, http only on this machine (native and CLI clients); custom schemes are a later decision. Never a
+  // fragment (RFC 6749 3.1.2): the code would be added after it, where the app's server never sees it
   private function redirectAllowed($u) {
-    return is_string($u) && (preg_match('#^https://[^\s/?\#]+#i', $u) || preg_match('#^http://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)#i', $u));
+    return is_string($u) && strlen($u) <= self::URI_MAX && !preg_match('/[\s#]/', $u) && (preg_match('#^https://[^\s/?\#]+#i', $u) || preg_match('#^http://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)#iD', $u));
   }
 
   /** Every active plugin that implements oauth.resource, with what it describes (unconfigured ones are left out). */
@@ -79,21 +90,28 @@ class OauthPlugin {
     $days = (int) ($ctx->settings['refreshTokenDays'] ?? 0) ?: 30;
     // tokens past their time are dropped here, so the file does not grow for ever; a used refresh token stays until
     // then, so using it again is still noticed
-    $tokens = array_values(array_filter($this->read($ctx, 'tokens'), function ($t) use ($ctx) { return empty($t['expires']) || $t['expires'] > $ctx->now(); }));
-    $tokens[] = ['id' => $this->shortId('tok-'), 'hash' => $this->hash($access), 'kind' => 'access', 'grant' => $grant['id'], 'expires' => $ctx->now() + $minutes * 60000, 'revoked' => false];
-    $tokens[] = ['id' => $this->shortId('tok-'), 'hash' => $this->hash($refresh), 'kind' => 'refresh', 'grant' => $grant['id'], 'expires' => $ctx->now() + $days * 86400000, 'revoked' => false];
-    $ctx->storage->write('tokens', $tokens);
+    $now = $ctx->now();
+    $rows = [
+      ['id' => $this->newId('tok-'), 'hash' => $this->hash($access), 'kind' => 'access', 'grant' => $grant['id'], 'expires' => $now + $minutes * 60000, 'revoked' => false],
+      ['id' => $this->newId('tok-'), 'hash' => $this->hash($refresh), 'kind' => 'refresh', 'grant' => $grant['id'], 'expires' => $now + $days * self::DAY, 'revoked' => false],
+    ];
+    $this->change($ctx, 'tokens', function ($tokens) use ($rows, $now) {
+      $tokens = array_values(array_filter($tokens, fn($t) => empty($t['expires']) || $t['expires'] > $now));
+      return array_merge($tokens, $rows);
+    });
     return ['status' => 200, 'headers' => ['cache-control' => 'no-store'], 'body' => ['access_token' => $access, 'token_type' => 'Bearer', 'expires_in' => $minutes * 60, 'refresh_token' => $refresh, 'scope' => implode(' ', $grant['scopes'])]];
   }
 
   /** Revoke a grant and every token issued under it. */
   private function revokeGrant($ctx, $grantId) {
-    $grants = $this->read($ctx, 'grants');
-    foreach ($grants as $i => $g) { if ($g['id'] === $grantId) { $grants[$i]['revoked'] = true; } }
-    $ctx->storage->write('grants', $grants);
-    $tokens = $this->read($ctx, 'tokens');
-    foreach ($tokens as $i => $t) { if ($t['grant'] === $grantId) { $tokens[$i]['revoked'] = true; } }
-    $ctx->storage->write('tokens', $tokens);
+    $this->change($ctx, 'grants', function ($grants) use ($grantId) {
+      foreach ($grants as $i => $g) { if ($g['id'] === $grantId) { $grants[$i]['revoked'] = true; } }
+      return $grants;
+    });
+    $this->change($ctx, 'tokens', function ($tokens) use ($grantId) {
+      foreach ($tokens as $i => $t) { if ($t['grant'] === $grantId) { $tokens[$i]['revoked'] = true; } }
+      return $tokens;
+    });
   }
   private function liveGrant($ctx, $id) {
     foreach ($this->read($ctx, 'grants') as $g) { if ($g['id'] === $id && empty($g['revoked'])) { return $g; } }
@@ -191,14 +209,12 @@ class OauthPlugin {
    */
   public function oauthScreenApp($ctx, $req) {
     $f = is_array($req['body']['filters'] ?? null) ? $req['body']['filters'] : [];
-    $name = trim(is_scalar($f['name'] ?? null) ? (string) $f['name'] : '');
+    $name = mb_substr($this->clean($f['name'] ?? ''), 0, self::NAME_MAX, 'UTF-8');
     $redirect = trim(is_scalar($f['redirect'] ?? null) ? (string) $f['redirect'] : '');
     if ($name === '') { return ['status' => 422, 'body' => ['error' => 'Name the app']]; }
     if (!$this->redirectAllowed($redirect)) { return ['status' => 422, 'body' => ['error' => 'The return address must start with https://, or http://localhost']]; }
     $client = ['client_id' => 'hax_client_' . bin2hex(random_bytes(8)), 'client_name' => $name, 'redirect_uris' => [$redirect], 'registered' => 'admin', 'created' => $ctx->now()];
-    $clients = $this->read($ctx, 'clients');
-    $clients[] = $client;
-    $ctx->storage->write('clients', $clients);
+    $this->change($ctx, 'clients', function ($clients) use ($client) { $clients[] = $client; return $clients; });
     return ['message' => "Added. Its client ID is {$client['client_id']}"];
   }
 
@@ -266,15 +282,16 @@ class OauthPlugin {
     $r = $this->checkRequest($ctx, $b);
     if (isset($r['status'])) { return $r; }
     if (($b['approve'] ?? null) !== true) { return ['redirect' => $this->redirectWith($b['redirect_uri'], ['error' => 'access_denied', 'state' => $b['state'] ?? null])]; }
-    $grant = ['id' => $this->shortId('grant-'), 'user' => $this->userId($ctx), 'client_id' => $r['client']['client_id'], 'client_name' => $r['client']['client_name'], 'resource' => $r['resource']['resource'], 'resourcePlugin' => $r['resource']['plugin'], 'scopes' => $r['scopes'], 'site' => $b['site'] ?? null, 'created' => $ctx->now(), 'revoked' => false];
-    $grants = $this->read($ctx, 'grants');
-    $grants[] = $grant;
-    $ctx->storage->write('grants', $grants);
+    $now = $ctx->now();
+    $grant = ['id' => $this->newId('grant-'), 'user' => $this->userId($ctx), 'client_id' => $r['client']['client_id'], 'client_name' => $r['client']['client_name'], 'resource' => $r['resource']['resource'], 'resourcePlugin' => $r['resource']['plugin'], 'scopes' => $r['scopes'], 'site' => $b['site'] ?? null, 'created' => $now, 'revoked' => false];
+    $this->change($ctx, 'grants', function ($grants) use ($grant) { $grants[] = $grant; return $grants; });
     $code = $this->rand('hax_ac_');
-    $codes = [];
-    foreach ($this->read($ctx, 'codes') as $c) { if ($c['expires'] > $ctx->now()) { $codes[] = $c; } }
-    $codes[] = ['hash' => $this->hash($code), 'grant' => $grant['id'], 'client_id' => $grant['client_id'], 'redirect_uri' => $b['redirect_uri'], 'challenge' => $b['code_challenge'], 'expires' => $ctx->now() + 60000];
-    $ctx->storage->write('codes', $codes);
+    $row = ['hash' => $this->hash($code), 'grant' => $grant['id'], 'client_id' => $grant['client_id'], 'redirect_uri' => $b['redirect_uri'], 'challenge' => $b['code_challenge'], 'expires' => $now + 60000];
+    $this->change($ctx, 'codes', function ($codes) use ($row, $now) {
+      $codes = array_values(array_filter($codes, fn($c) => $c['expires'] > $now));
+      $codes[] = $row;
+      return $codes;
+    });
     return ['redirect' => $this->redirectWith($b['redirect_uri'], ['code' => $code, 'state' => $b['state'] ?? null])];
   }
 
@@ -291,13 +308,18 @@ class OauthPlugin {
     $b = $req['body'] ?? [];
     $type = $b['grant_type'] ?? null;
     if ($type === 'authorization_code') {
-      $codes = $this->read($ctx, 'codes');
-      $found = null;
-      foreach ($codes as $i => $c) { if ($c['hash'] === $this->hash($b['code'] ?? '')) { $found = $i; } }
-      if ($found === null || $codes[$found]['expires'] < $ctx->now()) { return $this->fail(400, 'invalid_grant', 'unknown or expired code'); }
-      $c = $codes[$found];
-      array_splice($codes, $found, 1);
-      $ctx->storage->write('codes', $codes); // single use, even when the rest fails
+      $now = $ctx->now();
+      $c = null;
+      // single use, even when the rest fails: the code is taken out in the step that finds it
+      $this->change($ctx, 'codes', function ($codes) use ($b, $now, &$c) {
+        $found = null;
+        foreach ($codes as $i => $x) { if ($x['hash'] === $this->hash($b['code'] ?? '')) { $found = $i; break; } }
+        if ($found === null || $codes[$found]['expires'] < $now) { return $codes; }
+        $c = $codes[$found];
+        array_splice($codes, $found, 1);
+        return $codes;
+      });
+      if ($c === null) { return $this->fail(400, 'invalid_grant', 'unknown or expired code'); }
       if ($c['client_id'] !== ($b['client_id'] ?? null) || $c['redirect_uri'] !== ($b['redirect_uri'] ?? null)) { return $this->fail(400, 'invalid_grant', 'client_id or redirect_uri does not match the code'); }
       if ($this->s256($b['code_verifier'] ?? '') !== $c['challenge']) { return $this->fail(400, 'invalid_grant', 'code_verifier does not match the code_challenge'); }
       $grant = $this->liveGrant($ctx, $c['grant']);
@@ -306,20 +328,31 @@ class OauthPlugin {
       return $this->issueTokens($ctx, $grant);
     }
     if ($type === 'refresh_token') {
-      $tokens = $this->read($ctx, 'tokens');
-      $found = null;
-      foreach ($tokens as $i => $t) { if ($t['kind'] === 'refresh' && $t['hash'] === $this->hash($b['refresh_token'] ?? '')) { $found = $i; } }
-      if ($found === null) { return $this->fail(400, 'invalid_grant', 'unknown refresh token'); }
-      $t = $tokens[$found];
-      if (!empty($t['revoked'])) {
-        $this->revokeGrant($ctx, $t['grant']); // reuse of a rotated refresh token: assume it leaked
+      $now = $ctx->now();
+      $grants = $this->read($ctx, 'grants');
+      $answer = $this->fail(400, 'invalid_grant', 'unknown refresh token');
+      $reused = null;
+      $grant = null;
+      // the token is marked used in the step that finds it unused, so of two requests with one token only one is served
+      $this->change($ctx, 'tokens', function ($tokens) use ($b, $now, $grants, &$answer, &$reused, &$grant) {
+        $found = null;
+        foreach ($tokens as $i => $t) { if ($t['kind'] === 'refresh' && $t['hash'] === $this->hash($b['refresh_token'] ?? '')) { $found = $i; } }
+        if ($found === null) { return $tokens; }
+        $t = $tokens[$found];
+        if (!empty($t['revoked'])) { $reused = $t['grant']; return $tokens; }
+        $g = null;
+        foreach ($grants as $x) { if ($x['id'] === $t['grant'] && empty($x['revoked'])) { $g = $x; } }
+        if (!$g || $t['expires'] < $now) { $answer = $this->fail(400, 'invalid_grant', 'expired or revoked'); return $tokens; }
+        if (!empty($b['client_id']) && $b['client_id'] !== $g['client_id']) { $answer = $this->fail(400, 'invalid_grant', 'client_id does not match'); return $tokens; }
+        $grant = $g;
+        $tokens[$found]['revoked'] = true;
+        return $tokens;
+      });
+      if ($reused !== null) {
+        $this->revokeGrant($ctx, $reused); // reuse of a rotated refresh token: assume it leaked
         return $this->fail(400, 'invalid_grant', 'refresh token already used; the approval has been revoked');
       }
-      $grant = $this->liveGrant($ctx, $t['grant']);
-      if (!$grant || $t['expires'] < $ctx->now()) { return $this->fail(400, 'invalid_grant', 'expired or revoked'); }
-      if (!empty($b['client_id']) && $b['client_id'] !== $grant['client_id']) { return $this->fail(400, 'invalid_grant', 'client_id does not match'); }
-      $tokens[$found]['revoked'] = true;
-      $ctx->storage->write('tokens', $tokens);
+      if (!$grant) { return $answer; }
       return $this->issueTokens($ctx, $grant);
     }
     return $this->fail(400, 'unsupported_grant_type', 'grant_type must be authorization_code or refresh_token');
@@ -338,13 +371,25 @@ class OauthPlugin {
     if (($ctx->settings['dynamicRegistration'] ?? false) !== true) { return $this->fail(403, 'access_denied', 'dynamic client registration is turned off on this server'); }
     $b = $req['body'] ?? [];
     $uris = is_array($b['redirect_uris'] ?? null) ? array_values($b['redirect_uris']) : [];
-    $ok = count($uris) > 0;
+    $ok = count($uris) > 0 && count($uris) <= self::URIS_MAX;
     foreach ($uris as $u) { if (!$this->redirectAllowed($u)) { $ok = false; } }
-    if (!$ok) { return $this->fail(400, 'invalid_redirect_uri', 'redirect_uris must be https, or http on localhost'); }
-    $client = ['client_id' => 'hax_client_' . bin2hex(random_bytes(8)), 'client_name' => (string) ($b['client_name'] ?? '') ?: 'Unnamed app', 'redirect_uris' => $uris, 'registered' => 'dynamic', 'created' => $ctx->now()];
-    $clients = $this->read($ctx, 'clients');
-    $clients[] = $client;
-    $ctx->storage->write('clients', $clients);
+    if (!$ok) { return $this->fail(400, 'invalid_redirect_uri', 'redirect_uris must be 1 to ' . self::URIS_MAX . ' addresses that are https, or http on localhost, with no fragment'); }
+    $now = $ctx->now();
+    $client = ['client_id' => 'hax_client_' . bin2hex(random_bytes(8)), 'client_name' => mb_substr($this->clean($b['client_name'] ?? ''), 0, self::NAME_MAX, 'UTF-8') ?: 'Unnamed app', 'redirect_uris' => $uris, 'registered' => 'dynamic', 'created' => $now];
+    // Security (registration): anyone may call this, so the list is bounded. A self-registered app nobody approved
+    // within a day makes room first; with no room left the answer is 429 and nothing is stored
+    $approved = [];
+    foreach ($this->read($ctx, 'grants') as $g) { if (empty($g['revoked'])) { $approved[$g['client_id']] = true; } }
+    $full = false;
+    $this->change($ctx, 'clients', function ($clients) use ($client, $approved, $now, &$full) {
+      $dynamic = fn($list) => count(array_filter($list, fn($c) => ($c['registered'] ?? null) === 'dynamic'));
+      if ($dynamic($clients) < self::DYNAMIC_MAX) { $clients[] = $client; return $clients; }
+      $kept = array_values(array_filter($clients, fn($c) => ($c['registered'] ?? null) !== 'dynamic' || isset($approved[$c['client_id']]) || $now - (int) ($c['created'] ?? 0) < self::DAY));
+      if ($dynamic($kept) >= self::DYNAMIC_MAX) { $full = true; return $clients; }
+      $kept[] = $client;
+      return $kept;
+    });
+    if ($full) { return $this->fail(429, 'temporarily_unavailable', 'too many apps have registered; try again later'); }
     return ['status' => 201, 'body' => ['client_id' => $client['client_id'], 'client_name' => $client['client_name'], 'redirect_uris' => $uris, 'token_endpoint_auth_method' => 'none', 'grant_types' => ['authorization_code', 'refresh_token'], 'response_types' => ['code']]];
   }
 
@@ -358,14 +403,17 @@ class OauthPlugin {
    * @return object  an empty object (answered as {}).
    */
   public function oauthRevoke($ctx, $req) {
-    $tokens = $this->read($ctx, 'tokens');
     $raw = $req['body']['token'] ?? '';
-    foreach ($tokens as $i => $t) {
-      if ($t['hash'] !== $this->hash($raw)) { continue; }
-      if ($t['kind'] === 'access') { $tokens[$i]['revoked'] = true; $ctx->storage->write('tokens', $tokens); }
-      else { $this->revokeGrant($ctx, $t['grant']); }
-      break;
-    }
+    $whole = null;
+    $this->change($ctx, 'tokens', function ($tokens) use ($raw, &$whole) {
+      foreach ($tokens as $i => $t) {
+        if ($t['hash'] !== $this->hash($raw)) { continue; }
+        if ($t['kind'] === 'access') { $tokens[$i]['revoked'] = true; } else { $whole = $t['grant']; }
+        break;
+      }
+      return $tokens;
+    });
+    if ($whole !== null) { $this->revokeGrant($ctx, $whole); }
     return (object) [];
   }
 
@@ -419,15 +467,15 @@ class OauthPlugin {
     if (!$resource) { return $this->fail(400, 'invalid_target', 'resource is not something this server issues tokens for'); }
     $scopes = $this->pickScopes($resource, $b['scope'] ?? null);
     if ($scopes === null) { return $this->fail(400, 'invalid_scope', 'scope must be from: ' . $this->scopeList($resource)); }
-    $grant = ['id' => $this->shortId('grant-'), 'user' => $this->userId($ctx), 'client_id' => 'personal', 'client_name' => (string) ($b['label'] ?? '') ?: 'Personal token', 'resource' => $resource['resource'], 'resourcePlugin' => $resource['plugin'], 'scopes' => $scopes, 'site' => $b['site'] ?? null, 'created' => $ctx->now(), 'revoked' => false];
-    $grants = $this->read($ctx, 'grants');
-    $grants[] = $grant;
-    $ctx->storage->write('grants', $grants);
+    $days = $b['expiresInDays'] ?? null;
+    if ($days !== null && !(is_int($days) && $days >= 1 && $days <= 365)) { return $this->fail(400, 'invalid_request', 'expiresInDays is a whole number from 1 to 365'); }
+    $now = $ctx->now();
+    $grant = ['id' => $this->newId('grant-'), 'user' => $this->userId($ctx), 'client_id' => 'personal', 'client_name' => mb_substr($this->clean($b['label'] ?? ''), 0, self::NAME_MAX, 'UTF-8') ?: 'Personal token', 'resource' => $resource['resource'], 'resourcePlugin' => $resource['plugin'], 'scopes' => $scopes, 'site' => $b['site'] ?? null, 'created' => $now, 'revoked' => false];
+    $this->change($ctx, 'grants', function ($grants) use ($grant) { $grants[] = $grant; return $grants; });
     $token = $this->rand('hax_pt_');
-    $expires = !empty($b['expiresInDays']) ? $ctx->now() + $b['expiresInDays'] * 86400000 : null;
-    $tokens = $this->read($ctx, 'tokens');
-    $tokens[] = ['id' => $this->shortId('tok-'), 'hash' => $this->hash($token), 'kind' => 'personal', 'grant' => $grant['id'], 'expires' => $expires, 'revoked' => false];
-    $ctx->storage->write('tokens', $tokens);
+    $expires = $days === null ? null : $now + $days * self::DAY;
+    $row = ['id' => $this->newId('tok-'), 'hash' => $this->hash($token), 'kind' => 'personal', 'grant' => $grant['id'], 'expires' => $expires, 'revoked' => false];
+    $this->change($ctx, 'tokens', function ($tokens) use ($row) { $tokens[] = $row; return $tokens; });
     return ['id' => $grant['id'], 'token' => $token, 'scope' => implode(' ', $scopes), 'resource' => $resource['resource'], 'expires' => $expires];
   }
 

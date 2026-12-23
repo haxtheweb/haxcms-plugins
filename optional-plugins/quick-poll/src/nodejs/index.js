@@ -180,6 +180,19 @@ function visible(poll, user, now) {
   return true;
 }
 
+// Security (storage): votes are read, changed and written as one step (spec/04, storage.update), so two votes sent at
+// once are both counted and the hourly count misses neither
+const removeBallots = async (ctx, gone) => {
+  let cleared = 0;
+  await ctx.storage.update("ballots", (stored) => {
+    const list = Array.isArray(stored) ? stored : [];
+    const keep = list.filter((x) => !gone(x));
+    cleared = list.length - keep.length;
+    return keep;
+  });
+  return cleared;
+};
+
 async function allBallots(ctx) {
   const list = await ctx.storage.read("ballots");
   return Array.isArray(list) ? list : [];
@@ -202,7 +215,8 @@ async function locate(ctx, pageId, activity) {
   if (typeof pageId !== "string" || pageId === "" || pageId.length > 200) return { error: bad(422, "pageId must name a page") };
   if (typeof activity !== "string" || activity === "" || activity.length > 2000) return { error: bad(422, "activityId must name a poll") };
   const page = await ctx.entities.get("page", pageId);
-  if (!page) return { error: bad(404, "No such page") };
+  // Security (unpublished): a page that is not published answers like one that does not exist, except to editors
+  if (!page || (isObj(page.metadata) && page.metadata.published === false && !isEditor(ctx.user))) return { error: bad(404, "No such page") };
   const poll = findPoll(page, activity);
   if (!poll) return { error: bad(404, "That poll is not on this page") };
   return { page, poll };
@@ -241,27 +255,36 @@ const plugin = {
         if (typeof b.voter !== "string" || !VOTER_RE.test(b.voter)) return bad(422, "Send the voter key the poll made");
         voter = `v:${createHash("sha256").update(`${q.pageId}\u0001${poll.key}\u0001${b.voter}`).digest("hex").slice(0, 32)}`;
       }
-      const list = await allBallots(ctx);
-      const mine = list.find((x) => x.pageId === q.pageId && x.poll === poll.key && x.voter === voter);
+      const same = (x) => x.pageId === q.pageId && x.poll === poll.key && x.voter === voter;
+      let list = await allBallots(ctx);
+      const mine = list.find(same);
       if (mine && mine.choice !== b.choice && !poll.allowChange) return bad(409, "Your vote is already in");
       if (!mine || mine.choice !== b.choice) {
         // flood guard: a count per hour for the whole site, with nothing recorded about who sent what
-        const stored = await ctx.storage.read("meta");
-        const meta = { windowStart: int(isObj(stored) ? stored.windowStart : 0, 0), count: int(isObj(stored) ? stored.count : 0, 0) };
-        if (now - meta.windowStart >= HOUR) { meta.windowStart = now; meta.count = 0; }
         const cap = int(s.maxPerHour, 0);
-        if (cap > 0 && meta.count >= cap) return bad(429, "Too many votes in the last hour. Please try again later.");
-        meta.count += 1;
-        await ctx.storage.write("meta", meta);
-        if (mine) {
-          mine.choice = b.choice;
-          mine.ts = now;
-        } else {
-          const row = { pageId: q.pageId, poll: poll.key, voter, choice: b.choice, ts: now };
-          if (ctx.user) row.userId = ctx.user.id;
-          list.push(row);
-        }
-        await ctx.storage.write("ballots", list);
+        let full = false;
+        await ctx.storage.update("meta", (stored) => {
+          const meta = { windowStart: int(isObj(stored) ? stored.windowStart : 0, 0), count: int(isObj(stored) ? stored.count : 0, 0) };
+          if (now - meta.windowStart >= HOUR) { meta.windowStart = now; meta.count = 0; }
+          if (cap > 0 && meta.count >= cap) { full = true; return meta; }
+          meta.count += 1;
+          return meta;
+        });
+        if (full) return bad(429, "Too many votes in the last hour. Please try again later.");
+        let taken = false;
+        await ctx.storage.update("ballots", (stored) => {
+          const rows = Array.isArray(stored) ? stored : [];
+          const at = rows.findIndex(same);
+          if (at >= 0 && rows[at].choice !== b.choice && !poll.allowChange) { taken = true; list = rows; return rows; }
+          if (at >= 0) list = rows.map((x, i) => (i === at ? { ...x, choice: b.choice, ts: now } : x));
+          else {
+            const row = { pageId: q.pageId, poll: poll.key, voter, choice: b.choice, ts: now };
+            if (ctx.user) row.userId = ctx.user.id;
+            list = [...rows, row];
+          }
+          return list;
+        });
+        if (taken) return bad(409, "Your vote is already in");
       }
       if (!visible(poll, ctx.user, now)) return { vote: b.choice, counts: {}, hidden: true };
       return { vote: b.choice, counts: countsOf(poll, list, q.pageId) };
@@ -377,10 +400,7 @@ const plugin = {
     async quickPollClearChecked(ctx, req) {
       if (!isEditor(ctx.user)) return bad(403, "Only site editors can clear votes");
       const ids = (isObj(req.body) && Array.isArray(req.body.ids) ? req.body.ids : []).map(String);
-      const list = await allBallots(ctx);
-      const keep = list.filter((x) => !ids.includes(`${x.pageId}#${x.poll}`));
-      const cleared = list.length - keep.length;
-      if (cleared > 0) await ctx.storage.write("ballots", keep);
+      const cleared = await removeBallots(ctx, (x) => ids.includes(`${x.pageId}#${x.poll}`));
       return { cleared, message: `Cleared ${cleared} ${cleared === 1 ? "vote" : "votes"}` };
     },
     /**
@@ -399,13 +419,8 @@ const plugin = {
       if (typeof b.pageId !== "string" || b.pageId === "" || b.pageId.length > 200) return bad(422, "Open Insights for one page, or send the pageId of the page whose polls to clear");
       if (b.poll !== undefined && b.poll !== null && (typeof b.poll !== "string" || b.poll === "" || b.poll.length > 2000)) return bad(422, "poll must be a poll key from the list");
       const one = typeof b.poll === "string" ? b.poll : null;
-      const list = await allBallots(ctx);
-      const keep = list.filter((x) => !(x.pageId === b.pageId && (one === null || x.poll === one)));
-      const cleared = list.length - keep.length;
-      if (cleared > 0) {
-        await ctx.storage.write("ballots", keep);
-        ctx.log.info(`cleared ${cleared} poll votes on page ${b.pageId}`);
-      }
+      const cleared = await removeBallots(ctx, (x) => x.pageId === b.pageId && (one === null || x.poll === one));
+      if (cleared > 0) ctx.log.info(`cleared ${cleared} poll votes on page ${b.pageId}`);
       return { cleared };
     },
   },
@@ -470,12 +485,8 @@ const plugin = {
      * @returns {Promise<undefined>}
      */
     "page.after.delete": async (ctx) => {
-      const list = await allBallots(ctx);
-      const keep = list.filter((x) => x.pageId !== ctx.subject.id);
-      if (keep.length !== list.length) {
-        await ctx.storage.write("ballots", keep);
-        ctx.log.info(`removed ${list.length - keep.length} poll votes with page ${ctx.subject.id}`);
-      }
+      const gone = await removeBallots(ctx, (x) => x.pageId === ctx.subject.id);
+      if (gone) ctx.log.info(`removed ${gone} poll votes with page ${ctx.subject.id}`);
     },
   },
 };
