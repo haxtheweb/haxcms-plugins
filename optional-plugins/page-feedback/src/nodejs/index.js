@@ -62,6 +62,12 @@ function originHost(url) {
   const m = /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i.exec(String(url));
   return m ? m[1].toLowerCase() : "";
 }
+// Security (origin): the site's own address, or the address this request was made to. A page on another site can choose
+// neither, and a site with no address of its own set still works.
+const sameSite = (ctx, req, origin) => {
+  const host = originHost(origin);
+  return host === originHost(ctx.site.url) || host === String((req.headers && req.headers.host) || "").toLowerCase();
+};
 
 /** The configured reasons as [{ id, label }], leaving out anything malformed. */
 function reasonsOf(settings) {
@@ -155,7 +161,22 @@ async function deliver(ctx, summary) {
   }
 }
 
-export default {
+/** What the prompt needs from the site's settings. */
+function promptConfig(s, mode, pageId) {
+  return {
+    endpoint: mode === "publish" ? null : `${ROUTE}feedback`,
+    pageId,
+    question: String(s.question || ""),
+    yesLabel: String(s.yesLabel || ""),
+    noLabel: String(s.noLabel || ""),
+    reasons: reasonsOf(s),
+    allowComments: s.allowComments !== false,
+    commentMaxLength: maxLength(s),
+    anonymous: s.anonymous !== false,
+  };
+}
+
+const plugin = {
   operations: {
     /**
      * Implements operation pageFeedbackSubmit.
@@ -175,7 +196,7 @@ export default {
       if (!isObj(b)) return bad(422, "Send pageId and helpful");
       // a browser on another site may not post here with this site's sign-in
       const origin = req.headers && typeof req.headers.origin === "string" ? req.headers.origin : "";
-      if (origin !== "" && originHost(origin) !== originHost(ctx.site.url)) return bad(403, "Feedback can only be sent from this site");
+      if (origin !== "" && !sameSite(ctx, req, origin)) return bad(403, "Feedback can only be sent from this site");
       if (typeof b.helpful !== "boolean") return bad(422, "helpful must be true or false");
       if (typeof b.pageId !== "string" || b.pageId === "" || b.pageId.length > 200) return bad(422, "pageId must name a page");
       const page = await ctx.entities.get("page", b.pageId);
@@ -262,6 +283,66 @@ export default {
         && (to === null || x.ts < to + DAY));
       found.sort((a, b) => b.ts - a.ts || seqOf(b) - seqOf(a));
       return { items: found.slice(offset, offset + limit).map((x) => view(x, reasons)), total: found.length, limit, offset };
+    },
+    /**
+     * Implements operation pageFeedbackScreen.
+     *
+     * The screen Configure opens: what readers sent, newest first, to read, mark as handled or delete.
+     *
+     * @param {object} ctx
+     * @param {object} req  req.query.show (open, comments or all) and req.query.page.
+     * @returns {Promise<object>}  a screen document (schema/admin-screen.schema.json), or a 403 response.
+     */
+    async pageFeedbackScreen(ctx, req) {
+      const q = isObj(req.query) ? req.query : {};
+      const show = ["open", "comments", "all"].includes(q.show) ? q.show : "open";
+      const page = Math.max(1, int(q.page, 1));
+      const filter = show === "open" ? { "filter[handled]": "false" } : show === "comments" ? { "filter[hasComment]": "true" } : {};
+      const r = await plugin.operations.pageFeedbackList(ctx, { query: { ...filter, "page[limit]": 25, "page[offset]": (page - 1) * 25 } });
+      if (r.status) return r;
+      const sum = await plugin.operations.pageFeedbackSummary(ctx);
+      return {
+        title: "Page feedback",
+        query: { show, page },
+        blocks: [
+          { type: "stats", items: [{ label: "Responses", value: sum.totals.responses }, { label: "Said it helped", value: `${sum.totals.helpfulPercent}%` }, { label: "Not handled", value: sum.totals.unhandled }] },
+          { type: "filters", fields: [{ property: "show", title: "Show", inputMethod: "select", options: { open: "Not handled", comments: "With a comment", all: "All" } }], values: { show } },
+          {
+            type: "table",
+            caption: "Feedback",
+            columns: [{ key: "page", label: "Page" }, { key: "helpful", label: "Helpful" }, { key: "reasons", label: "What was wrong" }, { key: "comment", label: "Comment" }, { key: "at", label: "Sent", kind: "time" }],
+            rows: r.items.map((x) => ({ id: x.id, page: x.pageTitle, helpful: x.helpful ? "Yes" : "No", reasons: x.reasons.map((id) => labelOf(reasonsOf(ctx.settings), id)).join(", "), comment: x.comment, at: x.at })),
+            rowKey: "id",
+            select: true,
+            empty: show === "open" ? "Nothing is waiting." : "No feedback yet.",
+            paging: { page, pageSize: 25, total: r.total },
+          },
+          { type: "actions", items: [
+            { id: "handle", label: "Mark as handled", icon: "icons:check", variant: "primary", operation: "pageFeedbackReview", body: { do: "handle" }, selection: "required" },
+            { id: "delete", label: "Delete", icon: "icons:delete", variant: "danger", operation: "pageFeedbackReview", body: { do: "delete" }, selection: "required", confirm: "Delete the checked feedback? This cannot be undone." },
+          ] },
+        ],
+      };
+    },
+    /**
+     * Implements operation pageFeedbackReview.
+     *
+     * Marks as handled, or deletes, the feedback an editor checked on the screen.
+     *
+     * @param {object} ctx
+     * @param {object} req  req.body { do: "handle" | "delete", ids }.
+     * @returns {Promise<object>}  { changed, message }, or a 403/422 response.
+     */
+    async pageFeedbackReview(ctx, req) {
+      if (!isEditor(ctx.user)) return bad(403, "Only site editors can change feedback");
+      const b = isObj(req.body) ? req.body : {};
+      if (b.do !== "handle" && b.do !== "delete") return bad(422, "do is handle or delete");
+      const ids = (Array.isArray(b.ids) ? b.ids : []).map(String);
+      const list = await allFeedback(ctx);
+      const changed = list.filter((x) => ids.includes(x.id)).length;
+      const next = b.do === "delete" ? list.filter((x) => !ids.includes(x.id)) : list.map((x) => (ids.includes(x.id) ? { ...x, handled: true } : x));
+      if (changed) await ctx.storage.write("feedback", next);
+      return { changed, message: `${changed} ${b.do === "delete" ? "deleted" : "marked as handled"}` };
     },
     /**
      * Implements operation pageFeedbackHandle.
@@ -407,19 +488,24 @@ export default {
       const own = isObj(c.page.metadata) && isObj(c.page.metadata.plugins) && isObj(c.page.metadata.plugins["page-feedback"]) ? c.page.metadata.plugins["page-feedback"] : {};
       const everywhere = s.showOnEveryPage === true && own.hide !== true;
       if (!placed && !everywhere) return;
-      const config = {
-        endpoint: c.mode === "publish" ? null : `${ROUTE}feedback`,
-        pageId: c.page.id,
-        question: String(s.question || ""),
-        yesLabel: String(s.yesLabel || ""),
-        noLabel: String(s.noLabel || ""),
-        reasons: reasonsOf(s),
-        allowComments: s.allowComments !== false,
-        commentMaxLength: maxLength(s),
-        anonymous: s.anonymous !== false,
-      };
+      const config = promptConfig(s, c.mode, c.page.id);
       const attr = ` data-config="${esc(JSON.stringify(config))}"`;
       c.content = placed ? content.replace(TAG_RE, () => `<page-feedback${attr}`) : `${content}<page-feedback${attr}></page-feedback>`;
+      return c;
+    },
+    /**
+     * Implements hook render.after.body.
+     *
+     * Places page-feedback-mount, which puts the prompt on each page as the site's front end draws it, on the first
+     * view and on every page change after it.
+     *
+     * @param {object} ctx  subject: the render context (mode, body).
+     * @returns {Promise<object>}  the context with the mount added.
+     */
+    "render.after.body": async (ctx) => {
+      const c = ctx.subject;
+      const config = { ...promptConfig(ctx.settings, c.mode, null), everywhere: ctx.settings.showOnEveryPage === true };
+      c.body.end.push(`<page-feedback-mount hidden data-config="${esc(JSON.stringify(config))}"></page-feedback-mount>`);
       return c;
     },
     /**
@@ -454,3 +540,5 @@ export default {
     return { removed: list.length - keep.length };
   },
 };
+
+export default plugin;

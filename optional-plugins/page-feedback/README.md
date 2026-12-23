@@ -25,13 +25,13 @@ Feedback to the team is not a learner record: `xapi` is false, no statement is b
 - **A block authors place**: Page feedback is in the editor's block list. Its own `question`, `yes-label` and `no-label` win over the site's.
 - **Every page**: turn on **Show at the end of every page**. A page opts out with **Hide the feedback prompt on this page** in its settings (`metadata.plugins.page-feedback.hide`). A page that already has a placed block does not get a second one.
 
-`render.after.content` hands each block the site's settings and the address to post to in a `data-config` attribute. Static publishes get no address.
+`render.after.content` hands each block the site's settings and the address to post to in a `data-config` attribute, and `<page-feedback-mount>` does the same, and adds the prompt, for each page the site's front end draws. Static publishes get no address.
 
 ## Where feedback goes
 
 Each destination is its own setting:
 
-1. **Insights** (on by default): kept in the plugin's `feedback` store (`siteData`: with the site's data on the server, never in the site folder) and shown to editors as a **Feedback** section in the site's Insights screen: latest comments, then a row per page with the share of helpful answers, the number of responses and the top reason.
+1. **Insights** (on by default): kept in the plugin's `feedback` store (`siteData`: with the site's data on the server, never in the site folder) and shown to editors in Site Settings, Plugins, Page feedback, Configure, where they mark responses as handled or delete them.
 2. **Webhook**: a JSON summary is POSTed to one https address an admin enters, with an optional secret in a header of your choosing. The address is the plugin's only egress entry and the secret is bound to it (`x-secret-egress`), so a redirect cannot carry it elsewhere. A webhook that is down is logged and loses no stored feedback.
 3. **Other plugins**: `page-feedback.after.submit` carries the same summary plus the roles in **Who is notified**, for a plugin that can reach people (mail, chat). This plugin sends no email itself: the platform has no mail transport yet.
 
@@ -70,13 +70,17 @@ Question, Yes and No labels, reasons (id and label), comment box on or off and i
 |---|---|---|---|
 | hook | `config.before.save` | configuration is about to be written (dashboard, `hax plugin config set`, install migration) | Refuses settings that would break the prompt or send feedback somewhere unsafe: empty labels, malformed or repeated reason ids, out-of-range numbers, and a webhook address that is not https, has no host, carries a sign-in or points at a private address. |
 | hook | `render.after.content` | the content is placed | Hands the site's question, labels, reasons and the address to post to every placed page-feedback block, and adds the block at the end of the page when the site shows it everywhere and the page did not opt out. |
+| hook | `render.after.body` | right before the closing body tag | Places page-feedback-mount, which puts the prompt on each page as the site's front end draws it, on the first view and on every page change after it. |
 | hook | `page.after.delete` | the page was deleted | Removes the feedback of a deleted page so nothing is left pointing at a page that no longer exists. |
+| operation | `pageFeedbackScreen` | `GET /x/api/v1/plugins/<id>/screen` (bearerAuth + siteTokenHeader) | The screen Configure opens: what readers sent, newest first, to read, mark as handled or delete. |
+| operation | `pageFeedbackReview` | `POST /x/api/v1/plugins/<id>/review` (bearerAuth + siteTokenHeader) | Marks as handled, or deletes, the feedback an editor checked on the screen. |
 | operation | `pageFeedbackSubmit` | `POST /x/api/v1/plugins/<id>/feedback` (public) | Takes one visitor's answer for a page: checks the rating, the reasons against the site's list and the comment as plain text, refuses cross-site posts and floods, then stores it for editors and passes a summary to the webhook and to page-feedback.after.submit. |
 | operation | `pageFeedbackList` | `GET /x/api/v1/plugins/<id>/feedback` (bearerAuth) | Lists feedback for site editors, newest first, filtered by page, rating, handled state, whether a comment was left and a range of days, one page at a time. |
 | operation | `pageFeedbackHandle` | `PUT /x/api/v1/plugins/<id>/feedback/{id}` (bearerAuth) | Marks one response handled (or not handled again) so the team can tell what still needs attention. |
 | operation | `pageFeedbackDelete` | `DELETE /x/api/v1/plugins/<id>/feedback/{id}` (bearerAuth) | Deletes one response for good. |
 | operation | `pageFeedbackSummary` | `GET /x/api/v1/plugins/<id>/summary` (bearerAuth) | Adds feedback up per page for site editors: the share of helpful answers, the number of responses and the most picked reason, with the pages that helped least first. |
 | schedule | `prune` | `17 3 * * *` | Deletes feedback older than the retentionDays setting; does nothing while it is 0. |
+| element | `page-feedback-mount` | injected |  |
 | element | `page-feedback` | block |  |
 | dashboard | `page-feedback-insights` |  | Feedback |
 

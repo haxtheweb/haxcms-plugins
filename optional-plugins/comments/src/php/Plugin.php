@@ -7,12 +7,103 @@ class CommentsPlugin {
   private function all($ctx) { return $ctx->storage->read('comments') ?: []; }
   private function find($list, $id) { foreach ($list as $i => $c) { if ($c['id'] === $id) { return $i; } } return null; }
 
+  const HOUR = 3600000;
+  const ROUTE = 'x/api/v1/plugins/comments/';
+  const PAGE_SIZE = 20;
+
+  private static function hostOf($url) { return preg_match('/^[a-z][a-z0-9+.-]*:\/\/([^\/?#]*)/i', (string) $url, $m) ? strtolower($m[1]) : ''; }
+
+  /**
+   * Security (origin): the site's own address, or the address this request was made to. A page on another site can
+   * choose neither, and a site with no address of its own set still works.
+   */
+  private static function sameSite($ctx, $req) {
+    $origin = (string) ($req['headers']['origin'] ?? '');
+    return $origin === '' || self::hostOf($origin) === self::hostOf($ctx->site['url']) || self::hostOf($origin) === strtolower((string) ($req['headers']['host'] ?? ''));
+  }
+
+  /** Security (privacy): a visitor never gets the account a comment belongs to. */
+  private static function publicView($c) {
+    return ['id' => $c['id'], 'pageId' => $c['pageId'], 'authorName' => $c['authorName'], 'body' => $c['body'], 'at' => $c['at'] ?? null, 'status' => $c['status']];
+  }
+
+  /** The last number given out and this hour's count of visitors' comments. */
+  private static function metaOf($ctx) {
+    $m = $ctx->storage->read('meta');
+    $m = is_array($m) ? $m : [];
+    return ['seq' => (int) ($m['seq'] ?? 0), 'windowStart' => (int) ($m['windowStart'] ?? 0), 'count' => (int) ($m['count'] ?? 0)];
+  }
+
+  /**
+   * Implements operation commentsScreen.
+   *
+   * The screen Configure opens: comments waiting for review, or the approved ones, to approve or delete.
+   *
+   * @param object $ctx
+   * @param array $req  query show (pending, approved or all) and page.
+   * @return array  a screen document (schema/admin-screen.schema.json), or a 403 response.
+   */
+  public function commentsScreen($ctx, $req) {
+    if (!$this->isMod($ctx->user)) { return ['status' => 403, 'body' => ['error' => 'only editors can moderate']]; }
+    $q = $req['query'] ?? [];
+    $list = $this->all($ctx);
+    $count = function ($status) use ($list) { return count(array_filter($list, function ($c) use ($status) { return $c['status'] === $status; })); };
+    $show = in_array($q['show'] ?? null, ['pending', 'approved', 'all'], true) ? $q['show'] : 'pending';
+    $found = array_reverse(array_values(array_filter($list, function ($c) use ($show) { return $show === 'all' || $c['status'] === $show; })));
+    $pages = max(1, (int) ceil(count($found) / self::PAGE_SIZE));
+    $page = min($pages, max(1, (int) (is_numeric($q['page'] ?? null) ? $q['page'] : 1)));
+    $rows = [];
+    foreach (array_slice($found, ($page - 1) * self::PAGE_SIZE, self::PAGE_SIZE) as $c) {
+      $on = $ctx->entities->get('page', $c['pageId']);
+      $rows[] = ['id' => $c['id'], 'name' => $c['authorName'], 'comment' => $c['body'], 'page' => is_array($on) && ($on['title'] ?? '') !== '' ? $on['title'] : $c['pageId'], 'at' => $c['at'] ?? null, 'status' => $c['status'] === 'pending' ? 'Waiting' : ($c['status'] === 'approved' ? 'Approved' : 'Rejected')];
+    }
+    return [
+      'title' => 'Comments',
+      'query' => ['show' => $show, 'page' => $page],
+      'blocks' => [
+        ['type' => 'stats', 'items' => [['label' => 'Waiting for review', 'value' => $count('pending')], ['label' => 'Approved', 'value' => $count('approved')]]],
+        ['type' => 'filters', 'fields' => [['property' => 'show', 'title' => 'Show', 'inputMethod' => 'select', 'options' => ['pending' => 'Waiting for review', 'approved' => 'Approved', 'all' => 'All']]], 'values' => ['show' => $show]],
+        ['type' => 'table', 'caption' => 'Comments', 'columns' => [['key' => 'name', 'label' => 'Name'], ['key' => 'comment', 'label' => 'Comment'], ['key' => 'page', 'label' => 'Page'], ['key' => 'at', 'label' => 'Sent', 'kind' => 'time'], ['key' => 'status', 'label' => 'Status']], 'rows' => $rows, 'rowKey' => 'id', 'select' => true, 'empty' => $show === 'pending' ? 'Nothing is waiting for review.' : 'No comments yet.', 'paging' => ['page' => $page, 'pageSize' => self::PAGE_SIZE, 'total' => count($found)]],
+        ['type' => 'actions', 'items' => [
+          ['id' => 'approve', 'label' => 'Approve', 'icon' => 'icons:check', 'variant' => 'primary', 'operation' => 'commentsReview', 'body' => ['do' => 'approve'], 'selection' => 'required'],
+          ['id' => 'delete', 'label' => 'Delete', 'icon' => 'icons:delete', 'variant' => 'danger', 'operation' => 'commentsReview', 'body' => ['do' => 'delete'], 'selection' => 'required', 'confirm' => 'Delete the checked comments? This cannot be undone.'],
+        ]],
+      ],
+    ];
+  }
+
+  /**
+   * Implements operation commentsReview.
+   *
+   * Approves or deletes the comments an editor checked on the screen.
+   *
+   * @param object $ctx
+   * @param array $req  body { do: approve or delete, ids }.
+   * @return array  { changed, message }, or a 403/422 response.
+   */
+  public function commentsReview($ctx, $req) {
+    if (!$this->isMod($ctx->user)) { return ['status' => 403, 'body' => ['error' => 'only editors can moderate']]; }
+    $b = $req['body'] ?? [];
+    $do = $b['do'] ?? null;
+    $ids = array_map('strval', is_array($b['ids'] ?? null) ? $b['ids'] : []);
+    if (!in_array($do, ['approve', 'delete'], true)) { return ['status' => 422, 'body' => ['error' => 'do is approve or delete']]; }
+    $changed = 0;
+    $next = [];
+    foreach ($this->all($ctx) as $c) {
+      if (!in_array($c['id'], $ids, true)) { $next[] = $c; continue; }
+      $changed++;
+      if ($do === 'approve') { $c['status'] = 'approved'; $next[] = $c; }
+    }
+    if ($changed) { $ctx->storage->write('comments', $next); }
+    return ['changed' => $changed, 'message' => $changed . ($changed === 1 ? ' comment ' : ' comments ') . ($do === 'delete' ? 'deleted' : 'approved')];
+  }
+
   /**
    * Implements operation commentsList.
    *
    * Lists the comments on a page: approved ones for everyone, plus pending ones for moderators and for their own
-   * authors. Anonymous visitors are refused unless the anonymousRead setting is on, because the operation allows
-   * optional auth and leaves the filter to this handler.
+   * authors. Visitors are refused when the anonymousRead setting is off, because the operation allows optional auth
+   * and leaves the filter to this handler; they never get an author's account id.
    *
    * @param object $ctx
    * @param array $req  params and body of the request.
@@ -21,40 +112,62 @@ class CommentsPlugin {
   public function commentsList($ctx, $req) {
     if (!$ctx->user && empty($ctx->settings['anonymousRead'])) { return ['status' => 401, 'body' => ['error' => 'sign in to read comments']]; }
     $mod = $this->isMod($ctx->user);
-    $uid = $ctx->user['id'] ?? null;
-    return array_values(array_filter($this->all($ctx), function ($c) use ($req, $mod, $uid) {
-      return $c['pageId'] === $req['params']['pageId'] && ($c['status'] === 'approved' || $mod || ($uid !== null && $c['authorId'] === $uid));
+    $shown = array_values(array_filter($this->all($ctx), function ($c) use ($ctx, $req, $mod) {
+      return $c['pageId'] === $req['params']['pageId'] && ($c['status'] === 'approved' || $mod || ($ctx->user && $c['authorId'] === $ctx->user['id']));
     }));
+    return $ctx->user ? $shown : array_map([self::class, 'publicView'], $shown);
   }
 
   /**
    * Implements operation commentsCreate.
    *
-   * Adds a comment to a page after firing comments.before.create, so other plugins (such as spam-guard) can hold it as
-   * pending, edit it or refuse it. Comments start pending when moderation is on and the author is not a moderator;
-   * comments.after.create fires once it is stored.
+   * Adds a comment to a page after firing comments.before.create, so other plugins (such as spam-guard) can hold it
+   * as pending, edit it or refuse it. A signed-in person's comment is pending when moderation is on and they are not
+   * a moderator. A visitor's needs a name and is always pending, whatever another plugin says. comments.after.create
+   * fires once it is stored.
    *
    * @param object $ctx
-   * @param array $req  params and body of the request.
-   * @return array  the stored comment, or a 404/422 response.
+   * @param array $req  params, headers and body { body, name, website } of the request.
+   * @return array  the stored comment, or a 401/403/404/422/429 response.
    */
   public function commentsCreate($ctx, $req) {
+    $guest = !$ctx->user;
+    if ($guest && empty($ctx->settings['guestComments'])) { return ['status' => 401, 'body' => ['error' => 'sign in to comment']]; }
+    if (!self::sameSite($ctx, $req)) { return ['status' => 403, 'body' => ['error' => 'Comments can only be sent from this site']]; }
     if (!$ctx->entities->get('page', $req['params']['pageId'])) { return ['status' => 404, 'body' => ['error' => 'no such page']]; }
-    $body = trim((string) ($req['body']['body'] ?? ''));
+    $b = is_array($req['body'] ?? null) ? $req['body'] : [];
+    $text = function ($v) { return is_scalar($v) ? (string) $v : ''; };
+    $body = trim($text($b['body'] ?? ''));
     if ($body === '' || mb_strlen($body) > 2000) { return ['status' => 422, 'body' => ['error' => 'a comment needs 1 to 2000 characters']]; }
-    $draft = ['pageId' => $req['params']['pageId'], 'authorId' => $ctx->user['id'],
-      'authorName' => ($ctx->user['displayName'] ?? '') !== '' ? $ctx->user['displayName'] : $ctx->user['name'],
-      'body' => $body, 'status' => (!empty($ctx->settings['moderation']) && !$this->isMod($ctx->user)) ? 'pending' : 'approved'];
+    $name = $guest ? trim(preg_replace('/\s+/u', ' ', $text($b['name'] ?? '')) ?? '') : (($ctx->user['displayName'] ?? '') !== '' ? $ctx->user['displayName'] : $ctx->user['name']);
+    if ($guest && ($name === '' || mb_strlen($name) > 60)) { return ['status' => 422, 'body' => ['error' => 'a name needs 1 to 60 characters']]; }
+    // a field people never see was filled in: answered like any other, and not kept
+    if ($guest && $text($b['website'] ?? '') !== '') { return ['id' => null, 'status' => 'pending']; }
+    $now = (int) $ctx->now();
+    $meta = self::metaOf($ctx);
+    if ($guest) {
+      if ($now - $meta['windowStart'] >= self::HOUR) { $meta['windowStart'] = $now; $meta['count'] = 0; }
+      $cap = (int) ($ctx->settings['maxPerHour'] ?? 0);
+      if ($cap > 0 && $meta['count'] >= $cap) { return ['status' => 429, 'body' => ['error' => 'Too many comments in the last hour. Please try again later.']]; }
+      $meta['count']++;
+    }
+    $draft = ['pageId' => $req['params']['pageId'], 'authorId' => $guest ? null : $ctx->user['id'], 'authorName' => $name,
+      'body' => $body, 'status' => $guest || (!empty($ctx->settings['moderation']) && !$this->isMod($ctx->user)) ? 'pending' : 'approved'];
     $before = $ctx->hooks->fire('comments.before.create', $draft);
     if (!empty($before['veto'])) { return ['status' => $before['veto']['status'] ?? 422, 'body' => ['error' => $before['veto']['message']]]; }
     $s = $before['subject'];
     $list = $this->all($ctx);
-    $comment = ['id' => 'c' . (count($list) + 1), 'pageId' => $draft['pageId'], 'authorId' => $draft['authorId'], 'authorName' => $draft['authorName'],
-      'body' => (string) ($s['body'] ?? $draft['body']), 'status' => ($s['status'] ?? '') === 'pending' ? 'pending' : $draft['status']];
+    // Security (moderation): an id is never used twice, so approving or deleting one comment can never reach another
+    foreach ($list as $c) { $meta['seq'] = max($meta['seq'], (int) substr((string) $c['id'], 1)); }
+    $meta['seq']++;
+    $ctx->storage->write('meta', $meta);
+    $comment = ['id' => 'c' . $meta['seq'], 'pageId' => $draft['pageId'], 'authorId' => $draft['authorId'], 'authorName' => $draft['authorName'],
+      'body' => (string) ($s['body'] ?? $draft['body']), 'status' => ($s['status'] ?? '') === 'pending' ? 'pending' : $draft['status'],
+      'at' => gmdate('Y-m-d\TH:i:s', intdiv($now, 1000)) . sprintf('.%03dZ', $now % 1000)];
     $list[] = $comment;
     $ctx->storage->write('comments', $list);
     $ctx->hooks->fire('comments.after.create', $comment);
-    return $comment;
+    return $guest ? self::publicView($comment) : $comment;
   }
 
   /**
@@ -143,6 +256,26 @@ class CommentsPlugin {
     foreach ($shown as $c) { $items .= '<li><strong>' . $this->esc($c['authorName']) . '</strong> ' . $this->esc($c['body']) . '</li>'; }
     $ctx->subject['content'] .= '<section class="hax-comments" aria-label="Comments"><h2>Comments</h2><ul>' . $items . '</ul></section>';
     return $ctx->subject;
+  }
+
+  /**
+   * Implements hook render.after.body.
+   *
+   * Places comments-mount, which puts the thread and its form at the end of each page as the site's front end draws
+   * it. A static copy gets the published comments and no form.
+   *
+   * @param object $ctx  subject: the render context (mode, body).
+   * @return array|null  the context with the mount added.
+   */
+  public function renderAfterBody($ctx) {
+    $c = $ctx->subject;
+    if (($c['mode'] ?? null) === 'publish') {
+      if (empty($ctx->settings['snapshot'])) { return null; }
+      $c['body']['end'][] = '<comments-mount hidden></comments-mount>';
+      return $c;
+    }
+    $c['body']['end'][] = '<comments-mount hidden route="' . self::ROUTE . '"' . (!empty($ctx->settings['guestComments']) ? ' guests' : '') . (!empty($ctx->settings['anonymousRead']) ? ' can-read' : '') . '></comments-mount>';
+    return $c;
   }
 
   /**

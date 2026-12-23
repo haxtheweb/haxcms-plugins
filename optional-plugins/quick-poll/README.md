@@ -17,14 +17,14 @@ The `quick-poll` block (`frontend/dist/quick-poll.js`; the DDD block frame, pale
 ```
 
 - pick one option and press **Vote**; results show as a row per option with the percent and count as text
-- `show-results`: `after` (after voting), `closed` (after `closes` passes) or `never` (editors only, in Insights)
+- `show-results`: `after` (after voting), `closed` (after `closes` passes) or `never` (editors only)
 - `allow-change`: let a person change their vote; without it a second, different vote is refused
 - if the server refuses a vote (closed, sign in needed, already voted) the reason shows and the vote is undone
 - with no server (a static publish, or the plugin turned off) it still works and shows the person their own vote only
 
 ## How votes are counted
 
-`render.after.content` gives each placed poll the address of `POST /votes?pageId=<page>`. On a vote the block sends its activity id, the option id and, to its own site only, a random key it keeps in this browser.
+`render.after.content` gives each placed poll the address of `POST /votes?pageId=<page>`, and `<quick-poll-mount>` does the same for each page the site's front end draws. On a vote the block sends its activity id, the option id and, to its own site only, a random key it keeps in this browser.
 
 The server trusts none of the poll's details from the browser. It reads the poll from the page's saved content (question, options, `show-results`, `closes`, `allow-change`), finds it by the key in the activity id, and checks the option is one of its own. One vote per person: a signed-in user, or a visitor's browser (stored as a hash of the page, the poll and that key, so the same browser cannot be followed between polls). The answer carries the counts when the caller may see them, otherwise `{ counts: {}, hidden: true }`.
 
@@ -39,8 +39,8 @@ A `closes` time with no time zone is treated as passed once it has passed everyw
 
 ## For editors
 
-- **Insights → Polls** lists every poll with votes: page, question, total, and each option's count and share. A poll removed from its page (or whose question was reworded) is listed as "(no longer on its page)".
-- **Clear poll votes** in the Insights controls clears every poll's votes on the page Insights is showing, after a confirm. People can vote again afterwards. `POST /polls/clear` with `{ pageId, poll }` clears a single poll (`poll` from the list).
+- **Site Settings, Plugins, Quick poll, Configure** lists every poll with votes: page, question, total, and each option's count and share. A poll removed from its page (or whose question was reworded) is listed as "(no longer on its page)".
+- **Clear votes** clears the checked polls, after a confirm. People can vote again afterwards. `POST /polls/clear` with `{ pageId, poll }` clears a single poll (`poll` from the list).
 - Deleting a page deletes its polls' votes.
 
 ## Data
@@ -60,11 +60,15 @@ A `closes` time with no time zone is treated as passed once it has passed everyw
 |---|---|---|---|
 | hook | `config.before.save` | configuration is about to be written (dashboard, `hax plugin config set`, install migration) | Refuses settings the poll cannot work with: a flood guard that is not a whole number from 0 to 100000, or visitor voting that is not on or off. |
 | hook | `render.after.content` | the content is placed | Gives every placed poll that has no address of its own the address that counts its votes, with the page it is on. |
+| hook | `render.after.body` | right before the closing body tag | Places quick-poll-mount, which connects the polls on each page as the site's front end draws it. |
 | hook | `page.after.delete` | the page was deleted | Removes the votes of a deleted page's polls. |
+| operation | `quickPollScreen` | `GET /x/api/v1/plugins/<id>/screen` (bearerAuth + siteTokenHeader) | The screen Configure opens: every poll with votes, with its results, to read or to clear. |
+| operation | `quickPollClearChecked` | `POST /x/api/v1/plugins/<id>/polls/clear-checked` (bearerAuth + siteTokenHeader) | Clears the votes of the polls an editor checked on the screen. |
 | operation | `quickPollVote` | `POST /x/api/v1/plugins/<id>/votes` (public) | Counts one vote: finds the poll in the page's saved content, checks the option is one of its own, refuses votes after it closes, keeps one vote per person (a signed-in user, or a visitor's browser key stored only as a hash) and changes a vote only when the poll allows it. |
 | operation | `quickPollResults` | `GET /x/api/v1/plugins/<id>/votes` (public) | The counts for one poll, when this caller may see them: everyone for "after", everyone once the poll has closed for "closed", editors only for "never". |
 | operation | `quickPollList` | `GET /x/api/v1/plugins/<id>/polls` (bearerAuth) | Every poll that has votes, for site editors: its page, question, total and each option's count and share, the most recently voted first. |
 | operation | `quickPollClear` | `POST /x/api/v1/plugins/<id>/polls/clear` (bearerAuth) | Clears votes for site editors: every poll on one page, or one poll when poll (its key from quickPollList) is given. |
+| element | `quick-poll-mount` | injected |  |
 | element | `quick-poll` | block |  |
 | dashboard | `quick-poll-clear` |  | Clear poll votes |
 | dashboard | `quick-poll-insights` |  | Polls |

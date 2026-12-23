@@ -4,7 +4,7 @@
 The `quick-poll` block plus the server side it needs: votes counted on the server, one vote per person, results shown to learners only when the poll allows, and editors able to read and clear results. Experimental (`lifecycle: experimental`); the block shows as Beta in the editor.
 
 ## Layout
-- `frontend/dist/quick-poll.js`: the block (Lit, DDD block frame, `@haxtheweb/*` imports resolved by the site's import map). Moved here from the webcomponents monorepo. `quick-poll.haxProperties.json` is its HAX settings; `locales/` its English strings.
+- `frontend/dist/quick-poll.js`: the block (Lit, DDD block frame, its modules loaded from where the site loads its own elements, because a site has no import map for plugin files). Moved here from the webcomponents monorepo. `quick-poll.haxProperties.json` is its HAX settings; `locales/` its English strings.
 - `src/nodejs/index.js`, `src/php/Plugin.php`: the same logic twice. Change both together; the cases compare them.
 - `config/`: routes, settings form and defaults, the `ballots` and `meta` stores.
 - `registries/elements/`: the block. `registries/dashboard/`: the Insights section (`quickPollList`) and the Insights button that clears the shown page's polls (`quickPollClear`).

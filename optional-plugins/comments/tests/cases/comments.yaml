@@ -4,6 +4,7 @@
   when: "a reader posts, an editor approves, a visitor reads"
   then: "pending for the reader, hidden from other readers, approved after review; visitors get 401 until anonymousRead is on"
   run:
+    settings: { anonymousRead: false, guestComments: false }
     records: { page: [{ id: p1, title: One, content: "<p>x</p>" }] }
     steps:
       - asUser: { id: u2, name: reader, displayName: Reader, roles: [viewer], avatar: null }
@@ -93,3 +94,67 @@
         expect: { body: [p1] }
       - render: { page: { id: p1, content: "" } }
         expect: { notContains: ["<strong>R</strong>"], contains: ["<strong>O</strong>"] }
+- id: comments-007
+  title: "a comment id is never used twice, so moderating one comment cannot reach another"
+  given: "c1 and c2 by two people"
+  when: "c1 is deleted and a comment posted, then that one is deleted and another posted"
+  then: "the new comments are c3 and c4, and c2 is untouched"
+  run:
+    records: { page: [{ id: p1, title: One, content: "" }] }
+    stores: { comments: [{ id: c1, pageId: p1, authorId: u2, authorName: R, body: a, status: approved }, { id: c2, pageId: p1, authorId: u3, authorName: O, body: b, status: approved }] }
+    steps:
+      - asUser: { id: u2, name: reader, displayName: Reader, roles: [viewer], avatar: null }
+      - call: { operation: commentsDelete, params: { id: c1 } }
+        expect: { status: 200, body: { deleted: c1 } }
+      - call: { operation: commentsCreate, params: { pageId: p1 }, body: { body: first } }
+        expect: { status: 200, body: { id: c3 } }
+      - call: { operation: commentsDelete, params: { id: c3 } }
+        expect: { status: 200, body: { deleted: c3 } }
+      - call: { operation: commentsCreate, params: { pageId: p1 }, body: { body: second } }
+        expect: { status: 200, body: { id: c4 } }
+      - call: { operation: commentsDelete, params: { id: c2 } }
+        expect: { status: 403 }
+- id: comments-008
+  title: "a visitor comments with a name; it always waits, and never shows an account id"
+  given: "guestComments on, moderation off"
+  when: "a visitor posts without a name, then with one; an editor approves it on the screen"
+  then: "422, then pending; visitors see it only after it is approved"
+  run:
+    records: { page: [{ id: p1, title: One, content: "" }] }
+    settings: { moderation: false }
+    steps:
+      - call: { operation: commentsCreate, params: { pageId: p1 }, credentials: none, body: { body: Hello } }
+        expect: { status: 422 }
+      - call: { operation: commentsCreate, params: { pageId: p1 }, credentials: none, body: { body: Hello, name: " Ada  L " } }
+        expect: { status: 200, body: { id: c1, authorName: "Ada L", status: pending }, notContains: [authorId] }
+      - call: { operation: commentsList, params: { pageId: p1 }, credentials: none }
+        expect: { status: 200, body: [] }
+      - call: { operation: commentsScreen }
+        expect: { status: 200, contains: ["Ada L", "Hello", "One"] }
+      - call: { operation: commentsReview, body: { do: approve, ids: [c1] } }
+        expect: { status: 200, body: { changed: 1, message: "1 comment approved" } }
+      - call: { operation: commentsList, params: { pageId: p1 }, credentials: none }
+        expect: { status: 200, body: [{ id: c1, body: Hello }], notContains: [authorId] }
+- id: comments-009
+  title: "visitors are refused when the site says so, from another site, over the hourly limit; a filled hidden field is not kept"
+  given: "a limit of 1 an hour"
+  when: "each is tried"
+  then: "403, nothing kept, 200, 429, then 401 once visitors cannot comment"
+  run:
+    records: { page: [{ id: p1, title: One, content: "" }] }
+    settings: { maxPerHour: 1 }
+    steps:
+      - call: { operation: commentsCreate, params: { pageId: p1 }, credentials: none, headers: { origin: "https://elsewhere.example.org" }, body: { body: x, name: A } }
+        expect: { status: 403 }
+      - call: { operation: commentsCreate, params: { pageId: p1 }, credentials: none, body: { body: x, name: A, website: "http://spam.example" } }
+        expect: { status: 200, body: { id: null, status: pending } }
+      - call: { operation: commentsCreate, params: { pageId: p1 }, credentials: none, body: { body: x, name: A } }
+        expect: { status: 200, body: { id: c1 } }
+      - call: { operation: commentsCreate, params: { pageId: p1 }, credentials: none, body: { body: y, name: A } }
+        expect: { status: 429 }
+      - config: { plugin: comments, values: { guestComments: false } }
+        expect: { status: 200 }
+      - call: { operation: commentsCreate, params: { pageId: p1 }, credentials: none, body: { body: y, name: A } }
+        expect: { status: 401 }
+      - call: { operation: commentsReview, body: { do: delete, ids: [c1] } }
+        expect: { status: 200, body: { changed: 1 } }

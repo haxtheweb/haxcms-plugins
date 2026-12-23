@@ -1,1 +1,1 @@
-{ "moderation": true, "anonymousRead": false, "snapshot": true }
+{ "guestComments": true, "moderation": true, "anonymousRead": true, "snapshot": true, "maxPerHour": 60 }

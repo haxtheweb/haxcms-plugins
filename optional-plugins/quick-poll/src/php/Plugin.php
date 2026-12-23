@@ -40,6 +40,15 @@ class QuickPollPlugin {
     return preg_match('/^[a-z][a-z0-9+.-]*:\/\/([^\/?#]*)/i', (string) $url, $m) ? strtolower($m[1]) : '';
   }
 
+  /**
+   * Security (origin): the site's own address, or the address this request was made to. A page on another site can
+   * choose neither, and a site with no address of its own set still works.
+   */
+  private static function sameSite($ctx, $req, $origin) {
+    $host = self::originHost($origin);
+    return $host === self::originHost($ctx->site['url']) || $host === strtolower((string) ($req['headers']['host'] ?? ''));
+  }
+
   /** Text of an attribute value: the character references HAX writes, decoded. */
   private static function decode($s) {
     return preg_replace_callback(self::ENTITY_RE, function ($m) {
@@ -231,7 +240,7 @@ class QuickPollPlugin {
     $b = $req['body'] ?? null;
     if (!self::isObj($b)) { return self::bad(422, 'Send activityId and choice'); }
     $origin = isset($req['headers']['origin']) && is_string($req['headers']['origin']) ? $req['headers']['origin'] : '';
-    if ($origin !== '' && self::originHost($origin) !== self::originHost($ctx->site['url'])) { return self::bad(403, 'Votes can only be sent from this site'); }
+    if ($origin !== '' && !self::sameSite($ctx, $req, $origin)) { return self::bad(403, 'Votes can only be sent from this site'); }
     $q = self::isObj($req['query'] ?? null) ? $req['query'] : [];
     $pageId = $q['pageId'] ?? null;
     $found = self::locate($ctx, $pageId, $b['activityId'] ?? null);
@@ -357,6 +366,50 @@ class QuickPollPlugin {
   }
 
   /**
+   * Implements operation quickPollScreen.
+   *
+   * The screen Configure opens: every poll with votes, with its results, to read or to clear.
+   *
+   * @param object $ctx
+   * @return array  a screen document (schema/admin-screen.schema.json), or a 403 response.
+   */
+  public function quickPollScreen($ctx) {
+    $r = $this->quickPollList($ctx);
+    if (isset($r['status'])) { return $r; }
+    $rows = array_map(function ($p) {
+      $results = array_map(function ($o) { return "{$o['label']}: {$o['count']} ({$o['percent']}%)"; }, $p['options']);
+      return ['id' => $p['pageId'] . '#' . $p['poll'], 'question' => $p['question'], 'page' => $p['pageTitle'], 'votes' => $p['total'], 'results' => implode(', ', $results)];
+    }, $r['items']);
+    return [
+      'title' => 'Poll results',
+      'blocks' => [
+        ['type' => 'stats', 'items' => [['label' => 'Polls with votes', 'value' => count($r['items'])], ['label' => 'Votes', 'value' => array_sum(array_column($r['items'], 'total'))]]],
+        ['type' => 'table', 'caption' => 'Polls', 'columns' => [['key' => 'question', 'label' => 'Question'], ['key' => 'page', 'label' => 'Page'], ['key' => 'votes', 'label' => 'Votes', 'kind' => 'number'], ['key' => 'results', 'label' => 'Results']], 'rows' => $rows, 'rowKey' => 'id', 'select' => true, 'empty' => 'No votes yet.'],
+        ['type' => 'actions', 'items' => [['id' => 'clear', 'label' => 'Clear votes', 'icon' => 'icons:delete-sweep', 'variant' => 'danger', 'operation' => 'quickPollClearChecked', 'selection' => 'required', 'confirm' => 'Clear every vote in the checked polls? People can vote again afterwards.']]],
+      ],
+    ];
+  }
+
+  /**
+   * Implements operation quickPollClearChecked.
+   *
+   * Clears the votes of the polls an editor checked on the screen.
+   *
+   * @param object $ctx
+   * @param array $req  body ids: "page id#poll key" for each poll.
+   * @return array  { cleared, message }, or a 403 response.
+   */
+  public function quickPollClearChecked($ctx, $req) {
+    if (!self::isEditor($ctx->user)) { return self::bad(403, 'Only site editors can clear votes'); }
+    $ids = is_array($req['body']['ids'] ?? null) ? array_map('strval', $req['body']['ids']) : [];
+    $list = self::allBallots($ctx);
+    $keep = array_values(array_filter($list, function ($x) use ($ids) { return !in_array($x['pageId'] . '#' . $x['poll'], $ids, true); }));
+    $cleared = count($list) - count($keep);
+    if ($cleared > 0) { $ctx->storage->write('ballots', $keep); }
+    return ['cleared' => $cleared, 'message' => "Cleared $cleared " . ($cleared === 1 ? 'vote' : 'votes')];
+  }
+
+  /**
    * Implements operation quickPollClear.
    *
    * Clears votes for site editors: every poll on one page, or one poll when poll (its key from quickPollList) is
@@ -418,6 +471,22 @@ class QuickPollPlugin {
     $c['content'] = preg_replace_callback(self::OPEN_RE, function ($m) use ($endpoint) {
       return array_key_exists('endpoint', self::attributes($m[1])) ? $m[0] : '<quick-poll' . $endpoint . $m[1] . '>';
     }, $content);
+    return $c;
+  }
+
+  /**
+   * Implements hook render.after.body.
+   *
+   * Places quick-poll-mount, which connects the polls on each page as the site's front end draws it. A static copy
+   * has no server to count votes, so it gets none.
+   *
+   * @param object $ctx  subject: the render context (mode, body).
+   * @return array|null  the context with the mount added, or null for a static copy.
+   */
+  public function renderAfterBody($ctx) {
+    $c = $ctx->subject;
+    if (($c['mode'] ?? null) === 'publish') { return null; }
+    $c['body']['end'][] = '<quick-poll-mount hidden route="' . self::ROUTE . '"></quick-poll-mount>';
     return $c;
   }
 

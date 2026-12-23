@@ -340,7 +340,7 @@
     settings: { question: 'Did this "help"?', reasons: [{ id: slow, label: Too slow }] }
     steps:
       - render: { page: { id: p1, content: "<p>x</p>" } }
-        expect: { notContains: ["<page-feedback"] }
+        expect: { notContains: ["<page-feedback "] }
       - render: { page: { id: p2, content: '<p>x</p><page-feedback question="Useful?"></page-feedback>' } }
         expect:
           contains:
@@ -352,7 +352,7 @@
       - render: { page: { id: p2, content: '<page-feedback></page-feedback><p>x</p>' } }
         expect: { contains: ['<main><page-feedback data-config="'], notContains: ["<p>x</p><page-feedback"] }
       - render: { page: { id: p3, content: "<p>x</p>", metadata: { plugins: { page-feedback: { hide: true } } } } }
-        expect: { notContains: ["<page-feedback"] }
+        expect: { notContains: ["<page-feedback "] }
       - render: { page: { id: p1, content: "<p>x</p>" }, mode: publish }
         expect: { contains: ['<page-feedback data-config="{&quot;endpoint&quot;:null,&quot;pageId&quot;:&quot;p1&quot;'], notContains: ["x/api/v1/plugins/page-feedback/feedback"] }
 - id: page-feedback-013
@@ -381,3 +381,19 @@
     steps:
       - rebuild: {}
         expect: { body: { blocks: [page-feedback], registry: { page-feedback: x/api/v1/plugins/page-feedback/assets/page-feedback.js } } }
+- id: page-feedback-screen
+  title: "the site team reads feedback on the screen and marks it as handled"
+  given: "one response from a visitor"
+  when: "Configure is opened, then the response is marked as handled"
+  then: "it is listed, then nothing is waiting"
+  run:
+    records: { page: [{ id: p1, title: Alpha, content: "" }] }
+    steps:
+      - call: { operation: pageFeedbackSubmit, credentials: none, body: { pageId: p1, helpful: false, comment: "a typo" } }
+        expect: { status: 200 }
+      - call: { operation: pageFeedbackScreen }
+        expect: { status: 200, contains: ["Alpha", "a typo"] }
+      - call: { operation: pageFeedbackReview, body: { do: handle, ids: [f1] } }
+        expect: { status: 200, body: { changed: 1, message: "1 marked as handled" } }
+      - call: { operation: pageFeedbackScreen }
+        expect: { status: 200, notContains: ["a typo"] }

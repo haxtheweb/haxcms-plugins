@@ -2,25 +2,30 @@
  * Copyright 2026 The Pennsylvania State University
  * @license Apache-2.0, see LICENSE for full text.
  */
-import { LitElement, html, css, nothing } from "lit";
-import { DDDSuper } from "@haxtheweb/d-d-d/d-d-d.js";
-import {
-  DDDBlockStyles,
-  renderDDDBlockHeader,
-  celebrateDDDCompletion,
-} from "@haxtheweb/d-d-d/lib/DDDBlock.js";
-import { DDDStatusTokens } from "@haxtheweb/d-d-d/lib/DDDStatusTokens.js";
-import { DDDAccentStyles } from "@haxtheweb/d-d-d/lib/DDDAccent.js";
-import { I18NMixin } from "@haxtheweb/i18n-manager/lib/I18NMixin.js";
-import {
-  activityId,
-  buildStatement,
-  interactionComponents,
-  XAPI_EXTENSIONS,
-  XAPI_ITEM_DELIMITER,
-} from "@haxtheweb/user-action/lib/xapi.js";
-import "@haxtheweb/simple-icon/lib/simple-icon-lite.js";
-import "@haxtheweb/simple-icon/lib/simple-icons.js";
+// The site's own copies of these modules, so the poll shares one Lit and one design system with the page. A site has no
+// import map for a plugin's file, so they are loaded from where the site loads its elements: its CDN setting
+// (__appCDN, "./" for a site that carries its own build), or WCGlobalBasePath where a page sets that.
+const MODULES = globalThis.WCGlobalBasePath || (globalThis.__appCDN ? `${globalThis.__appCDN}build/es6/node_modules/` : "/node_modules/");
+const lib = (path) => import(new URL(MODULES + path, globalThis.document.baseURI).href);
+const [
+  { LitElement, html, css, nothing },
+  { DDDSuper },
+  { DDDBlockStyles, renderDDDBlockHeader, celebrateDDDCompletion },
+  { DDDStatusTokens },
+  { DDDAccentStyles },
+  { I18NMixin },
+  { activityId, buildStatement, interactionComponents, XAPI_EXTENSIONS, XAPI_ITEM_DELIMITER },
+] = await Promise.all([
+  lib("lit/index.js"),
+  lib("@haxtheweb/d-d-d/d-d-d.js"),
+  lib("@haxtheweb/d-d-d/lib/DDDBlock.js"),
+  lib("@haxtheweb/d-d-d/lib/DDDStatusTokens.js"),
+  lib("@haxtheweb/d-d-d/lib/DDDAccent.js"),
+  lib("@haxtheweb/i18n-manager/lib/I18NMixin.js"),
+  lib("@haxtheweb/user-action/lib/xapi.js"),
+  lib("@haxtheweb/simple-icon/lib/simple-icon-lite.js"),
+  lib("@haxtheweb/simple-icon/lib/simple-icons.js"),
+]);
 
 // when results may be shown to the learner
 const SHOW_RESULTS = ["after", "closed", "never"];

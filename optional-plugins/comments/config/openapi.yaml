@@ -1,6 +1,19 @@
 openapi: 3.1.0
 info: { title: Comments, version: 0.1.0 }
 paths:
+  /screen:
+    get:
+      operationId: commentsScreen
+      summary: The plugin's screen, comments waiting for review and the ones already approved
+      security: [{ bearerAuth: [], siteTokenHeader: [] }]
+      responses: { "200": { description: The screen document } }
+  /review:
+    post:
+      operationId: commentsReview
+      summary: Approve or delete several comments (editors and admins)
+      security: [{ bearerAuth: [], siteTokenHeader: [] }]
+      requestBody: { content: { application/json: { schema: { type: object, required: [do, ids], properties: { do: { enum: [approve, delete] }, ids: { type: array, items: { type: string } } } } } } }
+      responses: { "200": { description: OK }, "403": { description: Not a moderator }, "422": { description: Not a known action } }
   /pages/{pageId}/comments:
     get:
       operationId: commentsList
@@ -11,11 +24,12 @@ paths:
       responses: { "200": { description: OK }, "401": { description: Visitors cannot read comments on this site } }
     post:
       operationId: commentsCreate
-      summary: Post a comment as the signed-in user
-      security: [{ bearerAuth: [] }]
+      summary: Post a comment, as the signed-in user or as a visitor with a name
+      security: [{}, { bearerAuth: [] }]   # optional auth: the handler takes a visitor only when guestComments is on
+      x-hax-rate-limit: { requests: 6, per: minute }
       parameters: [{ name: pageId, in: path, required: true, schema: { type: string } }]
-      requestBody: { content: { application/json: { schema: { type: object, required: [body], properties: { body: { type: string, maxLength: 2000 } } } } } }
-      responses: { "200": { description: OK }, "404": { description: No such page }, "422": { description: Empty or too long } }
+      requestBody: { content: { application/json: { schema: { type: object, required: [body], properties: { body: { type: string, maxLength: 2000 }, name: { type: string, maxLength: 60 }, website: { type: string } } } } } }
+      responses: { "200": { description: OK }, "401": { description: Visitors cannot comment on this site }, "403": { description: Sent from another site }, "404": { description: No such page }, "422": { description: Empty or too long }, "429": { description: Too many in the last hour } }
   /comments/{id}:
     put:
       operationId: commentsModerate

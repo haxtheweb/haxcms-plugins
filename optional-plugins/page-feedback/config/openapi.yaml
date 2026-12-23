@@ -1,6 +1,19 @@
 openapi: 3.1.0
 info: { title: Page feedback, version: 0.1.0 }
 paths:
+  /screen:
+    get:
+      operationId: pageFeedbackScreen
+      summary: The plugin's screen, what readers sent
+      security: [{ bearerAuth: [], siteTokenHeader: [] }]
+      responses: { "200": { description: The screen document } }
+  /review:
+    post:
+      operationId: pageFeedbackReview
+      summary: Mark the checked feedback as handled, or delete it (editors)
+      security: [{ bearerAuth: [], siteTokenHeader: [] }]
+      requestBody: { content: { application/json: { schema: { type: object, required: [do, ids], properties: { do: { enum: [handle, delete] }, ids: { type: array, items: { type: string } } } } } } }
+      responses: { "200": { description: OK }, "403": { description: Not an editor }, "422": { description: Not a known action } }
   /feedback:
     post:
       operationId: pageFeedbackSubmit

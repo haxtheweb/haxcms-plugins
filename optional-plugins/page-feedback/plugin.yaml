@@ -9,6 +9,7 @@ uuid: eda0f246-c8d3-4f78-9fce-99b8aba1a412
 title: Page feedback
 description: Asks readers whether a page helped and sends the rating, reasons and an optional comment to the site team.
 version: 0.1.0
+enableScopes: [site]   # turned on site by site only (spec/03)
 category: content
 icon: icons:thumbs-up-down
 tags: [feedback, ratings, insights]
@@ -20,6 +21,7 @@ entry:
   nodejs: src/nodejs/index.js
   php: src/php/Plugin.php
 openapi: config/openapi.yaml
+admin: config/admin.yaml
 settings: config/settings.schema.json
 settingsScope: site                 # each site has its own question, reasons and destinations
 datastores: config/datastores.yaml
@@ -44,4 +46,5 @@ schedules:
 hooks:
   - name: config.before.save        # refuses settings that would break the prompt or leak the webhook secret
   - name: render.after.content      # hands site settings to placed blocks; adds the prompt to every page when asked
+  - name: render.after.body         # the mount that puts the prompt on each page the front end draws
   - name: page.after.delete         # a deleted page's feedback goes with it

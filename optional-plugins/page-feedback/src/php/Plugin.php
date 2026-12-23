@@ -61,6 +61,30 @@ class PageFeedbackPlugin {
     return preg_match('/^[a-z][a-z0-9+.-]*:\/\/([^\/?#]*)/i', (string) $url, $m) ? strtolower($m[1]) : '';
   }
 
+  /**
+   * Security (origin): the site's own address, or the address this request was made to. A page on another site can
+   * choose neither, and a site with no address of its own set still works.
+   */
+  private static function sameSite($ctx, $req, $origin) {
+    $host = self::originHost($origin);
+    return $host === self::originHost($ctx->site['url']) || $host === strtolower((string) ($req['headers']['host'] ?? ''));
+  }
+
+  /** What the prompt needs from the site's settings. */
+  private static function promptConfig($s, $mode, $pageId) {
+    return [
+      'endpoint' => $mode === 'publish' ? null : self::ROUTE . 'feedback',
+      'pageId' => $pageId,
+      'question' => (string) ($s['question'] ?? ''),
+      'yesLabel' => (string) ($s['yesLabel'] ?? ''),
+      'noLabel' => (string) ($s['noLabel'] ?? ''),
+      'reasons' => self::reasonsOf($s),
+      'allowComments' => ($s['allowComments'] ?? true) !== false,
+      'commentMaxLength' => self::maxLength($s),
+      'anonymous' => ($s['anonymous'] ?? true) !== false,
+    ];
+  }
+
   /** The configured reasons as [{ id, label }], leaving out anything malformed. */
   private static function reasonsOf($settings) {
     $list = isset($settings['reasons']) && is_array($settings['reasons']) ? $settings['reasons'] : [];
@@ -187,7 +211,7 @@ class PageFeedbackPlugin {
     if (!self::isObj($b)) { return self::bad(422, 'Send pageId and helpful'); }
     // a browser on another site may not post here with this site's sign-in
     $origin = isset($req['headers']['origin']) && is_string($req['headers']['origin']) ? $req['headers']['origin'] : '';
-    if ($origin !== '' && self::originHost($origin) !== self::originHost($ctx->site['url'])) { return self::bad(403, 'Feedback can only be sent from this site'); }
+    if ($origin !== '' && !self::sameSite($ctx, $req, $origin)) { return self::bad(403, 'Feedback can only be sent from this site'); }
     if (!is_bool($b['helpful'] ?? null)) { return self::bad(422, 'helpful must be true or false'); }
     $pageId = $b['pageId'] ?? null;
     if (!is_string($pageId) || $pageId === '' || strlen($pageId) > 200) { return self::bad(422, 'pageId must name a page'); }
@@ -284,6 +308,67 @@ class PageFeedbackPlugin {
     $items = [];
     foreach (array_slice($found, $offset, $limit) as $x) { $items[] = self::view($x, $reasons); }
     return ['items' => $items, 'total' => count($found), 'limit' => $limit, 'offset' => $offset];
+  }
+
+  /**
+   * Implements operation pageFeedbackScreen.
+   *
+   * The screen Configure opens: what readers sent, newest first, to read, mark as handled or delete.
+   *
+   * @param object $ctx
+   * @param array $req  query show (open, comments or all) and page.
+   * @return array  a screen document (schema/admin-screen.schema.json), or a 403 response.
+   */
+  public function pageFeedbackScreen($ctx, $req) {
+    $q = is_array($req['query'] ?? null) ? $req['query'] : [];
+    $show = in_array($q['show'] ?? null, ['open', 'comments', 'all'], true) ? $q['show'] : 'open';
+    $page = max(1, self::int($q['page'] ?? null, 1));
+    $filter = $show === 'open' ? ['filter[handled]' => 'false'] : ($show === 'comments' ? ['filter[hasComment]' => 'true'] : []);
+    $r = $this->pageFeedbackList($ctx, ['query' => $filter + ['page[limit]' => 25, 'page[offset]' => ($page - 1) * 25]]);
+    if (isset($r['status'])) { return $r; }
+    $sum = $this->pageFeedbackSummary($ctx);
+    $reasons = self::reasonsOf($ctx->settings);
+    $rows = array_map(function ($x) use ($reasons) {
+      return ['id' => $x['id'], 'page' => $x['pageTitle'], 'helpful' => $x['helpful'] ? 'Yes' : 'No', 'reasons' => implode(', ', array_map(function ($id) use ($reasons) { return self::labelOf($reasons, $id); }, $x['reasons'])), 'comment' => $x['comment'], 'at' => $x['at']];
+    }, $r['items']);
+    return [
+      'title' => 'Page feedback',
+      'query' => ['show' => $show, 'page' => $page],
+      'blocks' => [
+        ['type' => 'stats', 'items' => [['label' => 'Responses', 'value' => $sum['totals']['responses']], ['label' => 'Said it helped', 'value' => $sum['totals']['helpfulPercent'] . '%'], ['label' => 'Not handled', 'value' => $sum['totals']['unhandled']]]],
+        ['type' => 'filters', 'fields' => [['property' => 'show', 'title' => 'Show', 'inputMethod' => 'select', 'options' => ['open' => 'Not handled', 'comments' => 'With a comment', 'all' => 'All']]], 'values' => ['show' => $show]],
+        ['type' => 'table', 'caption' => 'Feedback', 'columns' => [['key' => 'page', 'label' => 'Page'], ['key' => 'helpful', 'label' => 'Helpful'], ['key' => 'reasons', 'label' => 'What was wrong'], ['key' => 'comment', 'label' => 'Comment'], ['key' => 'at', 'label' => 'Sent', 'kind' => 'time']], 'rows' => $rows, 'rowKey' => 'id', 'select' => true, 'empty' => $show === 'open' ? 'Nothing is waiting.' : 'No feedback yet.', 'paging' => ['page' => $page, 'pageSize' => 25, 'total' => $r['total']]],
+        ['type' => 'actions', 'items' => [
+          ['id' => 'handle', 'label' => 'Mark as handled', 'icon' => 'icons:check', 'variant' => 'primary', 'operation' => 'pageFeedbackReview', 'body' => ['do' => 'handle'], 'selection' => 'required'],
+          ['id' => 'delete', 'label' => 'Delete', 'icon' => 'icons:delete', 'variant' => 'danger', 'operation' => 'pageFeedbackReview', 'body' => ['do' => 'delete'], 'selection' => 'required', 'confirm' => 'Delete the checked feedback? This cannot be undone.'],
+        ]],
+      ],
+    ];
+  }
+
+  /**
+   * Implements operation pageFeedbackReview.
+   *
+   * Marks as handled, or deletes, the feedback an editor checked on the screen.
+   *
+   * @param object $ctx
+   * @param array $req  body { do: handle or delete, ids }.
+   * @return array  { changed, message }, or a 403/422 response.
+   */
+  public function pageFeedbackReview($ctx, $req) {
+    if (!self::isEditor($ctx->user)) { return self::bad(403, 'Only site editors can change feedback'); }
+    $do = $req['body']['do'] ?? null;
+    if ($do !== 'handle' && $do !== 'delete') { return self::bad(422, 'do is handle or delete'); }
+    $ids = is_array($req['body']['ids'] ?? null) ? array_map('strval', $req['body']['ids']) : [];
+    $changed = 0;
+    $next = [];
+    foreach (self::allFeedback($ctx) as $x) {
+      if (!in_array($x['id'], $ids, true)) { $next[] = $x; continue; }
+      $changed++;
+      if ($do === 'handle') { $x['handled'] = true; $next[] = $x; }
+    }
+    if ($changed) { $ctx->storage->write('feedback', $next); }
+    return ['changed' => $changed, 'message' => $changed . ($do === 'delete' ? ' deleted' : ' marked as handled')];
   }
 
   /**
@@ -448,21 +533,27 @@ class PageFeedbackPlugin {
     $own = $c['page']['metadata']['plugins']['page-feedback'] ?? [];
     $everywhere = ($s['showOnEveryPage'] ?? false) === true && (is_array($own) ? ($own['hide'] ?? null) : null) !== true;
     if (!$placed && !$everywhere) { return null; }
-    $config = [
-      'endpoint' => ($c['mode'] ?? null) === 'publish' ? null : self::ROUTE . 'feedback',
-      'pageId' => $c['page']['id'],
-      'question' => (string) ($s['question'] ?? ''),
-      'yesLabel' => (string) ($s['yesLabel'] ?? ''),
-      'noLabel' => (string) ($s['noLabel'] ?? ''),
-      'reasons' => self::reasonsOf($s),
-      'allowComments' => ($s['allowComments'] ?? true) !== false,
-      'commentMaxLength' => self::maxLength($s),
-      'anonymous' => ($s['anonymous'] ?? true) !== false,
-    ];
+    $config = self::promptConfig($s, $c['mode'] ?? null, $c['page']['id']);
     $attr = ' data-config="' . self::esc(json_encode($config, self::JSON_FLAGS)) . '"';
     $c['content'] = $placed
       ? preg_replace_callback(self::TAG_RE, function () use ($attr) { return '<page-feedback' . $attr; }, $content)
       : $content . '<page-feedback' . $attr . '></page-feedback>';
+    return $c;
+  }
+
+  /**
+   * Implements hook render.after.body.
+   *
+   * Places page-feedback-mount, which puts the prompt on each page as the site's front end draws it, on the first
+   * view and on every page change after it.
+   *
+   * @param object $ctx  subject: the render context (mode, body).
+   * @return array  the context with the mount added.
+   */
+  public function renderAfterBody($ctx) {
+    $c = $ctx->subject;
+    $config = self::promptConfig($ctx->settings, $c['mode'] ?? null, null) + ['everywhere' => ($ctx->settings['showOnEveryPage'] ?? false) === true];
+    $c['body']['end'][] = '<page-feedback-mount hidden data-config="' . self::esc(json_encode($config, self::JSON_FLAGS)) . '"></page-feedback-mount>';
     return $c;
   }
 

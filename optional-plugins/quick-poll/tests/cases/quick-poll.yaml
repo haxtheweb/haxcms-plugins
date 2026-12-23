@@ -205,7 +205,7 @@
       - render: { page: { id: p1, content: '<quick-poll question="A"><input value="x"></quick-poll>' }, mode: publish }
         expect: { contains: ['<quick-poll question="A">'], notContains: [plugins/quick-poll] }
       - render: { page: { id: p1, content: '<p>No polls</p>' }, mode: preview }
-        expect: { contains: ['<p>No polls</p>'], notContains: [quick-poll] }
+        expect: { contains: ['<p>No polls</p>'], notContains: ['<quick-poll '] }
 - id: quick-poll-010
   title: "a deleted page takes its votes with it"
   hook: page.after.delete
@@ -264,3 +264,18 @@
         expect: { status: 200 }
       - call: { operation: quickPollList }
         expect: { body: { items: [{ question: "Is 2 > 1?", options: [{ id: c-bc4fc540, label: "A <b>", count: 0 }, { id: c-f2f7452e, label: "1 < 2", count: 1, percent: 100 }] }] } }
+- id: quick-poll-screen
+  title: "editors read results and clear votes on the screen"
+  given: "one vote"
+  when: "Configure is opened, then the poll is checked and cleared"
+  then: "the results are listed, then none are"
+  run:
+    records: { page: [{ id: p1, title: One, content: '<quick-poll question="Tea?"><input value="Tea"><input value="Coffee"></quick-poll>' }] }
+    stores: { ballots: [{ pageId: p1, poll: quick-poll-x, voter: "v:1", choice: c-00000001, ts: 1 }] }
+    steps:
+      - call: { operation: quickPollScreen }
+        expect: { status: 200, body: { title: "Poll results" }, contains: ["p1#quick-poll-x"] }
+      - call: { operation: quickPollClearChecked, body: { ids: ["p1#quick-poll-x"] } }
+        expect: { status: 200, body: { cleared: 1, message: "Cleared 1 vote" } }
+      - call: { operation: quickPollScreen }
+        expect: { status: 200, notContains: ["p1#quick-poll-x"] }

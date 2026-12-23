@@ -39,6 +39,12 @@ function originHost(url) {
   const m = /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i.exec(String(url));
   return m ? m[1].toLowerCase() : "";
 }
+// Security (origin): the site's own address, or the address this request was made to. A page on another site can choose
+// neither, and a site with no address of its own set still works.
+const sameSite = (ctx, req, origin) => {
+  const host = originHost(origin);
+  return host === originHost(ctx.site.url) || host === String((req.headers && req.headers.host) || "").toLowerCase();
+};
 
 /** Text of an attribute value: the character references HAX writes, decoded. */
 function decode(s) {
@@ -202,7 +208,7 @@ async function locate(ctx, pageId, activity) {
   return { page, poll };
 }
 
-export default {
+const plugin = {
   operations: {
     /**
      * Implements operation quickPollVote.
@@ -220,7 +226,7 @@ export default {
       const b = req.body;
       if (!isObj(b)) return bad(422, "Send activityId and choice");
       const origin = req.headers && typeof req.headers.origin === "string" ? req.headers.origin : "";
-      if (origin !== "" && originHost(origin) !== originHost(ctx.site.url)) return bad(403, "Votes can only be sent from this site");
+      if (origin !== "" && !sameSite(ctx, req, origin)) return bad(403, "Votes can only be sent from this site");
       const q = isObj(req.query) ? req.query : {};
       const found = await locate(ctx, q.pageId, b.activityId);
       if (found.error) return found.error;
@@ -332,6 +338,52 @@ export default {
       return { items, total: items.length };
     },
     /**
+     * Implements operation quickPollScreen.
+     *
+     * The screen Configure opens: every poll with votes, with its results, to read or to clear.
+     *
+     * @param {object} ctx
+     * @returns {Promise<object>}  a screen document (schema/admin-screen.schema.json), or a 403 response.
+     */
+    async quickPollScreen(ctx) {
+      const r = await plugin.operations.quickPollList(ctx);
+      if (r.status) return r;
+      return {
+        title: "Poll results",
+        blocks: [
+          { type: "stats", items: [{ label: "Polls with votes", value: r.items.length }, { label: "Votes", value: r.items.reduce((n, p) => n + p.total, 0) }] },
+          {
+            type: "table",
+            caption: "Polls",
+            columns: [{ key: "question", label: "Question" }, { key: "page", label: "Page" }, { key: "votes", label: "Votes", kind: "number" }, { key: "results", label: "Results" }],
+            rows: r.items.map((p) => ({ id: `${p.pageId}#${p.poll}`, question: p.question, page: p.pageTitle, votes: p.total, results: p.options.map((o) => `${o.label}: ${o.count} (${o.percent}%)`).join(", ") })),
+            rowKey: "id",
+            select: true,
+            empty: "No votes yet.",
+          },
+          { type: "actions", items: [{ id: "clear", label: "Clear votes", icon: "icons:delete-sweep", variant: "danger", operation: "quickPollClearChecked", selection: "required", confirm: "Clear every vote in the checked polls? People can vote again afterwards." }] },
+        ],
+      };
+    },
+    /**
+     * Implements operation quickPollClearChecked.
+     *
+     * Clears the votes of the polls an editor checked on the screen.
+     *
+     * @param {object} ctx
+     * @param {object} req  req.body.ids: "page id#poll key" for each poll.
+     * @returns {Promise<object>}  { cleared, message }, or a 403 response.
+     */
+    async quickPollClearChecked(ctx, req) {
+      if (!isEditor(ctx.user)) return bad(403, "Only site editors can clear votes");
+      const ids = (isObj(req.body) && Array.isArray(req.body.ids) ? req.body.ids : []).map(String);
+      const list = await allBallots(ctx);
+      const keep = list.filter((x) => !ids.includes(`${x.pageId}#${x.poll}`));
+      const cleared = list.length - keep.length;
+      if (cleared > 0) await ctx.storage.write("ballots", keep);
+      return { cleared, message: `Cleared ${cleared} ${cleared === 1 ? "vote" : "votes"}` };
+    },
+    /**
      * Implements operation quickPollClear.
      *
      * Clears votes for site editors: every poll on one page, or one poll when poll (its key from quickPollList) is
@@ -395,6 +447,21 @@ export default {
       return c;
     },
     /**
+     * Implements hook render.after.body.
+     *
+     * Places quick-poll-mount, which connects the polls on each page as the site's front end draws it. A static copy
+     * has no server to count votes, so it gets none.
+     *
+     * @param {object} ctx  subject: the render context (mode, body).
+     * @returns {Promise<object|undefined>}  the context with the mount added, or nothing for a static copy.
+     */
+    "render.after.body": async (ctx) => {
+      const c = ctx.subject;
+      if (c.mode === "publish") return;
+      c.body.end.push(`<quick-poll-mount hidden route="${ROUTE}"></quick-poll-mount>`);
+      return c;
+    },
+    /**
      * Implements hook page.after.delete.
      *
      * Removes the votes of a deleted page's polls.
@@ -412,3 +479,5 @@ export default {
     },
   },
 };
+
+export default plugin;

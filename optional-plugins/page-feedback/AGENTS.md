@@ -28,7 +28,7 @@
 ## Diagnose
 - The block thanks readers but nothing arrives: it has no endpoint (static publish, or the page was not rendered through the plugin), or Insights and the webhook are both off.
 - Readers see "cannot take feedback right now": the page id in `data-config` is not a page of this site.
-- 403 on submit: the browser's `Origin` host differs from the site's public address (`ctx.site.url`); check the site's domain setting.
+- 403 on submit: the browser's `Origin` host is neither the site's public address (`ctx.site.url`) nor the host the request was made to.
 - 429 on submit: the hourly cap (`maxPerHour`) or the platform's rate limit.
 - Log "the feedback webhook could not be reached" or "answered <status>": the receiver is down, redirects to another host, or refused the message. Feedback kept in Insights is not lost.
 - Old feedback is still there: `retentionDays` is 0, or the schedule runner is not running (new responses also prune).
