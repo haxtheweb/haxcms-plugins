@@ -17,6 +17,19 @@ class McpPlugin {
     return $g;
   }
 
+  // What a token may reach on core's own routes. Anything not named here is refused, so a route core gains later stays
+  // closed to agents until someone decides otherwise. Settings that hold keys, plugins, themes and accounts are never
+  // among them; a site's own API is, with the write scope for changes.
+  const SYSTEM_READS = '#^(|openapi.*|session|session/user|session/connection-settings|sites(/.*)?|archived-sites|jobs(/.*)?|status|system/version|entities(/.*)?|schemas|themes|blocks|skeletons(/.*)?|languages(/.*)?|integrations/app-store(/.*)?|configuration/(media|localization|performance)|plugins(/contributions|/openapi\.(json|yaml))?)$#D';
+  const SYSTEM_WRITES = '#^(sites(/.*)?|archived-sites/.*|site/import/.*|actions/.*|jobs/[^/]+/cancel)$#D';
+
+  /** Whether a core route is one MCP offers. Compared in lower case: a backend may match routes in any case. */
+  private static function offered($path, $write) {
+    $p = rtrim(strtolower((string) $path), '/');
+    if (preg_match('#^/x/api(/|$)#', $p)) { return !preg_match('#^/x/api/v1/plugins/#', $p) || (!$write && preg_match('#/plugins/(contributions|openapi\.(json|yaml))$#D', $p) === 1); }
+    return preg_match('#^/system/api(?:/v1)?(?:/(.*))?$#D', $p, $m) === 1 && preg_match($write ? self::SYSTEM_WRITES : self::SYSTEM_READS, $m[1] ?? '') === 1;
+  }
+
   /**
    * Implements contract oauth.resource, operation describe.
    *
@@ -52,10 +65,14 @@ class McpPlugin {
     if (!empty($r['plugin'])) {
       $op = null;
       foreach ($ctx->plugins->operations([]) as $o) { if ($o['operationId'] === ($r['operationId'] ?? null)) { $op = $o; } }
-      if (!$op || empty($op['mcp'])) { return ['allow' => false, 'message' => ($r['operationId'] ?? '') . ' is not offered to MCP']; }
-    }
+      if (!$op || empty($op['mcp'])) { return ['allow' => false, 'message' => (($r['operationId'] ?? '') ?: 'this') . ' is not offered to MCP']; }
+    } elseif (!self::offered($r['path'] ?? '', $this->isWrite($r['method'] ?? null))) { return ['allow' => false, 'message' => 'this is not offered to MCP']; }
     $site = $ctx->site;
-    if (!empty($g['site']) && $site && strpos((string) ($r['path'] ?? ''), '/x/api/') === 0 && $g['site'] !== ($site['name'] ?? null) && $g['site'] !== ($site['id'] ?? null)) { return ['allow' => false, 'message' => 'this MCP token is for the site ' . $g['site']]; }
+    // the site the request is for; the site in context stands for it when the request does not say
+    $asked = $r['site'] ?? null;
+    $known = $site ? [$site['name'] ?? null, $site['id'] ?? null] : [];
+    $here = array_merge([$asked], !$asked || in_array($asked, $known, true) ? $known : []);
+    if (!empty($g['site']) && ($site || !empty($r['site']) || $this->isWrite($r['method'] ?? null)) && !in_array($g['site'], $here, true)) { return ['allow' => false, 'message' => 'this MCP token is for the site ' . $g['site']]; }
     return ['allow' => true];
   }
 

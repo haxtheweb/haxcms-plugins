@@ -55,11 +55,13 @@ async function issueTokens(ctx, grant) {
   const refresh = rand("hax_rt_");
   const minutes = Number(ctx.settings.accessTokenMinutes) || 60;
   const days = Number(ctx.settings.refreshTokenDays) || 30;
-  const tokens = await read(ctx, "tokens");
+  // tokens past their time are dropped here, so the file does not grow for ever; a used refresh token stays until then,
+  // so using it again is still noticed
+  const tokens = (await read(ctx, "tokens")).filter((t) => !t.expires || t.expires > ctx.now());
   tokens.push({ id: `tok-${randomBytes(4).toString("hex")}`, hash: hash(access), kind: "access", grant: grant.id, expires: ctx.now() + minutes * 60000, revoked: false });
   tokens.push({ id: `tok-${randomBytes(4).toString("hex")}`, hash: hash(refresh), kind: "refresh", grant: grant.id, expires: ctx.now() + days * 86400000, revoked: false });
   await ctx.storage.write("tokens", tokens);
-  return { access_token: access, token_type: "Bearer", expires_in: minutes * 60, refresh_token: refresh, scope: grant.scopes.join(" ") };
+  return { status: 200, headers: { "cache-control": "no-store" }, body: { access_token: access, token_type: "Bearer", expires_in: minutes * 60, refresh_token: refresh, scope: grant.scopes.join(" ") } };
 }
 
 /** Revoke a grant and every token issued under it. */
@@ -72,8 +74,99 @@ async function revokeGrant(ctx, grantId) {
   await ctx.storage.write("tokens", tokens);
 }
 
-export default {
+const plugin = {
   operations: {
+    /**
+     * Implements operation oauthScreen.
+     *
+     * The screen Configure opens: what the signed-in person approved, and fields to add an app or make a token.
+     *
+     * @param {object} ctx  Platform context (spec/13).
+     * @param {object} req  req.query: the values typed so far (name, redirect, resource, access).
+     * @returns {Promise<object>}  a screen document (schema/admin-screen.schema.json).
+     */
+    async oauthScreen(ctx, req) {
+      const q = req.query || {};
+      const offered = await resources(ctx);
+      const clients = await read(ctx, "clients");
+      const { items } = await plugin.operations.oauthGrantList(ctx);
+      const values = { name: String(q.name || ""), redirect: String(q.redirect || ""), resource: String(q.resource || (offered.length === 1 ? offered[0].resource : "")), access: q.access === "write" ? "write" : "read" };
+      return {
+        title: "Approved apps",
+        description: "Apps and scripts that can use this site as you.",
+        query: values,
+        blocks: [
+          ...(offered.length ? [] : [{ type: "notice", level: "warning", text: "Nothing accepts these tokens yet. Turn on a plugin that does, such as MCP access." }]),
+          { type: "table", caption: "What you approved", columns: [{ key: "name", label: "App" }, { key: "resource", label: "For" }, { key: "access", label: "Can" }, { key: "created", label: "Approved", kind: "time" }], rows: items.map((g) => ({ id: g.id, name: g.client_name, resource: g.resource, access: g.scopes.join(", "), created: new Date(g.created).toISOString() })), rowKey: "id", select: true, empty: "You have not approved anything." },
+          { type: "actions", items: [{ id: "revoke", label: "Take back", icon: "icons:block", variant: "danger", operation: "oauthScreenRevoke", selection: "required", confirm: "Stop the checked apps from using this site as you?" }] },
+          { type: "filters", fields: [
+            { property: "name", title: "Name", description: "Of the app or script", inputMethod: "textfield" },
+            { property: "redirect", title: "Return address", description: "Only for an app: where it asks people to be sent back to", inputMethod: "textfield" },
+            { property: "resource", title: "Token for", description: "Only for a token", inputMethod: "select", options: Object.fromEntries([["", "Choose one"], ...offered.map((r) => [r.resource, `${r.title} (${r.resource})`])]) },
+            { property: "access", title: "Token can", description: "Only for a token", inputMethod: "select", options: { read: "Read", write: "Read and change" } },
+          ], values },
+          { type: "actions", items: [
+            { id: "token", label: "Make a token", icon: "icons:vpn-key", operation: "oauthScreenToken", filters: true },
+            { id: "app", label: "Add an app", icon: "icons:add", operation: "oauthScreenApp", filters: true },
+          ] },
+          { type: "table", caption: "Apps that can ask", columns: [{ key: "name", label: "App" }, { key: "client", label: "Client ID", kind: "code" }, { key: "redirect", label: "Return address", kind: "code" }], rows: clients.map((c) => ({ name: c.client_name, client: c.client_id, redirect: c.redirect_uris.join(" ") })), empty: "No apps yet." },
+        ],
+      };
+    },
+    /**
+     * Implements operation oauthScreenRevoke.
+     *
+     * Takes back the approvals the signed-in person checked; only ever their own.
+     *
+     * @param {object} ctx  Platform context (spec/13).
+     * @param {object} req  req.body.ids: grant ids.
+     * @returns {Promise<object>}  { message }.
+     */
+    async oauthScreenRevoke(ctx, req) {
+      let n = 0;
+      for (const id of (Array.isArray((req.body || {}).ids) ? req.body.ids : []).map(String)) {
+        const r = await plugin.operations.oauthGrantRevoke(ctx, { params: { id } });
+        if (r.revoked) n++;
+      }
+      return { message: `Took back ${n}` };
+    },
+    /**
+     * Implements operation oauthScreenToken.
+     *
+     * Makes a personal token from the screen's fields. The answer is the only time it is shown.
+     *
+     * @param {object} ctx  Platform context (spec/13).
+     * @param {object} req  req.body.filters { name, resource, access }.
+     * @returns {Promise<object>}  { message } with the token, or a 422 response.
+     */
+    async oauthScreenToken(ctx, req) {
+      const f = (req.body || {}).filters || {};
+      const r = (await resources(ctx)).find((x) => x.resource === f.resource);
+      if (!r) return { status: 422, body: { error: "Choose what the token is for" } };
+      if (f.access === "write" && !r.scopes.some((s) => s.write)) return { status: 422, body: { error: `${r.title} only allows reading right now` } };
+      const scope = r.scopes.filter((s) => !s.write || f.access === "write").map((s) => s.scope).join(" ");
+      const made = await plugin.operations.oauthPersonalTokenCreate(ctx, { body: { resource: r.resource, scope, label: String(f.name || "") } });
+      return made.status ? made : { message: `Copy this token now. It is not shown again: ${made.token}` };
+    },
+    /**
+     * Implements operation oauthScreenApp.
+     *
+     * Adds an app from the screen's fields, so it can ask people for approval without registering itself.
+     *
+     * @param {object} ctx  Platform context (spec/13).
+     * @param {object} req  req.body.filters { name, redirect }.
+     * @returns {Promise<object>}  { message } with the client id, or a 422 response.
+     */
+    async oauthScreenApp(ctx, req) {
+      const f = (req.body || {}).filters || {};
+      const name = String(f.name || "").trim();
+      const redirect = String(f.redirect || "").trim();
+      if (!name) return { status: 422, body: { error: "Name the app" } };
+      if (!redirectAllowed(redirect)) return { status: 422, body: { error: "The return address must start with https://, or http://localhost" } };
+      const client = { client_id: `hax_client_${randomBytes(8).toString("hex")}`, client_name: name, redirect_uris: [redirect], registered: "admin", created: ctx.now() };
+      await ctx.storage.write("clients", [...(await read(ctx, "clients")), client]);
+      return { message: `Added. Its client ID is ${client.client_id}` };
+    },
     /**
      * Implements operation oauthMetadata.
      *
@@ -88,10 +181,11 @@ export default {
       const scopes = [...new Set((await resources(ctx)).flatMap((r) => r.scopes.map((s) => s.scope)))];
       return {
         issuer,
-        authorization_endpoint: `${issuer}/admin/oauth/authorize`,
+        authorization_endpoint: `${api}/page/oauth-approve`,
         token_endpoint: `${api}/token`,
         revocation_endpoint: `${api}/revoke`,
-        registration_endpoint: ctx.settings.dynamicRegistration === true ? `${api}/register` : null,
+        // left out while apps cannot register themselves: a client reads its presence as "yes"
+        ...(ctx.settings.dynamicRegistration === true ? { registration_endpoint: `${api}/register` } : {}),
         response_types_supported: ["code"],
         grant_types_supported: ["authorization_code", "refresh_token"],
         code_challenge_methods_supported: ["S256"],
@@ -296,10 +390,13 @@ export default {
       const t = (await read(ctx, "tokens")).find((x) => (x.kind === "access" || x.kind === "personal") && x.hash === hash(m[1]));
       const grant = t && !t.revoked && (!t.expires || t.expires > ctx.now()) ? (await read(ctx, "grants")).find((g) => g.id === t.grant && !g.revoked) : null;
       if (!grant) return ctx.veto("invalid, expired or revoked token", 401);
-      const verdict = await ctx.contracts.call("oauth.resource", "check", { grant: pub(grant), request: { operationId: s.operationId, method: s.method, path: s.path, plugin: s.plugin } }, { plugin: grant.resourcePlugin });
+      const verdict = await ctx.contracts.call("oauth.resource", "check", { grant: pub(grant), request: { operationId: s.operationId, method: s.method, path: s.path, plugin: s.plugin, site: s.site || null } }, { plugin: grant.resourcePlugin });
       if (!verdict || verdict.allow !== true) return ctx.veto((verdict && verdict.message) || `this token may not call ${s.operationId}`, 403);
       headers[GRANT_HEADER] = JSON.stringify(pub(grant));
-      return { ...s, headers };
+      // core takes the request from here as this person (spec/06, rest.before.request)
+      return { ...s, headers, user: { id: grant.user } };
     },
   },
 };
+
+export default plugin;

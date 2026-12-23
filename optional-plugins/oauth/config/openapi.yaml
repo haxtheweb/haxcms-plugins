@@ -2,6 +2,31 @@ openapi: 3.1.0
 info: { title: OAuth, version: 0.1.0 }
 x-hax-scope: system
 paths:
+  /screen:
+    get:
+      operationId: oauthScreen
+      summary: The plugin's screen, what the signed-in person approved, and apps and tokens to add
+      security: [{ bearerAuth: [], userTokenHeader: [] }]
+      responses: { "200": { description: The screen document } }
+  /screen/revoke:
+    post:
+      operationId: oauthScreenRevoke
+      summary: Take back the approvals checked on the screen
+      security: [{ bearerAuth: [], userTokenHeader: [] }]
+      requestBody: { content: { application/json: { schema: { type: object, required: [ids], properties: { ids: { type: array, items: { type: string } } } } } } }
+      responses: { "200": { description: OK } }
+  /screen/token:
+    post:
+      operationId: oauthScreenToken
+      summary: Make a personal token from the screen's fields; the answer shows it once
+      security: [{ bearerAuth: [], userTokenHeader: [] }]
+      responses: { "200": { description: OK }, "422": { description: Something is missing } }
+  /screen/app:
+    post:
+      operationId: oauthScreenApp
+      summary: Add an app from the screen's fields
+      security: [{ bearerAuth: [], userTokenHeader: [] }]
+      responses: { "200": { description: OK }, "422": { description: Something is missing } }
   /metadata:
     get:
       operationId: oauthMetadata

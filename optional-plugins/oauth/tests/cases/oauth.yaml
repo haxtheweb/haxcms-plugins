@@ -15,9 +15,8 @@
       status: 200
       body:
         issuer: "https://cms.example.edu"
-        authorization_endpoint: "https://cms.example.edu/admin/oauth/authorize"
+        authorization_endpoint: "https://cms.example.edu/system/api/v1/plugins/oauth/page/oauth-approve"
         token_endpoint: "https://cms.example.edu/system/api/v1/plugins/oauth/token"
-        registration_endpoint: null
         code_challenge_methods_supported: [S256]
         scopes_supported: ["demo:read", "demo:write"]
 - id: oauth-002
@@ -220,3 +219,21 @@
   run:
     call: { operation: oauthMetadata, credentials: none }
     expect: { status: 404 }
+- id: oauth-screen
+  title: "the screen makes a token once, adds an app and takes approvals back"
+  given: "a resource that allows writing"
+  parityIgnore: [message, client]
+  when: "a token is made, an app with a bad and a good address is added, the approval is taken back"
+  then: "the token is only in that one answer; the bad address is refused; nothing stays approved"
+  run:
+    with: [harness/fixtures/demo-resource]
+    settings: { issuer: "https://cms.example.edu" }
+    steps:
+      - call: { operation: oauthScreenToken, body: { filters: { name: cli, resource: "" } } }
+        expect: { status: 422 }
+      - call: { operation: oauthScreenApp, body: { filters: { name: App, redirect: "http://evil.example/cb" } } }
+        expect: { status: 422 }
+      - call: { operation: oauthScreenApp, body: { filters: { name: App, redirect: "https://app.example/cb" } } }
+        expect: { status: 200, contains: ["hax_client_"] }
+      - call: { operation: oauthScreen }
+        expect: { status: 200, contains: ["https://app.example/cb"], notContains: ["hax_pt_"] }

@@ -6,6 +6,7 @@ HAXcms's side of MCP: the instance switch (enabled = this plugin is on; `readOnl
 ## Rules
 - Tokens belong to the oauth plugin. Never issue, store or verify tokens here; trust only the `x-hax-oauth-grant` header, which oauth sets and strips.
 - `describe` offers `mcp:write` only while `readOnly` is false; `check` refuses writes unless both the grant and the instance allow them.
+- Core routes are an allow list (`SYSTEM_READS`, `SYSTEM_WRITES`): add a route only when an agent should have it, in both runtimes, with a case in `mcp-008`.
 - Operations opt in with `x-hax-mcp`; never let a token reach a plugin operation that did not.
 - Core never names this plugin; HAXiam blocks it by id through deployment config (`blocked`), not code.
 - Core keeps publishing `data.mcp` on `GET /system/api/v1` from this plugin's state; that shape is a base contract haxcms-mcp depends on.

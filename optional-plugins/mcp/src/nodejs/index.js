@@ -8,6 +8,19 @@ const WRITE = "mcp:write";
 const writesAllowed = (ctx) => ctx.settings.readOnly === false;
 const isWrite = (method) => String(method || "GET").toUpperCase() !== "GET";
 
+// What a token may reach on core's own routes. Anything not named here is refused, so a route core gains later stays
+// closed to agents until someone decides otherwise. Settings that hold keys, plugins, themes and accounts are never
+// among them; a site's own API is, with the write scope for changes.
+const SYSTEM_READS = /^(|openapi.*|session|session\/user|session\/connection-settings|sites(\/.*)?|archived-sites|jobs(\/.*)?|status|system\/version|entities(\/.*)?|schemas|themes|blocks|skeletons(\/.*)?|languages(\/.*)?|integrations\/app-store(\/.*)?|configuration\/(media|localization|performance)|plugins(\/contributions|\/openapi\.(json|yaml))?)$/;
+const SYSTEM_WRITES = /^(sites(\/.*)?|archived-sites\/.*|site\/import\/.*|actions\/.*|jobs\/[^/]+\/cancel)$/;
+/** Whether a core route is one MCP offers. Compared in lower case: a backend may match routes in any case. */
+function offered(path, write) {
+  const p = String(path || "").toLowerCase().replace(/\/+$/, "");
+  if (/^\/x\/api(\/|$)/.test(p)) return !/^\/x\/api\/v1\/plugins\//.test(p) || (!write && /\/plugins\/(contributions|openapi\.(json|yaml))$/.test(p));
+  const m = /^\/system\/api(?:\/v1)?(?:\/(.*))?$/.exec(p);
+  return !!m && (write ? SYSTEM_WRITES : SYSTEM_READS).test(m[1] || "");
+}
+
 /** The grant the oauth plugin verified for this request, or null (it removes any copy a client sends). */
 function grantOf(ctx, req) {
   try {
@@ -53,9 +66,12 @@ export default {
         if (isWrite(r.method) && !(writesAllowed(ctx) && scopes.includes(WRITE))) return { allow: false, message: "this MCP token is read-only" };
         if (r.plugin) {
           const op = (await ctx.plugins.operations({})).find((o) => o.operationId === r.operationId);
-          if (!op || !op.mcp) return { allow: false, message: `${r.operationId} is not offered to MCP` };
-        }
-        if (g.site && ctx.site && String(r.path || "").startsWith("/x/api/") && g.site !== ctx.site.name && g.site !== ctx.site.id) return { allow: false, message: `this MCP token is for the site ${g.site}` };
+          if (!op || !op.mcp) return { allow: false, message: `${r.operationId || "this"} is not offered to MCP` };
+        } else if (!offered(r.path, isWrite(r.method))) return { allow: false, message: "this is not offered to MCP" };
+        // the site the request is for; the site in context stands for it when the request does not say
+        const c = ctx.site && (!r.site || r.site === ctx.site.name || r.site === ctx.site.id) ? [ctx.site.name, ctx.site.id] : [];
+        const here = [r.site, ...c];
+        if (g.site && (ctx.site || r.site || isWrite(r.method)) && !here.includes(g.site)) return { allow: false, message: `this MCP token is for the site ${g.site}` };
         return { allow: true };
       },
     },

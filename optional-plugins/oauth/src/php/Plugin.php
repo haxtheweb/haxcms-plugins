@@ -77,11 +77,13 @@ class OauthPlugin {
     $refresh = $this->rand('hax_rt_');
     $minutes = (int) ($ctx->settings['accessTokenMinutes'] ?? 0) ?: 60;
     $days = (int) ($ctx->settings['refreshTokenDays'] ?? 0) ?: 30;
-    $tokens = $this->read($ctx, 'tokens');
+    // tokens past their time are dropped here, so the file does not grow for ever; a used refresh token stays until
+    // then, so using it again is still noticed
+    $tokens = array_values(array_filter($this->read($ctx, 'tokens'), function ($t) use ($ctx) { return empty($t['expires']) || $t['expires'] > $ctx->now(); }));
     $tokens[] = ['id' => $this->shortId('tok-'), 'hash' => $this->hash($access), 'kind' => 'access', 'grant' => $grant['id'], 'expires' => $ctx->now() + $minutes * 60000, 'revoked' => false];
     $tokens[] = ['id' => $this->shortId('tok-'), 'hash' => $this->hash($refresh), 'kind' => 'refresh', 'grant' => $grant['id'], 'expires' => $ctx->now() + $days * 86400000, 'revoked' => false];
     $ctx->storage->write('tokens', $tokens);
-    return ['access_token' => $access, 'token_type' => 'Bearer', 'expires_in' => $minutes * 60, 'refresh_token' => $refresh, 'scope' => implode(' ', $grant['scopes'])];
+    return ['status' => 200, 'headers' => ['cache-control' => 'no-store'], 'body' => ['access_token' => $access, 'token_type' => 'Bearer', 'expires_in' => $minutes * 60, 'refresh_token' => $refresh, 'scope' => implode(' ', $grant['scopes'])]];
   }
 
   /** Revoke a grant and every token issued under it. */
@@ -96,6 +98,108 @@ class OauthPlugin {
   private function liveGrant($ctx, $id) {
     foreach ($this->read($ctx, 'grants') as $g) { if ($g['id'] === $id && empty($g['revoked'])) { return $g; } }
     return null;
+  }
+
+  /**
+   * Implements operation oauthScreen.
+   *
+   * The screen Configure opens: what the signed-in person approved, and fields to add an app or make a token.
+   *
+   * @param object $ctx  Platform context (spec/13).
+   * @param array  $req  query: the values typed so far (name, redirect, resource, access).
+   * @return array  a screen document (schema/admin-screen.schema.json).
+   */
+  public function oauthScreen($ctx, $req) {
+    $q = $req['query'] ?? [];
+    $text = function ($k) use ($q) { return is_scalar($q[$k] ?? null) ? (string) $q[$k] : ''; };
+    $offered = $this->resources($ctx);
+    $values = ['name' => $text('name'), 'redirect' => $text('redirect'), 'resource' => $text('resource') !== '' ? $text('resource') : (count($offered) === 1 ? $offered[0]['resource'] : ''), 'access' => $text('access') === 'write' ? 'write' : 'read'];
+    $options = ['' => 'Choose one'];
+    foreach ($offered as $r) { $options[$r['resource']] = "{$r['title']} ({$r['resource']})"; }
+    $approved = array_map(function ($g) {
+      return ['id' => $g['id'], 'name' => $g['client_name'], 'resource' => $g['resource'], 'access' => implode(', ', $g['scopes']), 'created' => gmdate('Y-m-d\TH:i:s', intdiv((int) $g['created'], 1000)) . sprintf('.%03dZ', (int) $g['created'] % 1000)];
+    }, $this->oauthGrantList($ctx, [])['items']);
+    $apps = array_map(function ($c) { return ['name' => $c['client_name'], 'client' => $c['client_id'], 'redirect' => implode(' ', $c['redirect_uris'])]; }, $this->read($ctx, 'clients'));
+    return [
+      'title' => 'Approved apps',
+      'description' => 'Apps and scripts that can use this site as you.',
+      'query' => $values,
+      'blocks' => array_merge($offered ? [] : [['type' => 'notice', 'level' => 'warning', 'text' => 'Nothing accepts these tokens yet. Turn on a plugin that does, such as MCP access.']], [
+        ['type' => 'table', 'caption' => 'What you approved', 'columns' => [['key' => 'name', 'label' => 'App'], ['key' => 'resource', 'label' => 'For'], ['key' => 'access', 'label' => 'Can'], ['key' => 'created', 'label' => 'Approved', 'kind' => 'time']], 'rows' => $approved, 'rowKey' => 'id', 'select' => true, 'empty' => 'You have not approved anything.'],
+        ['type' => 'actions', 'items' => [['id' => 'revoke', 'label' => 'Take back', 'icon' => 'icons:block', 'variant' => 'danger', 'operation' => 'oauthScreenRevoke', 'selection' => 'required', 'confirm' => 'Stop the checked apps from using this site as you?']]],
+        ['type' => 'filters', 'fields' => [
+          ['property' => 'name', 'title' => 'Name', 'description' => 'Of the app or script', 'inputMethod' => 'textfield'],
+          ['property' => 'redirect', 'title' => 'Return address', 'description' => 'Only for an app: where it asks people to be sent back to', 'inputMethod' => 'textfield'],
+          ['property' => 'resource', 'title' => 'Token for', 'description' => 'Only for a token', 'inputMethod' => 'select', 'options' => $options],
+          ['property' => 'access', 'title' => 'Token can', 'description' => 'Only for a token', 'inputMethod' => 'select', 'options' => ['read' => 'Read', 'write' => 'Read and change']],
+        ], 'values' => $values],
+        ['type' => 'actions', 'items' => [
+          ['id' => 'token', 'label' => 'Make a token', 'icon' => 'icons:vpn-key', 'operation' => 'oauthScreenToken', 'filters' => true],
+          ['id' => 'app', 'label' => 'Add an app', 'icon' => 'icons:add', 'operation' => 'oauthScreenApp', 'filters' => true],
+        ]],
+        ['type' => 'table', 'caption' => 'Apps that can ask', 'columns' => [['key' => 'name', 'label' => 'App'], ['key' => 'client', 'label' => 'Client ID', 'kind' => 'code'], ['key' => 'redirect', 'label' => 'Return address', 'kind' => 'code']], 'rows' => $apps, 'empty' => 'No apps yet.'],
+      ]),
+    ];
+  }
+
+  /**
+   * Implements operation oauthScreenRevoke.
+   *
+   * Takes back the approvals the signed-in person checked; only ever their own.
+   *
+   * @param object $ctx  Platform context (spec/13).
+   * @param array  $req  body ids: grant ids.
+   * @return array  { message }.
+   */
+  public function oauthScreenRevoke($ctx, $req) {
+    $n = 0;
+    foreach (is_array($req['body']['ids'] ?? null) ? $req['body']['ids'] : [] as $id) {
+      $r = $this->oauthGrantRevoke($ctx, ['params' => ['id' => (string) $id]]);
+      if (isset($r['revoked'])) { $n++; }
+    }
+    return ['message' => "Took back $n"];
+  }
+
+  /**
+   * Implements operation oauthScreenToken.
+   *
+   * Makes a personal token from the screen's fields. The answer is the only time it is shown.
+   *
+   * @param object $ctx  Platform context (spec/13).
+   * @param array  $req  body filters { name, resource, access }.
+   * @return array  { message } with the token, or a 422 response.
+   */
+  public function oauthScreenToken($ctx, $req) {
+    $f = is_array($req['body']['filters'] ?? null) ? $req['body']['filters'] : [];
+    $write = ($f['access'] ?? null) === 'write';
+    $r = $this->findResource($ctx, $f['resource'] ?? null);
+    if (!$r) { return ['status' => 422, 'body' => ['error' => 'Choose what the token is for']]; }
+    if ($write && !array_filter($r['scopes'], function ($s) { return !empty($s['write']); })) { return ['status' => 422, 'body' => ['error' => "{$r['title']} only allows reading right now"]]; }
+    $scopes = array_filter($r['scopes'], function ($s) use ($write) { return empty($s['write']) || $write; });
+    $made = $this->oauthPersonalTokenCreate($ctx, ['body' => ['resource' => $r['resource'], 'scope' => implode(' ', array_column($scopes, 'scope')), 'label' => is_scalar($f['name'] ?? null) ? (string) $f['name'] : '']]);
+    return isset($made['status']) ? $made : ['message' => "Copy this token now. It is not shown again: {$made['token']}"];
+  }
+
+  /**
+   * Implements operation oauthScreenApp.
+   *
+   * Adds an app from the screen's fields, so it can ask people for approval without registering itself.
+   *
+   * @param object $ctx  Platform context (spec/13).
+   * @param array  $req  body filters { name, redirect }.
+   * @return array  { message } with the client id, or a 422 response.
+   */
+  public function oauthScreenApp($ctx, $req) {
+    $f = is_array($req['body']['filters'] ?? null) ? $req['body']['filters'] : [];
+    $name = trim(is_scalar($f['name'] ?? null) ? (string) $f['name'] : '');
+    $redirect = trim(is_scalar($f['redirect'] ?? null) ? (string) $f['redirect'] : '');
+    if ($name === '') { return ['status' => 422, 'body' => ['error' => 'Name the app']]; }
+    if (!$this->redirectAllowed($redirect)) { return ['status' => 422, 'body' => ['error' => 'The return address must start with https://, or http://localhost']]; }
+    $client = ['client_id' => 'hax_client_' . bin2hex(random_bytes(8)), 'client_name' => $name, 'redirect_uris' => [$redirect], 'registered' => 'admin', 'created' => $ctx->now()];
+    $clients = $this->read($ctx, 'clients');
+    $clients[] = $client;
+    $ctx->storage->write('clients', $clients);
+    return ['message' => "Added. Its client ID is {$client['client_id']}"];
   }
 
   /**
@@ -114,16 +218,16 @@ class OauthPlugin {
     foreach ($this->resources($ctx) as $r) { foreach ($r['scopes'] as $s) { if (!in_array($s['scope'], $scopes, true)) { $scopes[] = $s['scope']; } } }
     return [
       'issuer' => $issuer,
-      'authorization_endpoint' => $issuer . '/admin/oauth/authorize',
+      'authorization_endpoint' => $api . '/page/oauth-approve',
       'token_endpoint' => $api . '/token',
       'revocation_endpoint' => $api . '/revoke',
-      'registration_endpoint' => ($ctx->settings['dynamicRegistration'] ?? false) === true ? $api . '/register' : null,
       'response_types_supported' => ['code'],
       'grant_types_supported' => ['authorization_code', 'refresh_token'],
       'code_challenge_methods_supported' => ['S256'],
       'token_endpoint_auth_methods_supported' => ['none'],
       'scopes_supported' => $scopes,
-    ];
+    // left out while apps cannot register themselves: a client reads its presence as "yes"
+    ] + (($ctx->settings['dynamicRegistration'] ?? false) === true ? ['registration_endpoint' => $api . '/register'] : []);
   }
 
   /**
@@ -362,9 +466,11 @@ class OauthPlugin {
       }
     }
     if (!$grant) { return $ctx->veto('invalid, expired or revoked token', 401); }
-    $verdict = $ctx->contracts->call('oauth.resource', 'check', ['grant' => $this->pub($grant), 'request' => ['operationId' => $s['operationId'] ?? null, 'method' => $s['method'] ?? null, 'path' => $s['path'] ?? null, 'plugin' => $s['plugin'] ?? null]], ['plugin' => $grant['resourcePlugin']]);
+    $verdict = $ctx->contracts->call('oauth.resource', 'check', ['grant' => $this->pub($grant), 'request' => ['operationId' => $s['operationId'] ?? null, 'method' => $s['method'] ?? null, 'path' => $s['path'] ?? null, 'plugin' => $s['plugin'] ?? null, 'site' => $s['site'] ?? null]], ['plugin' => $grant['resourcePlugin']]);
     if (!is_array($verdict) || ($verdict['allow'] ?? null) !== true) { return $ctx->veto((is_array($verdict) && !empty($verdict['message'])) ? $verdict['message'] : 'this token may not call ' . ($s['operationId'] ?? ''), 403); }
     $s['headers'][self::GRANT_HEADER] = json_encode($this->pub($grant), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    // core takes the request from here as this person (spec/06, rest.before.request)
+    $s['user'] = ['id' => $grant['user']];
     return $s;
   }
 }
