@@ -237,3 +237,24 @@
         expect: { status: 200, contains: ["hax_client_"] }
       - call: { operation: oauthScreen }
         expect: { status: 200, contains: ["https://app.example/cb"], notContains: ["hax_pt_"] }
+- id: oauth-bounds
+  title: "what an app or a person may store is bounded"
+  operation: oauthRegister
+  given: "registration on"
+  when: "register with a fragment in the redirect, with six redirects and with a long name; ask for a personal token with a time outside 1 to 365 days"
+  then: "the fragment and the six are refused; the name is cut to 100 characters; the token is refused"
+  parityIgnore: [client_id]
+  run:
+    with: [harness/fixtures/demo-resource]
+    settings: { issuer: "https://cms.example.edu", dynamicRegistration: true }
+    steps:
+      - call: { operation: oauthRegister, credentials: none, body: { redirect_uris: ["https://app.example/cb#frag"] } }
+        expect: { status: 400, body: { error: invalid_redirect_uri } }
+      - call: { operation: oauthRegister, credentials: none, body: { redirect_uris: ["https://a.example/1", "https://a.example/2", "https://a.example/3", "https://a.example/4", "https://a.example/5", "https://a.example/6"] } }
+        expect: { status: 400, body: { error: invalid_redirect_uri } }
+      - call: { operation: oauthRegister, credentials: none, body: { client_name: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", redirect_uris: ["https://app.example/cb"] } }
+        expect: { status: 201, body: { client_name: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }
+      - call: { operation: oauthPersonalTokenCreate, body: { resource: "https://resource.example/api", expiresInDays: 0 } }
+        expect: { status: 400, body: { error: invalid_request } }
+      - call: { operation: oauthPersonalTokenCreate, body: { resource: "https://resource.example/api", expiresInDays: 366 } }
+        expect: { status: 400, body: { error: invalid_request } }

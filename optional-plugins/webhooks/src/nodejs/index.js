@@ -27,7 +27,8 @@ export default {
       for (const u of String(ctx.subject.values.endpoints || "").split("\n").map((x) => x.trim()).filter(Boolean)) {
         let url; try { url = new URL(u); } catch { return ctx.veto(`"${u}" is not a URL`, 422); }
         if (url.protocol !== "https:") return ctx.veto(`${u}: only https URLs`, 422);
-        if (/^(localhost|127\.|10\.|192\.168\.|169\.254\.)/.test(url.hostname) || url.hostname.endsWith(".internal")) return ctx.veto(`${u}: private addresses are not allowed`, 422);
+        // a first check for the person saving; every send is checked again by core's guarded fetch (spec/08)
+        if (/^(localhost$|127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.|\[)/.test(url.hostname) || url.hostname.endsWith(".internal") || url.hostname.endsWith(".local")) return ctx.veto(`${u}: private addresses are not allowed`, 422);
       }
       return ctx.subject;
     },

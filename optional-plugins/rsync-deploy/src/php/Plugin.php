@@ -4,7 +4,7 @@
 // that exec writes into {tmp} for the length of the run and removes afterwards; the key is never logged or returned.
 class RsyncDeployPlugin {
   // Security (arguments): a target never starts with a dash, so rsync cannot read it as an option
-  const TARGET = '/^[A-Za-z0-9_][A-Za-z0-9._-]*@[A-Za-z0-9.-]+:[A-Za-z0-9._~\/-]+$/';
+  const TARGET = '/^[A-Za-z0-9_][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.-]*:[A-Za-z0-9._~\/-]+$/D';
 
   public static function rsyncArgs($settings, $sitePath) {
     $port = (int) ($settings['port'] ?? 0) ?: 22;

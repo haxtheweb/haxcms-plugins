@@ -5,6 +5,11 @@ class CommentsPlugin {
   private function esc($s) { return htmlspecialchars((string) $s, ENT_QUOTES | ENT_HTML5, 'UTF-8'); }
   private function isMod($user) { return is_array($user) && count(array_intersect($user['roles'] ?? [], self::MODERATORS)) > 0; }
   private function all($ctx) { return $ctx->storage->read('comments') ?: []; }
+  // Security (storage): a store is read, changed and written as one step (spec/04, storage.update), so two comments
+  // sent at once are both kept, each with its own id, and the hourly count misses neither
+  private function change($ctx, $id, callable $fn) { $ctx->storage->update($id, function ($stored) use ($fn) { return $fn(is_array($stored) ? array_values($stored) : []); }); }
+  // Security (unpublished): a page that is not published takes no comments and shows none, except to moderators
+  private function hidden($page, $user) { return is_array($page) && is_array($page['metadata'] ?? null) && ($page['metadata']['published'] ?? null) === false && !$this->isMod($user); }
   private function find($list, $id) { foreach ($list as $i => $c) { if ($c['id'] === $id) { return $i; } } return null; }
 
   const HOUR = 3600000;
@@ -28,11 +33,11 @@ class CommentsPlugin {
   }
 
   /** The last number given out and this hour's count of visitors' comments. */
-  private static function metaOf($ctx) {
-    $m = $ctx->storage->read('meta');
+  private static function metaFrom($m) {
     $m = is_array($m) ? $m : [];
     return ['seq' => (int) ($m['seq'] ?? 0), 'windowStart' => (int) ($m['windowStart'] ?? 0), 'count' => (int) ($m['count'] ?? 0)];
   }
+  private static function metaOf($ctx) { return self::metaFrom($ctx->storage->read('meta')); }
 
   /**
    * Implements operation commentsScreen.
@@ -88,13 +93,15 @@ class CommentsPlugin {
     $ids = array_map('strval', is_array($b['ids'] ?? null) ? $b['ids'] : []);
     if (!in_array($do, ['approve', 'delete'], true)) { return ['status' => 422, 'body' => ['error' => 'do is approve or delete']]; }
     $changed = 0;
-    $next = [];
-    foreach ($this->all($ctx) as $c) {
-      if (!in_array($c['id'], $ids, true)) { $next[] = $c; continue; }
-      $changed++;
-      if ($do === 'approve') { $c['status'] = 'approved'; $next[] = $c; }
-    }
-    if ($changed) { $ctx->storage->write('comments', $next); }
+    $this->change($ctx, 'comments', function ($list) use ($ids, $do, &$changed) {
+      $next = [];
+      foreach ($list as $c) {
+        if (!in_array($c['id'], $ids, true)) { $next[] = $c; continue; }
+        $changed++;
+        if ($do === 'approve') { $c['status'] = 'approved'; $next[] = $c; }
+      }
+      return $next;
+    });
     return ['changed' => $changed, 'message' => $changed . ($changed === 1 ? ' comment ' : ' comments ') . ($do === 'delete' ? 'deleted' : 'approved')];
   }
 
@@ -112,10 +119,12 @@ class CommentsPlugin {
   public function commentsList($ctx, $req) {
     if (!$ctx->user && empty($ctx->settings['anonymousRead'])) { return ['status' => 401, 'body' => ['error' => 'sign in to read comments']]; }
     $mod = $this->isMod($ctx->user);
+    if ($this->hidden($ctx->entities->get('page', $req['params']['pageId']), $ctx->user)) { return []; }
     $shown = array_values(array_filter($this->all($ctx), function ($c) use ($ctx, $req, $mod) {
       return $c['pageId'] === $req['params']['pageId'] && ($c['status'] === 'approved' || $mod || ($ctx->user && $c['authorId'] === $ctx->user['id']));
     }));
-    return $ctx->user ? $shown : array_map([self::class, 'publicView'], $shown);
+    // Security (privacy): the account a comment belongs to goes to moderators and to its own author, nobody else
+    return array_map(function ($c) use ($ctx, $mod) { return $mod || ($ctx->user && $c['authorId'] === $ctx->user['id']) ? $c : self::publicView($c); }, $shown);
   }
 
   /**
@@ -134,7 +143,8 @@ class CommentsPlugin {
     $guest = !$ctx->user;
     if ($guest && empty($ctx->settings['guestComments'])) { return ['status' => 401, 'body' => ['error' => 'sign in to comment']]; }
     if (!self::sameSite($ctx, $req)) { return ['status' => 403, 'body' => ['error' => 'Comments can only be sent from this site']]; }
-    if (!$ctx->entities->get('page', $req['params']['pageId'])) { return ['status' => 404, 'body' => ['error' => 'no such page']]; }
+    $page = $ctx->entities->get('page', $req['params']['pageId']);
+    if (!$page || $this->hidden($page, $ctx->user)) { return ['status' => 404, 'body' => ['error' => 'no such page']]; }
     $b = is_array($req['body'] ?? null) ? $req['body'] : [];
     $text = function ($v) { return is_scalar($v) ? (string) $v : ''; };
     $body = trim($text($b['body'] ?? ''));
@@ -144,13 +154,10 @@ class CommentsPlugin {
     // a field people never see was filled in: answered like any other, and not kept
     if ($guest && $text($b['website'] ?? '') !== '') { return ['id' => null, 'status' => 'pending']; }
     $now = (int) $ctx->now();
-    $meta = self::metaOf($ctx);
-    if ($guest) {
-      if ($now - $meta['windowStart'] >= self::HOUR) { $meta['windowStart'] = $now; $meta['count'] = 0; }
-      $cap = (int) ($ctx->settings['maxPerHour'] ?? 0);
-      if ($cap > 0 && $meta['count'] >= $cap) { return ['status' => 429, 'body' => ['error' => 'Too many comments in the last hour. Please try again later.']]; }
-      $meta['count']++;
-    }
+    $cap = (int) ($ctx->settings['maxPerHour'] ?? 0);
+    $tooMany = ['status' => 429, 'body' => ['error' => 'Too many comments in the last hour. Please try again later.']];
+    $seen = self::metaOf($ctx);
+    if ($guest && $cap > 0 && $now - $seen['windowStart'] < self::HOUR && $seen['count'] >= $cap) { return $tooMany; }
     $draft = ['pageId' => $req['params']['pageId'], 'authorId' => $guest ? null : $ctx->user['id'], 'authorName' => $name,
       'body' => $body, 'status' => $guest || (!empty($ctx->settings['moderation']) && !$this->isMod($ctx->user)) ? 'pending' : 'approved'];
     $before = $ctx->hooks->fire('comments.before.create', $draft);
@@ -158,14 +165,26 @@ class CommentsPlugin {
     $s = $before['subject'];
     $list = $this->all($ctx);
     // Security (moderation): an id is never used twice, so approving or deleting one comment can never reach another
-    foreach ($list as $c) { $meta['seq'] = max($meta['seq'], (int) substr((string) $c['id'], 1)); }
-    $meta['seq']++;
-    $ctx->storage->write('meta', $meta);
-    $comment = ['id' => 'c' . $meta['seq'], 'pageId' => $draft['pageId'], 'authorId' => $draft['authorId'], 'authorName' => $draft['authorName'],
+    // the number and the hourly count are taken in one step, so two comments at once get two numbers and both count
+    $seq = 0;
+    $full = false;
+    $ctx->storage->update('meta', function ($stored) use ($guest, $now, $cap, $list, &$seq, &$full) {
+      $meta = self::metaFrom($stored);
+      if ($guest) {
+        if ($now - $meta['windowStart'] >= self::HOUR) { $meta['windowStart'] = $now; $meta['count'] = 0; }
+        if ($cap > 0 && $meta['count'] >= $cap) { $full = true; return $meta; }
+        $meta['count']++;
+      }
+      foreach ($list as $c) { $meta['seq'] = max($meta['seq'], (int) substr((string) $c['id'], 1)); }
+      $meta['seq']++;
+      $seq = $meta['seq'];
+      return $meta;
+    });
+    if ($full) { return $tooMany; }
+    $comment = ['id' => 'c' . $seq, 'pageId' => $draft['pageId'], 'authorId' => $draft['authorId'], 'authorName' => $draft['authorName'],
       'body' => (string) ($s['body'] ?? $draft['body']), 'status' => ($s['status'] ?? '') === 'pending' ? 'pending' : $draft['status'],
       'at' => gmdate('Y-m-d\TH:i:s', intdiv($now, 1000)) . sprintf('.%03dZ', $now % 1000)];
-    $list[] = $comment;
-    $ctx->storage->write('comments', $list);
+    $this->change($ctx, 'comments', function ($stored) use ($comment) { $stored[] = $comment; return $stored; });
     $ctx->hooks->fire('comments.after.create', $comment);
     return $guest ? self::publicView($comment) : $comment;
   }
@@ -185,9 +204,14 @@ class CommentsPlugin {
     $i = $this->find($list, $req['params']['id']);
     if ($i === null) { return ['status' => 404, 'body' => ['error' => 'not found']]; }
     if (!in_array($req['body']['status'] ?? null, ['approved', 'rejected'], true)) { return ['status' => 422, 'body' => ['error' => 'status is approved or rejected']]; }
-    $list[$i]['status'] = $req['body']['status'];
-    $ctx->storage->write('comments', $list);
-    return $list[$i];
+    $id = $list[$i]['id'];
+    $status = $req['body']['status'];
+    $out = null;
+    $this->change($ctx, 'comments', function ($stored) use ($id, $status, &$out) {
+      foreach ($stored as $k => $c) { if ($c['id'] === $id) { $stored[$k]['status'] = $status; $out = $stored[$k]; } }
+      return $stored;
+    });
+    return $out ?? ['status' => 404, 'body' => ['error' => 'not found']];
   }
 
   /**
@@ -205,8 +229,7 @@ class CommentsPlugin {
     if ($i === null) { return ['status' => 404, 'body' => ['error' => 'not found']]; }
     if ($list[$i]['authorId'] !== $ctx->user['id'] && !$this->isMod($ctx->user)) { return ['status' => 403, 'body' => ['error' => 'not your comment']]; }
     $id = $list[$i]['id'];
-    array_splice($list, $i, 1);
-    $ctx->storage->write('comments', $list);
+    $this->change($ctx, 'comments', function ($stored) use ($id) { return array_values(array_filter($stored, function ($c) use ($id) { return $c['id'] !== $id; })); });
     return ['deleted' => $id];
   }
 
@@ -230,12 +253,14 @@ class CommentsPlugin {
    * @return void
    */
   public function pageAfterDelete($ctx) {
-    $list = $this->all($ctx);
-    $keep = array_values(array_filter($list, function ($c) use ($ctx) { return $c['pageId'] !== $ctx->subject['id']; }));
-    if (count($keep) !== count($list)) {
-      $ctx->storage->write('comments', $keep);
-      $ctx->log->info('removed ' . (count($list) - count($keep)) . ' comments with page ' . $ctx->subject['id']);
-    }
+    $gone = 0;
+    $pageId = $ctx->subject['id'];
+    $this->change($ctx, 'comments', function ($list) use ($pageId, &$gone) {
+      $keep = array_values(array_filter($list, function ($c) use ($pageId) { return $c['pageId'] !== $pageId; }));
+      $gone = count($list) - count($keep);
+      return $keep;
+    });
+    if ($gone) { $ctx->log->info('removed ' . $gone . ' comments with page ' . $pageId); }
   }
 
   /**
@@ -305,9 +330,11 @@ class CommentsPlugin {
   public function userAfterErase($ctx) {
     $marked = $ctx->transaction['marks']['commentsPages'] ?? [];
     if (empty($ctx->subject['removed']['comments.comments']) || !$marked) { return; }
-    $pages = array_values(array_unique(array_merge($ctx->storage->read('republish') ?: [], $marked)));
-    sort($pages);
-    $ctx->storage->write('republish', $pages);
+    $this->change($ctx, 'republish', function ($stored) use ($marked) {
+      $pages = array_values(array_unique(array_merge($stored, $marked)));
+      sort($pages);
+      return $pages;
+    });
     $ctx->log->warn('an erased user had comments; republish the listed pages so the published copies drop them');
   }
 }

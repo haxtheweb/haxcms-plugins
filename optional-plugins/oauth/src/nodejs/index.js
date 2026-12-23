@@ -9,13 +9,25 @@ const s256 = (v) => createHash("sha256").update(String(v)).digest("base64").repl
 const rand = (prefix) => `${prefix}${randomBytes(24).toString("hex")}`;
 const fail = (status, error, description) => ({ status, body: { error, error_description: description } });
 const read = async (ctx, id) => (await ctx.storage.read(id)) || [];
+// Security (tokens): a store is read, changed and written as one step (spec/04, storage.update), so two requests at once
+// can neither both spend one code or one refresh token, nor write back a list from before a revocation
+const change = (ctx, id, fn) => ctx.storage.update(id, (stored) => fn(Array.isArray(stored) ? stored : []));
+const newId = (prefix) => `${prefix}${randomBytes(8).toString("hex")}`;
+// what a client that registers itself may store, and how many of them are kept (RFC 7591 registration is anonymous)
+const NAME_MAX = 100;
+const URI_MAX = 2000;
+const URIS_MAX = 5;
+const DYNAMIC_MAX = 200;
+const DAY = 86400000;
+const clean = (v) => String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/ +/g, " ").trim();
 const words = (s) => String(s || "").split(/\s+/).filter(Boolean);
 const issuerOf = (ctx) => String(ctx.settings.issuer || "").replace(/\/+$/, "");
 // what a resource and the grant header may see of a grant (never hashes, never other people's data)
 const pub = (g) => ({ id: g.id, user: g.user, client_id: g.client_id, resource: g.resource, scopes: g.scopes, site: g.site });
 const redirectWith = (uri, params) => uri + (uri.includes("?") ? "&" : "?") + Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== "").map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
-// https anywhere, http only on this machine (native and CLI clients); custom schemes are a later decision
-const redirectAllowed = (u) => typeof u === "string" && (/^https:\/\/[^\s/?#]+/i.test(u) || /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(u));
+// https anywhere, http only on this machine (native and CLI clients); custom schemes are a later decision. Never a
+// fragment (RFC 6749 3.1.2): the code would be added after it, where the app's server never sees it
+const redirectAllowed = (u) => typeof u === "string" && u.length <= URI_MAX && !/[\s#]/.test(u) && (/^https:\/\/[^\s/?#]+/i.test(u) || /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(u));
 
 /** Every active plugin that implements oauth.resource, with what it describes (unconfigured ones are left out). */
 async function resources(ctx) {
@@ -57,21 +69,19 @@ async function issueTokens(ctx, grant) {
   const days = Number(ctx.settings.refreshTokenDays) || 30;
   // tokens past their time are dropped here, so the file does not grow for ever; a used refresh token stays until then,
   // so using it again is still noticed
-  const tokens = (await read(ctx, "tokens")).filter((t) => !t.expires || t.expires > ctx.now());
-  tokens.push({ id: `tok-${randomBytes(4).toString("hex")}`, hash: hash(access), kind: "access", grant: grant.id, expires: ctx.now() + minutes * 60000, revoked: false });
-  tokens.push({ id: `tok-${randomBytes(4).toString("hex")}`, hash: hash(refresh), kind: "refresh", grant: grant.id, expires: ctx.now() + days * 86400000, revoked: false });
-  await ctx.storage.write("tokens", tokens);
+  const now = ctx.now();
+  await change(ctx, "tokens", (tokens) => [
+    ...tokens.filter((t) => !t.expires || t.expires > now),
+    { id: newId("tok-"), hash: hash(access), kind: "access", grant: grant.id, expires: now + minutes * 60000, revoked: false },
+    { id: newId("tok-"), hash: hash(refresh), kind: "refresh", grant: grant.id, expires: now + days * DAY, revoked: false },
+  ]);
   return { status: 200, headers: { "cache-control": "no-store" }, body: { access_token: access, token_type: "Bearer", expires_in: minutes * 60, refresh_token: refresh, scope: grant.scopes.join(" ") } };
 }
 
 /** Revoke a grant and every token issued under it. */
 async function revokeGrant(ctx, grantId) {
-  const grants = await read(ctx, "grants");
-  for (const g of grants) if (g.id === grantId) g.revoked = true;
-  await ctx.storage.write("grants", grants);
-  const tokens = await read(ctx, "tokens");
-  for (const t of tokens) if (t.grant === grantId) t.revoked = true;
-  await ctx.storage.write("tokens", tokens);
+  await change(ctx, "grants", (grants) => grants.map((g) => (g.id === grantId ? { ...g, revoked: true } : g)));
+  await change(ctx, "tokens", (tokens) => tokens.map((t) => (t.grant === grantId ? { ...t, revoked: true } : t)));
 }
 
 const plugin = {
@@ -159,12 +169,12 @@ const plugin = {
      */
     async oauthScreenApp(ctx, req) {
       const f = (req.body || {}).filters || {};
-      const name = String(f.name || "").trim();
+      const name = clean(f.name).slice(0, NAME_MAX);
       const redirect = String(f.redirect || "").trim();
       if (!name) return { status: 422, body: { error: "Name the app" } };
       if (!redirectAllowed(redirect)) return { status: 422, body: { error: "The return address must start with https://, or http://localhost" } };
       const client = { client_id: `hax_client_${randomBytes(8).toString("hex")}`, client_name: name, redirect_uris: [redirect], registered: "admin", created: ctx.now() };
-      await ctx.storage.write("clients", [...(await read(ctx, "clients")), client]);
+      await change(ctx, "clients", (clients) => [...clients, client]);
       return { message: `Added. Its client ID is ${client.client_id}` };
     },
     /**
@@ -225,12 +235,11 @@ const plugin = {
       const r = await checkRequest(ctx, b);
       if (r.status) return r;
       if (b.approve !== true) return { redirect: redirectWith(b.redirect_uri, { error: "access_denied", state: b.state }) };
-      const grant = { id: `grant-${randomBytes(4).toString("hex")}`, user: ctx.user ? ctx.user.id : null, client_id: r.client.client_id, client_name: r.client.client_name, resource: r.resource.resource, resourcePlugin: r.resource.plugin, scopes: r.scopes, site: b.site || null, created: ctx.now(), revoked: false };
-      await ctx.storage.write("grants", [...(await read(ctx, "grants")), grant]);
+      const now = ctx.now();
+      const grant = { id: newId("grant-"), user: ctx.user ? ctx.user.id : null, client_id: r.client.client_id, client_name: r.client.client_name, resource: r.resource.resource, resourcePlugin: r.resource.plugin, scopes: r.scopes, site: b.site || null, created: now, revoked: false };
+      await change(ctx, "grants", (grants) => [...grants, grant]);
       const code = rand("hax_ac_");
-      const codes = (await read(ctx, "codes")).filter((c) => c.expires > ctx.now());
-      codes.push({ hash: hash(code), grant: grant.id, client_id: grant.client_id, redirect_uri: b.redirect_uri, challenge: b.code_challenge, expires: ctx.now() + 60000 });
-      await ctx.storage.write("codes", codes);
+      await change(ctx, "codes", (codes) => [...codes.filter((c) => c.expires > now), { hash: hash(code), grant: grant.id, client_id: grant.client_id, redirect_uri: b.redirect_uri, challenge: b.code_challenge, expires: now + 60000 }]);
       return { redirect: redirectWith(b.redirect_uri, { code, state: b.state }) };
     },
     /**
@@ -246,10 +255,16 @@ const plugin = {
       const b = req.body || {};
       const grants = await read(ctx, "grants");
       if (b.grant_type === "authorization_code") {
-        const codes = await read(ctx, "codes");
-        const c = codes.find((x) => x.hash === hash(b.code));
-        if (!c || c.expires < ctx.now()) return fail(400, "invalid_grant", "unknown or expired code");
-        await ctx.storage.write("codes", codes.filter((x) => x !== c)); // single use, even when the rest fails
+        const now = ctx.now();
+        let c = null;
+        // single use, even when the rest fails: the code is taken out in the step that finds it
+        await change(ctx, "codes", (codes) => {
+          const found = codes.find((x) => x.hash === hash(b.code));
+          if (!found || found.expires < now) return codes;
+          c = found;
+          return codes.filter((x) => x !== found);
+        });
+        if (!c) return fail(400, "invalid_grant", "unknown or expired code");
         if (c.client_id !== b.client_id || c.redirect_uri !== b.redirect_uri) return fail(400, "invalid_grant", "client_id or redirect_uri does not match the code");
         if (s256(b.code_verifier) !== c.challenge) return fail(400, "invalid_grant", "code_verifier does not match the code_challenge");
         const grant = grants.find((g) => g.id === c.grant && !g.revoked);
@@ -258,18 +273,26 @@ const plugin = {
         return issueTokens(ctx, grant);
       }
       if (b.grant_type === "refresh_token") {
-        const tokens = await read(ctx, "tokens");
-        const t = tokens.find((x) => x.kind === "refresh" && x.hash === hash(b.refresh_token));
-        if (!t) return fail(400, "invalid_grant", "unknown refresh token");
-        if (t.revoked) {
-          await revokeGrant(ctx, t.grant); // reuse of a rotated refresh token: assume it leaked
+        const now = ctx.now();
+        let answer = fail(400, "invalid_grant", "unknown refresh token");
+        let reused = null;
+        let grant = null;
+        // the token is marked used in the step that finds it unused, so of two requests with one token only one is served
+        await change(ctx, "tokens", (tokens) => {
+          const t = tokens.find((x) => x.kind === "refresh" && x.hash === hash(b.refresh_token));
+          if (!t) return tokens;
+          if (t.revoked) { reused = t.grant; return tokens; }
+          const g = grants.find((x) => x.id === t.grant && !x.revoked);
+          if (!g || t.expires < now) { answer = fail(400, "invalid_grant", "expired or revoked"); return tokens; }
+          if (b.client_id && b.client_id !== g.client_id) { answer = fail(400, "invalid_grant", "client_id does not match"); return tokens; }
+          grant = g;
+          return tokens.map((x) => (x === t ? { ...x, revoked: true } : x));
+        });
+        if (reused) {
+          await revokeGrant(ctx, reused); // reuse of a rotated refresh token: assume it leaked
           return fail(400, "invalid_grant", "refresh token already used; the approval has been revoked");
         }
-        const grant = grants.find((g) => g.id === t.grant && !g.revoked);
-        if (!grant || t.expires < ctx.now()) return fail(400, "invalid_grant", "expired or revoked");
-        if (b.client_id && b.client_id !== grant.client_id) return fail(400, "invalid_grant", "client_id does not match");
-        t.revoked = true;
-        await ctx.storage.write("tokens", tokens);
+        if (!grant) return answer;
         return issueTokens(ctx, grant);
       }
       return fail(400, "unsupported_grant_type", "grant_type must be authorization_code or refresh_token");
@@ -287,9 +310,21 @@ const plugin = {
       if (ctx.settings.dynamicRegistration !== true) return fail(403, "access_denied", "dynamic client registration is turned off on this server");
       const b = req.body || {};
       const uris = Array.isArray(b.redirect_uris) ? b.redirect_uris : [];
-      if (!uris.length || !uris.every(redirectAllowed)) return fail(400, "invalid_redirect_uri", "redirect_uris must be https, or http on localhost");
-      const client = { client_id: `hax_client_${randomBytes(8).toString("hex")}`, client_name: String(b.client_name || "Unnamed app"), redirect_uris: uris, registered: "dynamic", created: ctx.now() };
-      await ctx.storage.write("clients", [...(await read(ctx, "clients")), client]);
+      if (!uris.length || uris.length > URIS_MAX || !uris.every(redirectAllowed)) return fail(400, "invalid_redirect_uri", `redirect_uris must be 1 to ${URIS_MAX} addresses that are https, or http on localhost, with no fragment`);
+      const now = ctx.now();
+      const client = { client_id: `hax_client_${randomBytes(8).toString("hex")}`, client_name: clean(b.client_name).slice(0, NAME_MAX) || "Unnamed app", redirect_uris: uris, registered: "dynamic", created: now };
+      // Security (registration): anyone may call this, so the list is bounded. A self-registered app nobody approved
+      // within a day makes room first; with no room left the answer is 429 and nothing is stored
+      const approved = new Set((await read(ctx, "grants")).filter((g) => !g.revoked).map((g) => g.client_id));
+      let full = false;
+      await change(ctx, "clients", (clients) => {
+        const dynamic = clients.filter((c) => c.registered === "dynamic");
+        if (dynamic.length < DYNAMIC_MAX) return [...clients, client];
+        const kept = clients.filter((c) => c.registered !== "dynamic" || approved.has(c.client_id) || now - (Number(c.created) || 0) < DAY);
+        if (kept.filter((c) => c.registered === "dynamic").length >= DYNAMIC_MAX) { full = true; return clients; }
+        return [...kept, client];
+      });
+      if (full) return fail(429, "temporarily_unavailable", "too many apps have registered; try again later");
       return { status: 201, body: { client_id: client.client_id, client_name: client.client_name, redirect_uris: uris, token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] } };
     },
     /**
@@ -302,12 +337,14 @@ const plugin = {
      * @returns {Promise<object>}  {}.
      */
     async oauthRevoke(ctx, req) {
-      const tokens = await read(ctx, "tokens");
-      const t = tokens.find((x) => x.hash === hash((req.body || {}).token));
-      if (t && t.kind === "access") {
-        t.revoked = true;
-        await ctx.storage.write("tokens", tokens);
-      } else if (t) await revokeGrant(ctx, t.grant);
+      let whole = null;
+      await change(ctx, "tokens", (tokens) => {
+        const t = tokens.find((x) => x.hash === hash((req.body || {}).token));
+        if (!t) return tokens;
+        if (t.kind !== "access") { whole = t.grant; return tokens; }
+        return tokens.map((x) => (x === t ? { ...x, revoked: true } : x));
+      });
+      if (whole) await revokeGrant(ctx, whole);
       return {};
     },
     /**
@@ -353,11 +390,14 @@ const plugin = {
       if (!resource) return fail(400, "invalid_target", "resource is not something this server issues tokens for");
       const scopes = pickScopes(resource, b.scope);
       if (!scopes) return fail(400, "invalid_scope", `scope must be from: ${resource.scopes.map((s) => s.scope).join(" ")}`);
-      const grant = { id: `grant-${randomBytes(4).toString("hex")}`, user: ctx.user ? ctx.user.id : null, client_id: "personal", client_name: String(b.label || "Personal token"), resource: resource.resource, resourcePlugin: resource.plugin, scopes, site: b.site || null, created: ctx.now(), revoked: false };
-      await ctx.storage.write("grants", [...(await read(ctx, "grants")), grant]);
+      const days = b.expiresInDays === undefined || b.expiresInDays === null ? null : b.expiresInDays;
+      if (days !== null && !(Number.isInteger(days) && days >= 1 && days <= 365)) return fail(400, "invalid_request", "expiresInDays is a whole number from 1 to 365");
+      const now = ctx.now();
+      const grant = { id: newId("grant-"), user: ctx.user ? ctx.user.id : null, client_id: "personal", client_name: clean(b.label).slice(0, NAME_MAX) || "Personal token", resource: resource.resource, resourcePlugin: resource.plugin, scopes, site: b.site || null, created: now, revoked: false };
+      await change(ctx, "grants", (grants) => [...grants, grant]);
       const token = rand("hax_pt_");
-      const expires = b.expiresInDays ? ctx.now() + b.expiresInDays * 86400000 : null;
-      await ctx.storage.write("tokens", [...(await read(ctx, "tokens")), { id: `tok-${randomBytes(4).toString("hex")}`, hash: hash(token), kind: "personal", grant: grant.id, expires, revoked: false }]);
+      const expires = days === null ? null : now + days * DAY;
+      await change(ctx, "tokens", (tokens) => [...tokens, { id: newId("tok-"), hash: hash(token), kind: "personal", grant: grant.id, expires, revoked: false }]);
       return { id: grant.id, token, scope: scopes.join(" "), resource: resource.resource, expires };
     },
     /**

@@ -24,8 +24,13 @@ class McpPlugin {
   const SYSTEM_WRITES = '#^(sites(/.*)?|archived-sites/.*|site/import/.*|actions/.*|jobs/[^/]+/cancel)$#D';
 
   /** Whether a core route is one MCP offers. Compared in lower case: a backend may match routes in any case. */
+  // what a token approved for one site may read on the system API, besides that site's own entry
+  const SITE_BOUND_READS = '#^(session|session/user|session/connection-settings)$#D';
   private static function offered($path, $write) {
     $p = rtrim(strtolower((string) $path), '/');
+    // Security (routes): an address is one API's or the other's. One that names both could be read here as a site
+    // route and served as a system route, so it is offered as neither
+    if (preg_match_all('#/(?:system|x)/api(?=/|$)#D', $p) !== 1) { return false; }
     if (preg_match('#^/x/api(/|$)#', $p)) { return !preg_match('#^/x/api/v1/plugins/#', $p) || (!$write && preg_match('#/plugins/(contributions|openapi\.(json|yaml))$#D', $p) === 1); }
     return preg_match('#^/system/api(?:/v1)?(?:/(.*))?$#D', $p, $m) === 1 && preg_match($write ? self::SYSTEM_WRITES : self::SYSTEM_READS, $m[1] ?? '') === 1;
   }
@@ -67,12 +72,25 @@ class McpPlugin {
       foreach ($ctx->plugins->operations([]) as $o) { if ($o['operationId'] === ($r['operationId'] ?? null)) { $op = $o; } }
       if (!$op || empty($op['mcp'])) { return ['allow' => false, 'message' => (($r['operationId'] ?? '') ?: 'this') . ' is not offered to MCP']; }
     } elseif (!self::offered($r['path'] ?? '', $this->isWrite($r['method'] ?? null))) { return ['allow' => false, 'message' => 'this is not offered to MCP']; }
-    $site = $ctx->site;
-    // the site the request is for; the site in context stands for it when the request does not say
-    $asked = $r['site'] ?? null;
-    $known = $site ? [$site['name'] ?? null, $site['id'] ?? null] : [];
-    $here = array_merge([$asked], !$asked || in_array($asked, $known, true) ? $known : []);
-    if (!empty($g['site']) && ($site || !empty($r['site']) || $this->isWrite($r['method'] ?? null)) && !in_array($g['site'], $here, true)) { return ['allow' => false, 'message' => 'this MCP token is for the site ' . $g['site']]; }
+    // Security (site-bound tokens): a token approved for one site reaches that site and nothing else. On the system
+    // API it reads its own session and its own site's entry and never writes. On a site's API the site has to be
+    // known and be its own: a request that names no site is refused, never guessed
+    if (!empty($g['site'])) {
+      $refuse = ['allow' => false, 'message' => 'this MCP token is for the site ' . $g['site']];
+      $want = strtolower((string) $g['site']);
+      if (preg_match('#^/system/api(?:/v1)?(?:/(.*))?$#D', rtrim(strtolower((string) ($r['path'] ?? '')), '/'), $m) === 1) {
+        $route = $m[1] ?? '';
+        if ($this->isWrite($r['method'] ?? null) || !(preg_match(self::SITE_BOUND_READS, $route) === 1 || $route === "sites/$want" || strpos($route, "sites/$want/") === 0)) { return $refuse; }
+      } else {
+        $site = $ctx->site;
+        // the site the request is for; the site in context stands for it when the request does not say
+        $asked = $r['site'] ?? null;
+        $known = $site ? [$site['name'] ?? null, $site['id'] ?? null] : [];
+        $here = array_merge([$asked], !$asked || in_array($asked, $known, true) ? $known : []);
+        $here = array_map(fn($x) => strtolower((string) $x), array_filter($here, fn($x) => $x !== null && $x !== ''));
+        if (!in_array($want, $here, true)) { return $refuse; }
+      }
+    }
     return ['allow' => true];
   }
 

@@ -83,6 +83,10 @@ const maxLength = (settings) => Math.min(5000, Math.max(1, int(settings.commentM
 const isoOf = (ms) => new Date(ms).toISOString();
 const seqOf = (item) => int(String(item.id).slice(1), 0);
 
+// Security (storage): the inbox is read, changed and written as one step (spec/04, storage.update), so two responses
+// sent at once are both kept, each with its own id, and the hourly count misses neither
+const changeFeedback = (ctx, fn) => ctx.storage.update("feedback", (stored) => fn(Array.isArray(stored) ? stored : []));
+
 async function allFeedback(ctx) {
   const list = await ctx.storage.read("feedback");
   return Array.isArray(list) ? list : [];
@@ -200,7 +204,8 @@ const plugin = {
       if (typeof b.helpful !== "boolean") return bad(422, "helpful must be true or false");
       if (typeof b.pageId !== "string" || b.pageId === "" || b.pageId.length > 200) return bad(422, "pageId must name a page");
       const page = await ctx.entities.get("page", b.pageId);
-      if (!page) return bad(404, "No such page");
+      // Security (unpublished): a page that is not published answers like one that does not exist, except to editors
+      if (!page || (isObj(page.metadata) && page.metadata.published === false && !isEditor(ctx.user))) return bad(404, "No such page");
       const reasons = reasonsOf(s);
       const given = b.reasons === undefined || b.reasons === null ? [] : b.reasons;
       if (!Array.isArray(given) || given.length > 12) return bad(422, "reasons must be a short list");
@@ -216,11 +221,11 @@ const plugin = {
       if (chars(comment) > max) return bad(422, `A comment can be up to ${max} characters`);
       // flood guard: a count per hour for the whole site, with nothing recorded about who sent what
       const now = ctx.now();
-      const stored = await ctx.storage.read("meta");
-      const meta = { seq: int(isObj(stored) ? stored.seq : 0, 0), windowStart: int(isObj(stored) ? stored.windowStart : 0, 0), count: int(isObj(stored) ? stored.count : 0, 0) };
-      if (now - meta.windowStart >= HOUR) { meta.windowStart = now; meta.count = 0; }
+      const metaFrom = (stored) => ({ seq: int(isObj(stored) ? stored.seq : 0, 0), windowStart: int(isObj(stored) ? stored.windowStart : 0, 0), count: int(isObj(stored) ? stored.count : 0, 0) });
       const cap = int(s.maxPerHour, 0);
-      if (cap > 0 && meta.count >= cap) return bad(429, "Too much feedback was sent in the last hour. Please try again later.");
+      const tooMuch = bad(429, "Too much feedback was sent in the last hour. Please try again later.");
+      const seen = metaFrom(await ctx.storage.read("meta"));
+      if (cap > 0 && now - seen.windowStart < HOUR && seen.count >= cap) return tooMuch;
       const pageTitle = typeof page.title === "string" && page.title !== "" ? page.title : b.pageId;
       const draft = { pageId: b.pageId, pageTitle, helpful: b.helpful, reasons: b.helpful ? [] : picked, comment };
       // other plugins may refuse it or change the comment (a spam filter, a redactor)
@@ -230,18 +235,25 @@ const plugin = {
         const changed = cleanText(before.subject.comment);
         if (chars(changed) <= max) comment = changed;
       }
-      meta.seq += 1;
-      meta.count += 1;
-      await ctx.storage.write("meta", meta);
-      const item = { id: `f${meta.seq}`, pageId: draft.pageId, pageTitle, helpful: draft.helpful, reasons: draft.reasons, comment, at: isoOf(now), ts: now, handled: false };
+      // the number and the hourly count are taken in one step, so two responses at once get two numbers and both count
+      let seq = 0;
+      await ctx.storage.update("meta", (stored) => {
+        const meta = metaFrom(stored);
+        if (now - meta.windowStart >= HOUR) { meta.windowStart = now; meta.count = 0; }
+        if (cap > 0 && meta.count >= cap) return meta;
+        meta.seq += 1;
+        meta.count += 1;
+        seq = meta.seq;
+        return meta;
+      });
+      if (seq === 0) return tooMuch;
+      const item = { id: `f${seq}`, pageId: draft.pageId, pageTitle, helpful: draft.helpful, reasons: draft.reasons, comment, at: isoOf(now), ts: now, handled: false };
       if (s.anonymous === false && ctx.user) {
         item.userId = ctx.user.id;
         item.userName = ctx.user.displayName || ctx.user.name;
       }
       if (s.inbox !== false) {
-        const list = fresh(await allFeedback(ctx), s, now);
-        list.push(item);
-        await ctx.storage.write("feedback", list);
+        await changeFeedback(ctx, (list) => [...fresh(list, s, now), item]);
       }
       const summary = { id: item.id, pageId: item.pageId, pageTitle, pageUrl: pageUrl(ctx, page), helpful: item.helpful, reasons: item.reasons.map((id) => ({ id, label: labelOf(reasons, id) })), comment, at: item.at, notifyRoles: rolesOf(s) };
       if (matchesNotify(s, item)) {
@@ -338,10 +350,11 @@ const plugin = {
       const b = isObj(req.body) ? req.body : {};
       if (b.do !== "handle" && b.do !== "delete") return bad(422, "do is handle or delete");
       const ids = (Array.isArray(b.ids) ? b.ids : []).map(String);
-      const list = await allFeedback(ctx);
-      const changed = list.filter((x) => ids.includes(x.id)).length;
-      const next = b.do === "delete" ? list.filter((x) => !ids.includes(x.id)) : list.map((x) => (ids.includes(x.id) ? { ...x, handled: true } : x));
-      if (changed) await ctx.storage.write("feedback", next);
+      let changed = 0;
+      await changeFeedback(ctx, (list) => {
+        changed = list.filter((x) => ids.includes(x.id)).length;
+        return b.do === "delete" ? list.filter((x) => !ids.includes(x.id)) : list.map((x) => (ids.includes(x.id) ? { ...x, handled: true } : x));
+      });
       return { changed, message: `${changed} ${b.do === "delete" ? "deleted" : "marked as handled"}` };
     },
     /**
@@ -356,11 +369,9 @@ const plugin = {
     async pageFeedbackHandle(ctx, req) {
       if (!isEditor(ctx.user)) return bad(403, "Only site editors can change feedback");
       if (!isObj(req.body) || typeof req.body.handled !== "boolean") return bad(422, "handled must be true or false");
-      const list = await allFeedback(ctx);
-      const item = list.find((x) => x.id === req.params.id);
+      let item = null;
+      await changeFeedback(ctx, (list) => list.map((x) => (x.id === req.params.id ? (item = { ...x, handled: req.body.handled }) : x)));
       if (!item) return bad(404, "Not found");
-      item.handled = req.body.handled;
-      await ctx.storage.write("feedback", list);
       return { id: item.id, handled: item.handled };
     },
     /**
@@ -374,10 +385,12 @@ const plugin = {
      */
     async pageFeedbackDelete(ctx, req) {
       if (!isEditor(ctx.user)) return bad(403, "Only site editors can delete feedback");
-      const list = await allFeedback(ctx);
-      const item = list.find((x) => x.id === req.params.id);
+      let item = null;
+      await changeFeedback(ctx, (list) => {
+        item = list.find((x) => x.id === req.params.id) || null;
+        return item ? list.filter((x) => x.id !== item.id) : list;
+      });
       if (!item) return bad(404, "Not found");
-      await ctx.storage.write("feedback", list.filter((x) => x.id !== item.id));
       return { deleted: item.id };
     },
     /**
@@ -394,7 +407,8 @@ const plugin = {
       const reasons = reasonsOf(ctx.settings);
       const list = await allFeedback(ctx);
       const order = [];
-      const pages = {};
+      // keyed by page id, which a request names: never a plain object, whose own keys a name could shadow
+      const pages = Object.create(null);
       let yes = 0;
       let open = 0;
       for (const x of list) {
@@ -517,12 +531,13 @@ const plugin = {
      * @returns {Promise<undefined>}
      */
     "page.after.delete": async (ctx) => {
-      const list = await allFeedback(ctx);
-      const keep = list.filter((x) => x.pageId !== ctx.subject.id);
-      if (keep.length !== list.length) {
-        await ctx.storage.write("feedback", keep);
-        ctx.log.info(`removed ${list.length - keep.length} feedback responses with page ${ctx.subject.id}`);
-      }
+      let gone = 0;
+      await changeFeedback(ctx, (list) => {
+        const keep = list.filter((x) => x.pageId !== ctx.subject.id);
+        gone = list.length - keep.length;
+        return keep;
+      });
+      if (gone) ctx.log.info(`removed ${gone} feedback responses with page ${ctx.subject.id}`);
     },
   },
   /**
@@ -534,10 +549,13 @@ const plugin = {
    * @returns {Promise<object>}  { removed } with the number of responses deleted.
    */
   async prune(ctx) {
-    const list = await allFeedback(ctx);
-    const keep = fresh(list, ctx.settings, ctx.now());
-    if (keep.length !== list.length) await ctx.storage.write("feedback", keep);
-    return { removed: list.length - keep.length };
+    let removed = 0;
+    await changeFeedback(ctx, (list) => {
+      const keep = fresh(list, ctx.settings, ctx.now());
+      removed = list.length - keep.length;
+      return keep;
+    });
+    return { removed };
   },
 };
 

@@ -214,11 +214,25 @@ class QuickPollPlugin {
   private static function percent($n, $total) { return $total > 0 ? intdiv($n * 200 + $total, 2 * $total) : 0; }
 
   /** The page and poll a request names, or a response explaining why not. */
+  // Security (storage): votes are read, changed and written as one step (spec/04, storage.update), so two votes sent at
+  // once are both counted and the hourly count misses neither
+  private static function removeBallots($ctx, callable $gone) {
+    $cleared = 0;
+    $ctx->storage->update('ballots', function ($stored) use ($gone, &$cleared) {
+      $list = is_array($stored) ? array_values($stored) : [];
+      $keep = array_values(array_filter($list, function ($x) use ($gone) { return !$gone($x); }));
+      $cleared = count($list) - count($keep);
+      return $keep;
+    });
+    return $cleared;
+  }
+
   private static function locate($ctx, $pageId, $activity) {
     if (!is_string($pageId) || $pageId === '' || strlen($pageId) > 200) { return ['error' => self::bad(422, 'pageId must name a page')]; }
     if (!is_string($activity) || $activity === '' || strlen($activity) > 2000) { return ['error' => self::bad(422, 'activityId must name a poll')]; }
     $page = $ctx->entities->get('page', $pageId);
-    if (!$page) { return ['error' => self::bad(404, 'No such page')]; }
+    // Security (unpublished): a page that is not published answers like one that does not exist, except to editors
+    if (!$page || (self::isObj($page['metadata'] ?? null) && ($page['metadata']['published'] ?? null) === false && !self::isEditor($ctx->user))) { return ['error' => self::bad(404, 'No such page')]; }
     $poll = self::findPoll($page, $activity);
     if (!$poll) { return ['error' => self::bad(404, 'That poll is not on this page')]; }
     return ['page' => $page, 'poll' => $poll];
@@ -258,28 +272,41 @@ class QuickPollPlugin {
       if (!is_string($token) || !preg_match(self::VOTER_RE, $token)) { return self::bad(422, 'Send the voter key the poll made'); }
       $voter = 'v:' . substr(hash('sha256', $pageId . "\u{1}" . $poll['key'] . "\u{1}" . $token), 0, 32);
     }
+    $same = function ($x) use ($pageId, $poll, $voter) { return $x['pageId'] === $pageId && $x['poll'] === $poll['key'] && $x['voter'] === $voter; };
+    $find = function ($rows) use ($same) { foreach ($rows as $i => $x) { if ($same($x)) { return $i; } } return null; };
     $list = self::allBallots($ctx);
-    $mine = null;
-    foreach ($list as $i => $x) { if ($x['pageId'] === $pageId && $x['poll'] === $poll['key'] && $x['voter'] === $voter) { $mine = $i; break; } }
+    $mine = $find($list);
     if ($mine !== null && $list[$mine]['choice'] !== $choice && !$poll['allowChange']) { return self::bad(409, 'Your vote is already in'); }
     if ($mine === null || $list[$mine]['choice'] !== $choice) {
       // flood guard: a count per hour for the whole site, with nothing recorded about who sent what
-      $stored = $ctx->storage->read('meta');
-      $meta = ['windowStart' => self::int(self::isObj($stored) ? ($stored['windowStart'] ?? 0) : 0, 0), 'count' => self::int(self::isObj($stored) ? ($stored['count'] ?? 0) : 0, 0)];
-      if ($now - $meta['windowStart'] >= self::HOUR) { $meta['windowStart'] = $now; $meta['count'] = 0; }
       $cap = self::int($s['maxPerHour'] ?? 0, 0);
-      if ($cap > 0 && $meta['count'] >= $cap) { return self::bad(429, 'Too many votes in the last hour. Please try again later.'); }
-      $meta['count'] += 1;
-      $ctx->storage->write('meta', $meta);
-      if ($mine !== null) {
-        $list[$mine]['choice'] = $choice;
-        $list[$mine]['ts'] = $now;
-      } else {
-        $row = ['pageId' => $pageId, 'poll' => $poll['key'], 'voter' => $voter, 'choice' => $choice, 'ts' => $now];
-        if ($ctx->user) { $row['userId'] = $ctx->user['id']; }
-        $list[] = $row;
-      }
-      $ctx->storage->write('ballots', $list);
+      $full = false;
+      $ctx->storage->update('meta', function ($stored) use ($now, $cap, &$full) {
+        $meta = ['windowStart' => self::int(self::isObj($stored) ? ($stored['windowStart'] ?? 0) : 0, 0), 'count' => self::int(self::isObj($stored) ? ($stored['count'] ?? 0) : 0, 0)];
+        if ($now - $meta['windowStart'] >= self::HOUR) { $meta['windowStart'] = $now; $meta['count'] = 0; }
+        if ($cap > 0 && $meta['count'] >= $cap) { $full = true; return $meta; }
+        $meta['count'] += 1;
+        return $meta;
+      });
+      if ($full) { return self::bad(429, 'Too many votes in the last hour. Please try again later.'); }
+      $taken = false;
+      $user = $ctx->user;
+      $ctx->storage->update('ballots', function ($stored) use ($find, $choice, $poll, $now, $pageId, $voter, $user, &$taken, &$list) {
+        $rows = is_array($stored) ? array_values($stored) : [];
+        $at = $find($rows);
+        if ($at !== null && $rows[$at]['choice'] !== $choice && !$poll['allowChange']) { $taken = true; $list = $rows; return $rows; }
+        if ($at !== null) {
+          $rows[$at]['choice'] = $choice;
+          $rows[$at]['ts'] = $now;
+        } else {
+          $row = ['pageId' => $pageId, 'poll' => $poll['key'], 'voter' => $voter, 'choice' => $choice, 'ts' => $now];
+          if ($user) { $row['userId'] = $user['id']; }
+          $rows[] = $row;
+        }
+        $list = $rows;
+        return $rows;
+      });
+      if ($taken) { return self::bad(409, 'Your vote is already in'); }
     }
     if (!self::visible($poll, $ctx->user, $now)) { return ['vote' => $choice, 'counts' => (object) [], 'hidden' => true]; }
     return ['vote' => $choice, 'counts' => self::countsOf($poll, $list, $pageId)];
@@ -402,10 +429,7 @@ class QuickPollPlugin {
   public function quickPollClearChecked($ctx, $req) {
     if (!self::isEditor($ctx->user)) { return self::bad(403, 'Only site editors can clear votes'); }
     $ids = is_array($req['body']['ids'] ?? null) ? array_map('strval', $req['body']['ids']) : [];
-    $list = self::allBallots($ctx);
-    $keep = array_values(array_filter($list, function ($x) use ($ids) { return !in_array($x['pageId'] . '#' . $x['poll'], $ids, true); }));
-    $cleared = count($list) - count($keep);
-    if ($cleared > 0) { $ctx->storage->write('ballots', $keep); }
+    $cleared = self::removeBallots($ctx, function ($x) use ($ids) { return in_array($x['pageId'] . '#' . $x['poll'], $ids, true); });
     return ['cleared' => $cleared, 'message' => "Cleared $cleared " . ($cleared === 1 ? 'vote' : 'votes')];
   }
 
@@ -426,13 +450,8 @@ class QuickPollPlugin {
     if (!is_string($pageId) || $pageId === '' || strlen($pageId) > 200) { return self::bad(422, 'Open Insights for one page, or send the pageId of the page whose polls to clear'); }
     $one = $b['poll'] ?? null;
     if ($one !== null && (!is_string($one) || $one === '' || strlen($one) > 2000)) { return self::bad(422, 'poll must be a poll key from the list'); }
-    $list = self::allBallots($ctx);
-    $keep = array_values(array_filter($list, function ($x) use ($pageId, $one) { return !($x['pageId'] === $pageId && ($one === null || $x['poll'] === $one)); }));
-    $cleared = count($list) - count($keep);
-    if ($cleared > 0) {
-      $ctx->storage->write('ballots', $keep);
-      $ctx->log->info('cleared ' . $cleared . ' poll votes on page ' . $pageId);
-    }
+    $cleared = self::removeBallots($ctx, function ($x) use ($pageId, $one) { return $x['pageId'] === $pageId && ($one === null || $x['poll'] === $one); });
+    if ($cleared > 0) { $ctx->log->info('cleared ' . $cleared . ' poll votes on page ' . $pageId); }
     return ['cleared' => $cleared];
   }
 
@@ -499,12 +518,8 @@ class QuickPollPlugin {
    * @return void
    */
   public function pageAfterDelete($ctx) {
-    $list = self::allBallots($ctx);
     $id = $ctx->subject['id'] ?? null;
-    $keep = array_values(array_filter($list, function ($x) use ($id) { return $x['pageId'] !== $id; }));
-    if (count($keep) !== count($list)) {
-      $ctx->storage->write('ballots', $keep);
-      $ctx->log->info('removed ' . (count($list) - count($keep)) . ' poll votes with page ' . $id);
-    }
+    $gone = self::removeBallots($ctx, function ($x) use ($id) { return $x['pageId'] === $id; });
+    if ($gone) { $ctx->log->info('removed ' . $gone . ' poll votes with page ' . $id); }
   }
 }

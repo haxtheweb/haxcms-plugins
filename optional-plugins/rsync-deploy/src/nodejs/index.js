@@ -1,8 +1,9 @@
 // rsync deploy (Node). Mirrored in src/php/Plugin.php. Runs exactly one command, rsync, through ctx.exec: an argument list (no shell), refused
 // unless the command is in the exec list. The SSH key reaches rsync as a private temp file that ctx.exec writes
 // into {tmp} for the length of the run and removes afterwards; the key itself is never logged or returned.
-// Security (arguments): a target never starts with a dash, so rsync cannot read it as an option
-const TARGET = /^[A-Za-z0-9_][A-Za-z0-9._-]*@[A-Za-z0-9.-]+:[A-Za-z0-9._~/-]+$/;
+// Security (arguments): neither the target nor its host starts with a dash, so neither rsync nor the ssh it starts can
+// read one as an option
+const TARGET = /^[A-Za-z0-9_][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.-]*:[A-Za-z0-9._~/-]+$/;
 
 export function rsyncArgs(settings, sitePath) {
   const ssh = `ssh -p ${Number(settings.port) || 22} -i {tmp}/id -o BatchMode=yes -o StrictHostKeyChecking=accept-new`;
