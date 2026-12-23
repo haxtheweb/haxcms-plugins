@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### A single site sets system settings (0.1.0 draft)
+- Change: spec/03 (Single-site settings). A HAXcms that serves one site has no workbench, so a plugin waiting on a system setting (a media source's API key) could not be given one. Site Settings now saves system settings there, to the system config folder.
+- Upgrade recipe: nothing for a plugin. A backend's settings save, and the `settingsEditable` it reports, allow system settings from a site that is the whole HAXcms, never on a shared or HAXiam deployment, and never when the system config folder is inside the site's folder. A backend that keeps engines loaded reloads them after a system settings save.
+- Fixture: none; each backend tests it in its own suite, since the deployment decides it.
+
 ### A settings form is offered only where it is saved (0.1.0 draft)
 - Change: spec/03, spec/07 7.1a. A site's plugin list offered Configure for a plugin whose settings the system keeps (`log`, the media sources), and saving answered 409. Registry entries gain `settingsEditable`: whether the settings form is saved in the scope asked.
 - Upgrade recipe: nothing for a plugin. A backend adds `settingsEditable` to each registry entry, from the same check its settings save makes. A screen offers the form only when it is true; an entry without the field is treated as before.
