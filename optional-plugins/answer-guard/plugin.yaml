@@ -11,6 +11,7 @@ uuid: 0761d135-7869-4861-a0f3-1228285bfe60
 title: Answer guard
 description: Keeps answer keys out of the page on private course sites, checks answers on the server and flags automated answering for instructors.
 version: 0.1.0
+enableScopes: [site]   # turned on site by site only (spec/03)
 category: assessment
 icon: icons:verified-user
 tags: [integrity, ai, quiz]
