@@ -100,7 +100,9 @@ A backend delivers what plugins add to the front end through the payloads it alr
 
 ### Authoring
 
-Plugins ship plain ES modules resolved through import maps, the same way custom elements work in sites today. A compile/optimize step (hash, minify, asset manifest) runs as part of `hax plugin build` when preparing to ship; there is no required build step during development.
+Plugins ship plain ES modules. A site page has no import map that covers a plugin's files yet, so a bare import (`from "lit"`) in `frontend/dist` does not load on a site: an element with no dependencies works as it is, and one that needs the site's own Lit or HAX modules imports them by address, from `WCGlobalBasePath` or `${__appCDN}build/es6/node_modules/` (`optional-plugins/quick-poll` is the example).
+
+The site's front end draws each page's content itself, on the first view and on every page change, so markup a plugin adds in `render.before.content` or `render.after.content` reaches search engines, readers without JavaScript and static copies, but not the drawn page. To put something on every page, place one element in `render.after.body` and let it act each time a page is drawn (`optional-plugins/page-feedback/frontend/dist/page-watch.js`). A compile/optimize step (hash, minify, asset manifest) runs as part of `hax plugin build` when preparing to ship; there is no required build step during development.
 
 ### 7.3 Core settings that may move into plugins later
 From `coreConfig/siteFields.json` (the site settings form). Not part of this work; recorded so the extension points are designed against real cases.
