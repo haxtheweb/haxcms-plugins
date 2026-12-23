@@ -14,15 +14,20 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
-### A site-only plugin can have a screen (0.1.0 draft)
-- Change: spec/07 (The screen), `scripts/validate.mjs`. Site Settings, Plugins draws the same Configure page as the workbench and calls the site's own operations, but the validator refused any screen that was not system scope, so a plugin with `enableScopes: [site]` could not have one. Its screen is now a site-scope GET that requires `bearerAuth` and `siteTokenHeader`; a system-scope screen is refused there.
-- Upgrade recipe: nothing for a plugin with a system screen. A site-only plugin adds `config/admin.yaml` with `screen.operation` naming a site-scope GET.
-- Fixture: optional-plugins/rsync-deploy (rsync-deploy-005).
+### A settings form is offered only where it is saved (0.1.0 draft)
+- Change: spec/03, spec/07 7.1a. A site's plugin list offered Configure for a plugin whose settings the system keeps (`log`, the media sources), and saving answered 409. Registry entries gain `settingsEditable`: whether the settings form is saved in the scope asked.
+- Upgrade recipe: nothing for a plugin. A backend adds `settingsEditable` to each registry entry, from the same check its settings save makes. A screen offers the form only when it is true; an entry without the field is treated as before.
+- Fixture: none; each backend tests it in its own suite, since the platform's settings routes decide it.
 
 ### Where a plugin can be turned on, and which plugins sites are offered (0.1.0 draft)
 - Change: spec/02, spec/03; `schema/plugin.schema.json` (`enableScopes`), new `schema/site-plugins-allowed.schema.json`. A manifest's `enableScopes` (`[system]`, `[site]` or both, the default) says where it can be turned on; core refuses an enable elsewhere (409, "this plugin is not turned on in this scope") and each screen lists only what fits, so an importer is no longer offered as a site switch. A shared deployment's `sitePlugins` enabled list (`<systemConfig>/settings/sitePlugins.json`, like the enabled themes, skeletons and blocks) decides which plugins site owners are offered; a site enable of one it does not offer answers 409 ("not offered to sites by this deployment"). Registry entries gain `enableScopes` and `offered`. The shipped plugins say where they go: importers and import helpers `[system]`; glossary, remix-button, network-bar, feeds, google-analytics `[site]`; log and the media sources both. The validator refuses everySite without site, and settings scopes that don't fit enableScopes.
 - Upgrade recipe: nothing for a plugin that can be turned on anywhere. One that only makes sense in one scope adds `enableScopes: [system]` or `[site]`; a site-only plugin's `settingsScope` is `site` (or left out), a system-only one's `system`. A backend checks `enableScopes` and the `sitePlugins` list before any hook runs on enable, adds `enableScopes` and `offered` to registry entries, reads `sitePlugins` with the other enabled lists (a list is an allow list, a map works like enabledThemes, no file offers everything) and ignores it in `single-site`. A plugin test that turned a system-only plugin on for a site runs on the system engine (`system: true`).
 - Fixture: conformance/cases/loading.yaml load-129 to load-137 (load-136, load-137 prose); conformance/fixtures/fx-system-only, fx-site-only; tests/fixtures/invalid/enable-scopes-*.yaml.
+
+### A site-only plugin can have a screen (0.1.0 draft)
+- Change: spec/07 (The screen), `scripts/validate.mjs`. Site Settings, Plugins draws the same Configure page as the workbench and calls the site's own operations, but the validator refused any screen that was not system scope, so a plugin with `enableScopes: [site]` could not have one. Its screen is now a site-scope GET that requires `bearerAuth` and `siteTokenHeader`; a system-scope screen is refused there.
+- Upgrade recipe: nothing for a plugin with a system screen. A site-only plugin adds `config/admin.yaml` with `screen.operation` naming a site-scope GET.
+- Fixture: optional-plugins/rsync-deploy (rsync-deploy-005).
 
 ### Plugin entities are kept in the store they declare (0.1.0 draft)
 - Change: spec/04 ("Plugin entity storage"). A plugin entity with `store:` (glossary's `glossaryTerm` in `terms`) was kept in memory only for the request that saved it, in the reference engine and in both backends, so a glossary term was gone on the next request (https://github.com/haxtheweb/issues/issues/3517). Its records now live in that store: one document per store, entity type -> primary key -> record, written whole after every save or delete, and read back when an engine loads. An extending entity without a `store` of its own is kept in its parent's store. Conformance gains a `restart` step: the next request's fresh engine for the same site, which shares only what was stored (a backend without `restart` reloads instead).
