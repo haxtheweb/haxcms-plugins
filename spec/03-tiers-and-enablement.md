@@ -114,6 +114,7 @@ A plugin is enabled for a site when its system record or that site's record says
 | `dependencies`, `dependents` | both directions, so a screen can say why something cannot be turned off |
 | `suggests` | plugin ids from the manifest's `suggests` (works better with these), so a screen can offer them when this one is turned on; never turned on for it |
 | `settingsForm` | whether it declares a settings form with at least one field (spec/07 7.1) |
+| `settingsEditable` | whether that form is saved in this scope: the system saves a `settingsScope` of `system` or `both`, a site `site` or `both`; saving it in the other answers 409, so a screen offers the form only when this is true |
 | `enableOptions` | the enable choices asked when turning it on in this scope (Enable choices, above), without their `scopes`; an empty list asks nothing |
 | `everySite` | the manifest's `everySite`: its work is per site, so the system screen offers to turn it on for every site (Every site, above) |
 | `enableScopes` | the manifest's `enableScopes` (both scopes when it says nothing): where it can be turned on (Where a plugin can be turned on, above) |
