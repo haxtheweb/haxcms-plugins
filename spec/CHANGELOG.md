@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### Rebuild hooks fire for full rebuilds only (0.1.0 draft)
+- Change: spec/06 (How often `rebuild.*` fires). One outline save fired `rebuild.before` and `rebuild.after` three times, because the `llms.txt` step inside core's managed files fired them too. That step no longer does. A save that rebuilds only the managed files fires them once, after it.
+- Upgrade recipe: nothing for a plugin, unless it acted on `reason: llms` during an ordinary save; use `save`. A backend fires the hooks once per full rebuild, and once after any save that rebuilds only managed files.
+- Fixture: none; each backend counts the calls in its own suite.
+
 ### A plugin list says each plugin's category (0.1.0 draft)
 - Change: spec/03 (What is served). Most plugins name no `admin.panel.group`, so a list showed them all under "Other plugins". Each registry entry now carries the manifest's `category`, which every plugin already declares.
 - Upgrade recipe: nothing for a plugin. A backend adds `category` (a string or null) to each registry entry; a screen groups by `admin.panel.group`, then by `category`.
