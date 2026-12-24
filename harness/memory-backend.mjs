@@ -564,6 +564,8 @@ export class MemoryBackend {
       return {
         id: p.id, title: m.title || p.id, description: m.description || null, version: m.version || null, tier: p.tier, kind: m.kind || "plugin",
         status: p.status, reason: p.reason, enabled: on, required: m.required === true,
+        // the manifest's category, for grouping a list
+        category: typeof m.category === "string" ? m.category : null,
         // a helper other plugins depend on (spec/03): a plugin list leaves it out, a confirmation names it
         hidden: m.hidden === true,
         unmet: p.unmet || [], limited: p.status === "refused" ? [] : p.limited || [],
