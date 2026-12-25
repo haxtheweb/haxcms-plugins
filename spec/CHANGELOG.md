@@ -14,6 +14,16 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### Plugins offer WebMCP tools (0.1.0 draft)
+- Change: spec/07 7.3 and 8.3, new `schema/webmcp-tool.schema.json`, `harness/webmcp-tools.mjs`. A plugin declares tools for an agent in the person's browser tab in `registries/webmcp/*.yaml`, each calling one of its own operations (https://github.com/haxtheweb/issues/issues/3515). `comments`, `glossary` and `quick-poll` are the first.
+- Upgrade recipe: nothing for a plugin; to offer a tool, add a declaration. A backend adds `webmcp` to the site contributions response, serves the tier 0 tools at `GET /x/api/v1/plugins/webmcp.json` (none for a private site), and names that address in the page shell when it lists something.
+- Fixture: conformance/fixtures/fx-webmcp; `tests/check-front-end.mjs`.
+
+### The element registry's entries are relative to it (0.1.0 draft)
+- Change: spec/07 8.3. `elements.json` answered absolute URLs built from the editing server's address, wrong on any other host. Entries are now relative to the registry (`./<id>/assets/<file>`), like a static copy's, so there is one format (https://github.com/haxtheweb/issues/issues/3513).
+- Upgrade recipe: nothing for a plugin. A backend returns the engine's `registry` as it is. A reader resolves each entry against the registry's own address; `wc-autoload` already does.
+- Fixture: `tests/check-front-end.mjs`.
+
 ### An app may name its plugin's own route with no trailing part (0.1.0 draft)
 - Change: spec/07 (Appstore). A backend rewrote an app's `connection.url` only when it started `/v1/plugins/<id>/`, but the shipped sources (`youtube`, `vimeo`, `giphy`, `unsplash`, `flickr`, `pokeapi`) write `/v1/plugins/<id>`, so their searches went to an address with no host. Both forms are now the plugin's own route.
 - Upgrade recipe: nothing for a plugin. A backend rewrites an address equal to `/v1/plugins/<id>` the same way as one below it.

@@ -1,0 +1,6 @@
+name: notes_clear
+title: Clear notes
+description: Clears the notes named.
+operation: notesClear
+tier: 2
+destructive: true

@@ -20,7 +20,9 @@ const asset = (file) => `${base}x/api/v1/plugins/example/assets/${file}`;
 ok(fe.autoloader["awesome-explosion"] && fe.autoloader["awesome-explosion"].import === asset("awesome-explosion.js"), "a block is in the autoloader at an absolute URL under the site");
 ok(fe.autoloader["awesome-explosion"].haxProperties && typeof fe.autoloader["awesome-explosion"].haxProperties === "object", "with its haxProperties");
 ok(!fe.autoloader["awesome-counter"], "an injected element is not an insertable block");
-ok(fe.registry["awesome-explosion"] === asset("awesome-explosion.js") && fe.registry["awesome-counter"] === asset("awesome-counter.js"), "the registry lists every element of the plugin");
+const registryUrl = `${base}x/api/v1/plugins/elements.json`;
+ok(fe.registry["awesome-explosion"] === "./example/assets/awesome-explosion.js" && fe.registry["awesome-counter"] === "./example/assets/awesome-counter.js", "the registry lists every element of the plugin, relative to itself");
+ok(new URL(fe.registry["awesome-explosion"], registryUrl).href === asset("awesome-explosion.js"), "which from the registry's address is the plugin's asset");
 const app = fe.apps.find((a) => a.details && a.details.title === "Awesome explosions");
 ok(app && app.connection.protocol === "https" && app.connection.url === "haxcms.example.edu/sites/demo/x/api/v1/plugins/example/appstore", "an app on its own routes points at this site's API");
 ok(app && app.connection.headers["X-HAXCMS-Site-Token"] === "tok", "and carries the site token");
@@ -40,7 +42,7 @@ ok(fe.merlin.some((m) => !m.program && m.option && m.option.eventName === "hax-s
 await backend.disable("example");
 const off = backend.frontEnd(base);
 ok(Object.keys(off.autoloader).length === 0 && off.apps.length === 0 && off.merlin.length === 0, "a disabled plugin adds no blocks, apps or Merlin options");
-ok(off.registry["awesome-explosion"] === asset("awesome-explosion.js"), "but its elements stay in the registry, so placed blocks keep rendering");
+ok(off.registry["awesome-explosion"] === "./example/assets/awesome-explosion.js", "but its elements stay in the registry, so placed blocks keep rendering");
 const sys = new MemoryBackend({ site: null });
 await sys.load([join(root, "conformance", "reference", "example")], { enabled: ["example"], settings: { example: { greeting: "hi" } } });
 const sfe = sys.frontEnd("https://haxcms.example.edu/");
@@ -48,5 +50,23 @@ ok(sfe.merlin.find((m) => m.program && m.program.kind === "module").program.modu
 let threw = false;
 try { backend.frontEnd("javascript:alert(1)"); } catch { threw = true; }
 ok(threw, "a base URL that is not http(s) is refused");
+
+// WebMCP tools (spec/07 7.3): the fixture declares five that can be used and one for every rule that refuses a tool
+const mcp = new MemoryBackend();
+await mcp.load([join(root, "conformance/fixtures/fx-webmcp")], { enabled: ["fx-webmcp"] });
+const tools = mcp.frontEnd(base).webmcp;
+ok(JSON.stringify(tools.map((t) => t.name)) === JSON.stringify(["fx_webmcp_notes", "fx_webmcp_note", "fx_webmcp_mine", "fx_webmcp_edit", "fx_webmcp_delete"]), `only tools within the rules are listed (${tools.map((t) => t.name).join(", ")})`);
+const edit = tools.find((t) => t.name === "fx_webmcp_edit");
+ok(edit.method === "PUT" && edit.url === "x/api/v1/plugins/fx-webmcp/notes/{id}" && edit.tier === 2 && edit.destructive === false, "a tool names the operation's method and its address under the site");
+ok(JSON.stringify(edit.inputs) === '{"path":["id"],"query":[],"body":["text","pinned"]}' && JSON.stringify(edit.inputSchema) === '{"type":"object","properties":{"id":{"type":"string"},"text":{"type":"string"},"pinned":{"type":"boolean"}},"required":["id","text"]}', "its inputs come from the operation's parameters and body");
+ok(tools[0].inputSchema.properties.limit.description === "How many" && !("required" in tools[0].inputSchema), "with the parameter's description");
+ok(tools.find((t) => t.name === "fx_webmcp_delete").destructive === true, "a delete is destructive");
+await mcp.disable("fx-webmcp");
+ok(mcp.frontEnd(base).webmcp.length === 0, "a disabled plugin adds no tools");
+ok(sfe.webmcp.length === 0, "the system engine lists none: a tool works on the site in the tab");
+const contrib = new MemoryBackend();
+const withTools = ["comments", "glossary", "quick-poll"];
+await contrib.load(withTools.map((id) => join(root, "optional-plugins", id)), { enabled: withTools });
+ok(JSON.stringify(contrib.frontEnd(base).webmcp.map((t) => `${t.name}:${t.tier}`).sort()) === JSON.stringify(["comments_on_page:0", "glossary_terms:0", "quick_poll_clear_votes:2", "quick_poll_list:1"]), "the shipped plugins' tools are all within the rules");
 
 if (failed) { console.log(`FAIL front end: ${failed} check(s) failed`); process.exit(1); }
