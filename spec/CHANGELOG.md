@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### An app may name its plugin's own route with no trailing part (0.1.0 draft)
+- Change: spec/07 (Appstore). A backend rewrote an app's `connection.url` only when it started `/v1/plugins/<id>/`, but the shipped sources (`youtube`, `vimeo`, `giphy`, `unsplash`, `flickr`, `pokeapi`) write `/v1/plugins/<id>`, so their searches went to an address with no host. Both forms are now the plugin's own route.
+- Upgrade recipe: nothing for a plugin. A backend rewrites an address equal to `/v1/plugins/<id>` the same way as one below it.
+- Fixture: `tests/check-front-end.mjs` loads every shipped source.
+
 ### Rebuild hooks fire for full rebuilds only (0.1.0 draft)
 - Change: spec/06 (How often `rebuild.*` fires). One outline save fired `rebuild.before` and `rebuild.after` three times, because the `llms.txt` step inside core's managed files fired them too. That step no longer does. A save that rebuilds only the managed files fires them once, after it.
 - Upgrade recipe: nothing for a plugin, unless it acted on `reason: llms` during an ordinary save; use `save`. A backend fires the hooks once per full rebuild, and once after any save that rebuilds only managed files.

@@ -2,6 +2,7 @@
 // autoloader with their haxProperties and an absolute URL under the site; apps pointing at their own routes are
 // rewritten to the site API with the site token; Merlin module programs and admin elements get asset URLs; the
 // element registry keeps a disabled plugin's elements so placed blocks keep rendering. Run by npm test.
+import { existsSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MemoryBackend } from "../harness/memory-backend.mjs";
@@ -23,6 +24,15 @@ ok(fe.registry["awesome-explosion"] === asset("awesome-explosion.js") && fe.regi
 const app = fe.apps.find((a) => a.details && a.details.title === "Awesome explosions");
 ok(app && app.connection.protocol === "https" && app.connection.url === "haxcms.example.edu/sites/demo/x/api/v1/plugins/example/appstore", "an app on its own routes points at this site's API");
 ok(app && app.connection.headers["X-HAXCMS-Site-Token"] === "tok", "and carries the site token");
+// every shipped source that searches through its own plugin's route, written with or without a trailing part
+const shipped = new MemoryBackend();
+const sources = readdirSync(join(root, "optional-plugins")).filter((id) => existsSync(join(root, "optional-plugins", id, "registries", "appstore")));
+await shipped.load(sources.map((id) => join(root, "optional-plugins", id)), { enabled: sources, settings: Object.fromEntries(sources.map((id) => [id, { apiKey: "k" }])) });
+const shippedApps = shipped.frontEnd(base, { siteToken: "tok" }).apps;
+ok(shippedApps.length === sources.length, "every shipped media source adds its app");
+ok(shippedApps.every((a) => !a.connection.url.startsWith("/")), "and none keeps an address with no host");
+const youtube = shippedApps.find((a) => a.details.title === "Youtube");
+ok(youtube && youtube.connection.url === "haxcms.example.edu/sites/demo/x/api/v1/plugins/youtube" && youtube.connection.headers["X-HAXCMS-Site-Token"] === "tok", "an app whose address is its plugin's own route points at this site's API");
 const program = fe.merlin.find((m) => m.program && m.program.kind === "module");
 ok(program && program.plugin === "example" && program.program.module === asset("explode-program.js"), "a Merlin module program is served from the plugin's assets");
 ok(fe.merlin.some((m) => !m.program && m.option && m.option.eventName === "hax-super-daemon-insert-tag"), "a plain Merlin option comes as declared");

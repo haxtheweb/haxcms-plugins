@@ -1402,9 +1402,9 @@ export class MemoryBackend {
       for (const frag of registryFiles(x, "appstore")) {
         for (const app of frag.apps || []) {
           const c = app.connection || {};
-          const own = `/v1/plugins/${x.id}/`;
+          const own = `/v1/plugins/${x.id}`;
           // an app pointing at the plugin's own routes is rewritten to this site's API, like core's Local files app
-          if (typeof c.url === "string" && c.url.startsWith(own)) {
+          if (typeof c.url === "string" && (c.url === own || c.url.startsWith(`${own}/`))) {
             apps.push({ ...app, connection: { ...c, protocol: base.protocol.slice(0, -1), url: `${base.host}${new URL(root).pathname}x/api${c.url}`, headers: { ...(c.headers || {}), ...(siteToken ? { "X-HAXCMS-Site-Token": siteToken } : {}) } } });
           } else apps.push(app);
         }
