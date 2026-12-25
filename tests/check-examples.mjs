@@ -1,6 +1,6 @@
 // Validates conformance/reference/* with the plugin validator and enforces hook coverage in the comprehensive example.
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -30,6 +30,12 @@ for (const h of hooks) {
   check(node.includes(`"${h}"`), `hook ${h} in src/nodejs`);
   check(php.includes(`* Implements hook ${h}.\n`), `hook ${h} in src/php`);
 }
+
+// a WebMCP tool that is fine on the example's public ping, but for the change
+const writeTool = (d, change) => {
+  mkdirSync(join(d, "registries/webmcp"), { recursive: true });
+  writeFileSync(join(d, "registries/webmcp/ping.json"), JSON.stringify({ name: "example_ping", title: "Ping", description: "Pings.", operation: "examplePing", tier: 0, annotations: { readOnlyHint: true, untrustedContentHint: false }, ...change }));
+};
 
 // 3. the validator rejects broken copies of the example
 const broken = [
@@ -73,6 +79,10 @@ const broken = [
   ["site-surface contribution calling a system operation", (d) => writeFileSync(join(d, "config/openapi.yaml"), readFileSync(join(d, "config/openapi.yaml"), "utf8").replace("      operationId: exampleListExplosions\n", "      operationId: exampleListExplosions\n      x-hax-scope: system\n"))],
   ["CLI command calling an unknown operation", (d) => writeFileSync(join(d, "registries/cli/explosions.yaml"), readFileSync(join(d, "registries/cli/explosions.yaml"), "utf8").replace("operation: exampleListExplosions", "operation: exampleNope"))],
   ["Merlin api program calling an unknown operation", (d) => writeFileSync(join(d, "registries/merlin/list-explosions.yaml"), readFileSync(join(d, "registries/merlin/list-explosions.yaml"), "utf8").replace("operation: exampleListExplosions", "operation: exampleNope"))],
+  ["WebMCP tool calling another plugin's operation", (d) => writeTool(d, { operation: "commentsList" })],
+  ["WebMCP tool without the plugin's prefix", (d) => writeTool(d, { name: "ping" })],
+  ["public WebMCP tool on an operation that needs a sign-in", (d) => writeTool(d, { operation: "exampleListExplosions" })],
+  ["WebMCP edit on a read", (d) => writeTool(d, { tier: 2 })],
   ["CLI alias that shadows a core command", (d) => writeFileSync(join(d, "registries/cli/explosions.yaml"), readFileSync(join(d, "registries/cli/explosions.yaml"), "utf8").replace("command: explosions\n", "command: explosions\nalias: site\n"))],
   ["admin screen naming an unknown operation", (d) => writeFileSync(join(d, "config/admin.yaml"), readFileSync(join(d, "config/admin.yaml"), "utf8") + "screen:\n  operation: exampleNope\n")],
   ["admin screen on a POST operation", (d) => writeFileSync(join(d, "config/admin.yaml"), readFileSync(join(d, "config/admin.yaml"), "utf8") + "screen:\n  operation: exampleExplode\n")],

@@ -1,0 +1,7 @@
+name: notes_on_page
+title: Read notes
+description: Notes on one page.
+operation: notesList
+tier: 0
+annotations: { readOnlyHint: true, untrustedContentHint: true }
+module: frontend/dist/tool.js

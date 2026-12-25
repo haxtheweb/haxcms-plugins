@@ -1,0 +1,5 @@
+name: notes_on_page
+description: Notes on one page.
+operation: notesList
+tier: 0
+annotations: { readOnlyHint: true, untrustedContentHint: true }

@@ -5,6 +5,7 @@
 // runs the render pipeline and transactions, and builds the ctx object. Plugin code runs in Node directly, or in
 // PHP through harness/php/bridge.php, so the same cases can run against both runtimes.
 // It is a test double for plugins and for the spec, not a server: no HTTP, no disk writes, no network.
+import { webmcpTool } from "./webmcp-tools.mjs";
 import { readFileSync, existsSync, mkdtempSync, readdirSync, statSync, mkdirSync, writeFileSync, rmSync, realpathSync, openSync, readSync, fstatSync, closeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, dirname, normalize, sep } from "node:path";
@@ -1395,7 +1396,9 @@ export class MemoryBackend {
         } else if (e.role === "admin") admin.push({ plugin: x.id, tag: e.tag, import: fileUrl(x, e.path) });
       }
     }
-    const registry = Object.fromEntries(this.plugins.filter((x) => x.status !== "refused").flatMap((x) => this.elements(x).map((e) => [e.tag, fileUrl(x, e.path)])).sort(([a], [b]) => a.localeCompare(b)));
+    // relative to the registry's own address (.../plugins/elements.json), like a static copy's registry
+    const registryPath = (p, path) => (String(path).startsWith("frontend/dist/") ? "./" + this.assetUrl(p, path).slice("x/api/v1/plugins/".length) : path);
+    const registry = Object.fromEntries(this.plugins.filter((x) => x.status !== "refused").flatMap((x) => this.elements(x).map((e) => [e.tag, registryPath(x, e.path)])).sort(([a], [b]) => a.localeCompare(b)));
     const apps = [];
     const stax = [];
     for (const x of active) {
@@ -1416,7 +1419,20 @@ export class MemoryBackend {
       if (d.program) out.program = d.program.kind === "module" ? { ...d.program, module: fileUrl(x, d.program.module) } : d.program;
       return out;
     }));
-    return { autoloader, registry, apps, stax, merlin, admin };
+    // WebMCP tools work on the site in the tab; one with a problem, or a name already taken, is left out (7.3)
+    const webmcp = [];
+    if (scope === "site") {
+      for (const x of active) {
+        const files = registryFiles(x, "webmcp");
+        if (!files.length || !x.manifest.openapi) continue;
+        const api = readAny(join(x.dir, x.manifest.openapi));
+        for (const d of files) {
+          const tool = webmcpTool(x.id, d, api);
+          if (tool && !webmcp.some((t) => t.name === tool.name)) webmcp.push(tool);
+        }
+      }
+    }
+    return { autoloader, registry, apps, stax, merlin, admin, webmcp };
   }
 
   // ---- rebuild (spec/07 managed files): plugins mark fragment pages, then write their own files ----
