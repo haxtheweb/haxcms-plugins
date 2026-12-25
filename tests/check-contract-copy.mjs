@@ -2,7 +2,7 @@
 // carries is exactly what this package publishes, and --check catches any
 // file that is missing, changed or added.
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -72,6 +72,20 @@ if (!clean) {
     execFileSync(process.execPath, [script, "--pre-release", dest], { stdio: "pipe" });
     r = checkCopy(dest);
     ok(!r.missing.length && !r.changed.length && !r.extra.length && !existsSync(join(dest, "harness", "extra.mjs")), "copying again replaces the folder whole");
+    // a wrong target, such as the backend's own folder, is never emptied
+    for (const [name, extra] of [["other", "keep.txt"], ["checkout", ".git"]]) {
+      const wrong = join(tmp, name);
+      mkdirSync(wrong);
+      writeFileSync(join(wrong, extra), "kept\n");
+      if (extra === ".git") writeFileSync(join(wrong, "CONTRACT.json"), "{}\n");
+      let refused = false;
+      try {
+        execFileSync(process.execPath, [script, "--pre-release", wrong], { stdio: "pipe" });
+      } catch {
+        refused = true;
+      }
+      ok(refused && existsSync(join(wrong, extra)), `a folder that is not a copy is refused and left alone (${extra})`);
+    }
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
