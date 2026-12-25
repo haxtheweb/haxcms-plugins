@@ -36,6 +36,7 @@ const suites = [
   ["theme-registry-entry.schema.json", "registries/themes/valid", true], ["theme-registry-entry.schema.json", "registries/themes/invalid", false],
   ["merlin-declaration.schema.json", "merlin/valid", true], ["merlin-declaration.schema.json", "merlin/invalid", false],
   ["webmcp-tool.schema.json", "webmcp/valid", true], ["webmcp-tool.schema.json", "webmcp/invalid", false],
+  ["element-registry-entry.schema.json", "element-entries/valid", true], ["element-registry-entry.schema.json", "element-entries/invalid", false],
   ["skeleton-choices.schema.json", "skeleton-choices/valid", true], ["skeleton-choices.schema.json", "skeleton-choices/invalid", false],
 ];
 let failures = 0;

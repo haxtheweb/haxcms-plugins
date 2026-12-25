@@ -5,6 +5,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import vm from "node:vm";
 import { MemoryBackend } from "../harness/memory-backend.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -70,5 +71,22 @@ const contrib = new MemoryBackend();
 const withTools = ["comments", "glossary", "quick-poll"];
 await contrib.load(withTools.map((id) => join(root, "optional-plugins", id)), { enabled: withTools });
 ok(JSON.stringify(contrib.frontEnd(base).webmcp.map((t) => `${t.name}:${t.tier}`).sort()) === JSON.stringify(["comments_on_page:0", "glossary_terms:0", "quick_poll_clear_votes:2", "quick_poll_list:1"]), "the shipped plugins' tools are all within the rules");
+
+// What blocks tell learner progress (spec/07 Element roles): the fixture's fx-* are usable, one x-* per rule is not
+const tracking = new MemoryBackend();
+const fx = join(root, "conformance/fixtures/fx-xapi");
+await tracking.load([fx], { enabled: ["fx-xapi"] });
+const vocabulary = tracking.frontEnd(base).xapi;
+ok(JSON.stringify(vocabulary) === JSON.stringify(JSON.parse(readFileSync(join(fx, "xapi.expected.json"), "utf8"))), `the vocabulary is exactly the expected one (${Object.keys(vocabulary).join(", ")})`);
+await tracking.disable("fx-xapi");
+ok(Object.keys(tracking.frontEnd(base).xapi).length === 0, "a disabled plugin's blocks count toward nothing");
+// a shipped block that also says it in its code (static xapiVocabulary, as core's do) says the same thing twice
+const every = readdirSync(join(root, "optional-plugins")).filter((id) => existsSync(join(root, "optional-plugins", id, "registries", "elements")));
+const all = new MemoryBackend();
+await all.load(every.map((id) => join(root, "optional-plugins", id)), { enabled: every });
+const declared = all.frontEnd(base);
+ok(Object.keys(declared.autoloader).every((tag) => declared.xapi[tag]), "every shipped block says what it tracks, or that it tracks nothing");
+const inCode = readFileSync(join(root, "optional-plugins/quick-poll/frontend/dist/quick-poll.js"), "utf8").match(/static get xapiVocabulary\(\) \{\s*return (\{[\s\S]*?\n {4}\});/);
+ok(inCode && JSON.stringify(vm.runInNewContext(`(${inCode[1]})`)) === JSON.stringify(declared.xapi["quick-poll"]), "quick-poll's declaration is its element's own");
 
 if (failed) { console.log(`FAIL front end: ${failed} check(s) failed`); process.exit(1); }
