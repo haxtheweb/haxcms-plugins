@@ -2,7 +2,7 @@
 // autoloader with their haxProperties and an absolute URL under the site; apps pointing at their own routes are
 // rewritten to the site API with the site token; Merlin module programs and admin elements get asset URLs; the
 // element registry keeps a disabled plugin's elements so placed blocks keep rendering. Run by npm test.
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MemoryBackend } from "../harness/memory-backend.mjs";
@@ -61,6 +61,8 @@ ok(edit.method === "PUT" && edit.url === "x/api/v1/plugins/fx-webmcp/notes/{id}"
 ok(JSON.stringify(edit.inputs) === '{"path":["id"],"query":[],"body":["text","pinned"]}' && JSON.stringify(edit.inputSchema) === '{"type":"object","properties":{"id":{"type":"string"},"text":{"type":"string"},"pinned":{"type":"boolean"}},"required":["id","text"]}', "its inputs come from the operation's parameters and body");
 ok(tools[0].inputSchema.properties.limit.description === "How many" && !("required" in tools[0].inputSchema), "with the parameter's description");
 ok(tools.find((t) => t.name === "fx_webmcp_delete").destructive === true, "a delete is destructive");
+// every backend is held to this file (haxcms-php PluginFrontEndTest)
+ok(JSON.stringify(tools) === JSON.stringify(JSON.parse(readFileSync(join(root, "conformance/fixtures/fx-webmcp/tools.expected.json"), "utf8"))), "and they are exactly the expected list");
 await mcp.disable("fx-webmcp");
 ok(mcp.frontEnd(base).webmcp.length === 0, "a disabled plugin adds no tools");
 ok(sfe.webmcp.length === 0, "the system engine lists none: a tool works on the site in the tab");
