@@ -359,3 +359,8 @@ Entry format:
 - Change: new hooks `describe.before` / `describe.after` (spec/06, Describe). Core's schema.org graph says a public site is free to read with a zero-price Offer; `describe.before` lets a plugin add what the site sells (a `Service` or `Product` with its own `Offer`) or change the free-access flag and Offer (a paywall). Core keeps a returned graph only while it is a list of typed nodes and writes it escaped.
 - Upgrade recipe: none for existing plugins. A plugin that added its own schema.org `<script type="application/ld+json">` tag in `render.before.head` to describe products or services moves those nodes into `describe.before`, so the page carries one graph and agents don't read two different answers about price.
 - Fixture: `conformance/cases/hooks.yaml` (describe-001 to describe-004; describe-002, a site behind a login, is prose: the backends' own tests cover it), `conformance/fixtures/fx-describe`.
+
+### A site serves the files its plugins declare (0.1.0 draft)
+- Change: spec/13 (`files.writeManaged`) and spec/03. A backend serves a site's declared `managedFiles` at their path under the site while the plugin is active there, runs `rebuild` when a plugin that writes them is turned on for a site, and removes them when it is turned off. Until now a multi-site haxcms-nodejs served only the file names core knows, so a calendar feed answered 404 there (https://github.com/haxtheweb/issues/issues/3524), and a plugin that was off left its old files being served elsewhere.
+- Upgrade recipe: nothing for a plugin. Do not declare a file core writes, a page (`.html`), or a path under a private or core folder: it is not served or removed.
+- Fixture: haxcms-nodejs `test/unit/plugin-files.test.cjs`, haxcms-php `tests/Unit/PluginFilesTest.php`.
