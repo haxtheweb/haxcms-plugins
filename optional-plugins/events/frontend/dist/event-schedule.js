@@ -93,6 +93,7 @@ export class EventSchedule extends DDDSuper(I18NMixin(LitElement)) {
       nextMonth: "Next month",
       today: "Today",
       more: "{count} more later",
+      then: "Then {dates}",
     };
     this.registerLocalization({ context: this, localesPath: new URL("./locales/", import.meta.url).href });
   }
@@ -145,15 +146,19 @@ export class EventSchedule extends DDDSuper(I18NMixin(LitElement)) {
     return this._dayOf(new Date().toISOString(), (this._data && this._data.timeZone) || "UTC");
   }
 
-  /** this block's events in time order, each with the days it covers */
+  /** this block's events in time order, each time of one that repeats on its own, with the days it covers */
   get _events() {
     const all = (this._data && Array.isArray(this._data.events) ? this._data.events : []).filter((e) => (!this.group || e.group === this.group) && (!this.category || e.category === this.category));
-    return all.map((e) => {
+    const each = all.flatMap((e) => (Array.isArray(e.times) ? e.times.map((t) => ({ ...e, ...t })) : [e]));
+    const placed = each.map((e) => {
       const first = this._dayOf(e.start, e.timeZone);
       // an evening that ends at midnight is not on the next day too
       const end = e.end && !e.allDay ? new Date(Math.max(Date.parse(e.start), Date.parse(e.end) - 1)).toISOString() : e.end || e.start;
       return { ...e, first, last: this._dayOf(end, e.timeZone) };
     });
+    // the first day of an event, then the hour; an all-day one leads its day
+    const key = (e) => `${e.first} ${e.allDay ? "" : e.start}`;
+    return placed.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
   }
 
   _coming(events) {
@@ -556,6 +561,14 @@ export class EventSchedule extends DDDSuper(I18NMixin(LitElement)) {
     </div>`;
   }
 
+  /** the next few dates after this one, for an event that repeats */
+  _renderAfter(e, events) {
+    const after = events.filter((x) => x.uuid === e.uuid && x.first > e.first && x.status !== "cancelled").slice(0, 3);
+    if (!after.length) return nothing;
+    const dates = after.map((x) => this._format(x.first, { month: "short", day: "numeric" }));
+    return html`<p class="muted">${this.t.then.replace("{dates}", () => new Intl.ListFormat(this._lang, { type: "conjunction" }).format(dates))}</p>`;
+  }
+
   _renderBody() {
     if (this._failed) {
       return html`<p role="alert">${this.t.failed}</p>
@@ -566,8 +579,10 @@ export class EventSchedule extends DDDSuper(I18NMixin(LitElement)) {
     const events = this._events;
     if (layout === "month") return this._renderMonth(events);
     if (layout === "event") {
-      const e = this.event ? events.find((x) => x.uuid === this.event) : this._coming(events)[0];
-      return e ? html`<ul>${this._item(e, true)}</ul>` : html`<p>${this.event ? this.t.noEvent : this.t.none}</p>`;
+      const own = this.event ? events.filter((x) => x.uuid === this.event) : this._coming(events);
+      // of one that repeats, the next time; when it is over, the last
+      const e = this._coming(own)[0] || own[own.length - 1];
+      return e ? html`<ul>${this._item(e, true)}</ul>${this._renderAfter(e, events)}` : html`<p>${this.event ? this.t.noEvent : this.t.none}</p>`;
     }
     const coming = this._coming(events);
     const limit = Math.max(1, Math.trunc(Number(this.limit)) || 5);

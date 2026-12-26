@@ -5,8 +5,15 @@ class EventsPlugin {
   const STATUSES = ['scheduled', 'tentative', 'cancelled', 'postponed'];
   const MAX_NODES = 50;
   const KEEP_PAST_DAYS = 365;
+  // how far ahead a repeating event is written out in the files; every change and rebuild moves it on
+  const AHEAD_DAYS = 730;
+  const MAX_DATES = 2000;
+  const WEEK = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
+  const SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const LAST_DAY = 2932896; // 9999-12-31
   const FIELDS = [
-    'event' => ['title', 'start', 'end', 'timeZone', 'status', 'venue', 'category', 'group', 'page', 'description'],
+    'event' => ['title', 'start', 'end', 'timeZone', 'status', 'venue', 'category', 'group', 'page', 'description', 'repeats', 'skip', 'cancelledOn'],
     'venue' => ['name', 'room', 'address', 'mapUrl'],
   ];
   private static function text($v) { return is_string($v) || is_int($v) || is_float($v) ? trim((string) $v) : ''; }
@@ -58,12 +65,198 @@ class EventsPlugin {
   private static function now($ctx) { return intdiv((int) $ctx->now(), 1000); }
   private static function newId($ctx, $kind) { return $kind . '-' . base_convert((string) (int) $ctx->now(), 10, 36) . '-' . bin2hex(random_bytes(6)); }
 
+  // ---- repeating events: kept as an iCalendar rule (RFC 5545), counted in the days of the event's own zone ----
+  private static function floorDiv($a, $b) { return (int) floor($a / $b); }
+  private static function dayNo($date) { return self::floorDiv(self::seconds("{$date}T00:00:00Z"), self::DAY); }
+  private static function dateOf($n) { return gmdate('Y-m-d', $n * self::DAY); }
+  private static function weekday($n) { return ((($n + 3) % 7) + 7) % 7; } // 0 is Monday
+  private static function monthNo($date) { return (int) substr($date, 0, 4) * 12 + (int) substr($date, 5, 2) - 1; }
+  private static function monthStart($m) { return self::dayNo(sprintf('%04d-%02d-01', self::floorDiv($m, 12), $m % 12 + 1)); }
+  /** Which one of its weekday in the month a day is: 1 to 5. */
+  private static function nth($date) { return (int) ceil((int) substr($date, 8) / 7); }
+  /** A kept rule ("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;UNTIL=20270501") in parts. */
+  private static function parts($rule) {
+    $p = [];
+    foreach (explode(';', $rule) as $x) { $kv = explode('=', $x); $p[$kv[0]] = $kv[1] ?? ''; }
+    $u = $p['UNTIL'] ?? '';
+    return ['freq' => $p['FREQ'], 'every' => (int) ($p['INTERVAL'] ?? 1), 'byday' => ($p['BYDAY'] ?? '') !== '' ? explode(',', $p['BYDAY']) : [], 'until' => $u !== '' ? substr($u, 0, 4) . '-' . substr($u, 4, 2) . '-' . substr($u, 6, 2) : ''];
+  }
+  /** The days (as day numbers) a rule names from one day to another, first being the event's own first day. */
+  private static function daysOf($rule, $first, $from, $to, $max = self::MAX_DATES) {
+    $r = self::parts($rule);
+    $start = self::dayNo($first);
+    $low = max($start, $from);
+    $high = min($to, $r['until'] !== '' ? self::dayNo($r['until']) : self::LAST_DAY, self::LAST_DAY);
+    $out = [];
+    $add = function ($n) use (&$out, $low, $high, $max) { if ($n >= $low && $n <= $high && count($out) < $max) { $out[] = $n; } };
+    if ($r['freq'] === 'DAILY') {
+      for ($n = $start + (int) ceil(($low - $start) / $r['every']) * $r['every']; $n <= $high && count($out) < $max; $n += $r['every']) { $add($n); }
+    } elseif ($r['freq'] === 'WEEKLY') {
+      $days = $r['byday'] ? array_map(function ($d) { return (int) array_search($d, self::WEEK, true); }, $r['byday']) : [self::weekday($start)];
+      $step = 7 * $r['every'];
+      $monday = $start - self::weekday($start);
+      for ($n = $monday + self::floorDiv($low - $monday, $step) * $step; $n <= $high && count($out) < $max; $n += $step) { foreach ($days as $d) { $add($n + $d); } }
+    } else {
+      $step = $r['freq'] === 'YEARLY' ? 12 * $r['every'] : $r['every'];
+      $month = self::monthNo($first);
+      $which = $r['byday'] && preg_match('/^(-?\d)([A-Z]{2})$/D', $r['byday'][0], $w) ? $w : null;
+      $weekdayAt = $which ? (int) array_search($which[2], self::WEEK, true) : 0;
+      for ($m = $month + max(0, self::floorDiv(self::monthNo(self::dateOf($low)) - $month, $step)) * $step; $m < 120000 && self::monthStart($m) <= $high && count($out) < $max; $m += $step) {
+        $one = self::monthStart($m);
+        $next = $m + 1 < 120000 ? self::monthStart($m + 1) : self::LAST_DAY + 1;
+        if ($which && $which[1] === '-1') {
+          $n = $next - 1 - ((self::weekday($next - 1) - $weekdayAt + 7) % 7);
+        } elseif ($which) {
+          $n = $one + (($weekdayAt - self::weekday($one) + 7) % 7) + ((int) $which[1] - 1) * 7;
+        } else {
+          $n = $one + (int) substr($first, 8) - 1;
+        }
+        // a month without that day (the 31st, a fifth Friday) is passed over
+        if ($n < $next) { $add($n); }
+      }
+    }
+    return $out;
+  }
+  /** A rule as it is kept, or a message. A rule here always names the event's own first day, so the two can't disagree. */
+  private static function ruleOf($value, $start, $zone) {
+    $s = preg_replace('/^RRULE:/', '', strtoupper(self::text($value)));
+    if ($s === '') { return ['rule' => '']; }
+    $p = [];
+    foreach (array_filter(explode(';', $s), function ($x) { return $x !== ''; }) as $x) {
+      $at = strpos($x, '=');
+      if (!$at || isset($p[substr($x, 0, $at)])) { return ['message' => 'Write how it repeats like FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20270501']; }
+      $p[substr($x, 0, $at)] = substr($x, $at + 1);
+    }
+    $first = substr(self::said($start, $zone), 0, 10);
+    $day = self::weekday(self::dayNo($first));
+    $freq = $p['FREQ'] ?? '';
+    if (!in_array($freq, ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'], true)) { return ['message' => 'An event repeats DAILY, WEEKLY, MONTHLY or YEARLY']; }
+    if (isset($p['INTERVAL']) && !preg_match('/^0*[1-9]\d?$/D', $p['INTERVAL'])) { return ['message' => 'An event repeats every 1 to 99 days, weeks, months or years']; }
+    $every = (int) ($p['INTERVAL'] ?? 1);
+    $byday = ($p['BYDAY'] ?? '') !== '' ? explode(',', $p['BYDAY']) : [];
+    if ($freq === 'WEEKLY') {
+      if (array_diff($byday, self::WEEK)) { return ['message' => 'Days are MO, TU, WE, TH, FR, SA and SU']; }
+      $byday = array_values(array_intersect(self::WEEK, $byday));
+      if ($byday && !in_array(self::WEEK[$day], $byday, true)) { return ['message' => 'The first date is a ' . self::LONG[$day] . ': add ' . self::SHORT[$day] . ' to its days, or start on one of them']; }
+      // its own weekday only: the rule then follows the event when it moves to another day
+      if (count($byday) === 1) { $byday = []; }
+    } elseif ($freq === 'MONTHLY' && $byday) {
+      if (count($byday) !== 1 || !preg_match('/^\+?(-1|[1-5])([A-Z]{2})$/D', $byday[0], $m) || !in_array($m[2], self::WEEK, true)) { return ['message' => 'A monthly event has one weekday, such as 2TU for the second Tuesday or -1FR for the last Friday']; }
+      $byday = [$m[1] . $m[2]];
+      if ($m[2] !== self::WEEK[$day] || ($m[1] === '-1' ? self::dayNo($first) + 7 < self::monthStart(self::monthNo($first) + 1) : (int) $m[1] !== self::nth($first))) { return ['message' => "The first date, $first, is not one of the days it repeats on"]; }
+    } elseif ($byday) {
+      return ['message' => 'Days go with an event that repeats weekly or monthly'];
+    }
+    // what only says again what the first date says is let go; anything else would be lost, so it is refused
+    $number = function ($k) use ($p) { return preg_match('/^\d{1,2}$/D', $p[$k] ?? '') ? (int) $p[$k] : -1; };
+    $sameAsFirst = [
+      'BYMONTHDAY' => in_array($freq, ['MONTHLY', 'YEARLY'], true) && !$byday && $number('BYMONTHDAY') === (int) substr($first, 8),
+      'BYMONTH' => $freq === 'YEARLY' && $number('BYMONTH') === (int) substr($first, 5, 2),
+      'WKST' => ($p['WKST'] ?? '') === 'MO' || $freq !== 'WEEKLY' || $every === 1 || !$byday,
+    ];
+    foreach (array_keys($p) as $k) {
+      $k = (string) $k;
+      if (!in_array($k, ['FREQ', 'INTERVAL', 'BYDAY', 'UNTIL', 'COUNT'], true) && empty($sameAsFirst[$k])) { return ['message' => "An event can't repeat by " . mb_substr($k, 0, 20, 'UTF-8') . ' here']; }
+    }
+    $rule = function ($until) use ($freq, $every, $byday) {
+      return "FREQ=$freq" . ($every > 1 ? ";INTERVAL=$every" : '') . ($byday ? ';BYDAY=' . implode(',', $byday) : '') . ($until !== '' ? ';UNTIL=' . str_replace('-', '', $until) : '');
+    };
+    $until = '';
+    if (isset($p['UNTIL'], $p['COUNT'])) { return ['message' => 'Give a last date or a number of times, not both']; }
+    if (isset($p['UNTIL'])) {
+      $last = false;
+      if (preg_match('/^(\d{4})-?(\d{2})-?(\d{2})(?:T(\d{2}):?(\d{2}):?(\d{2})(Z?))?$/D', $p['UNTIL'], $m)) {
+        $last = self::when("{$m[1]}-{$m[2]}-{$m[3]}" . (isset($m[4]) ? " {$m[4]}:{$m[5]}:{$m[6]}" . ($m[7] ?? '') : ''), $zone);
+      }
+      if (!$last) { return ['message' => 'Write the last date like 2027-05-01']; }
+      $until = substr(self::said($last, $zone), 0, 10);
+      // a last moment earlier in the day than the event: the day before is the last one
+      if (!self::isDate($last) && !self::isDate($start) && strcmp((string) self::when($until . ' ' . substr(self::said($start, $zone), 11), $zone), $last) > 0) { $until = self::dateOf(self::dayNo($until) - 1); }
+      if (strcmp($until, $first) < 0) { return ['message' => 'The last date is before the first']; }
+    }
+    if (isset($p['COUNT'])) {
+      if (!preg_match('/^0*[1-9]\d{0,2}$/D', $p['COUNT'])) { return ['message' => 'A number of times is 1 to 999']; }
+      // kept as the last date, so there is one way to say when it ends
+      $all = self::daysOf($rule(''), $first, 0, self::LAST_DAY, (int) $p['COUNT']);
+      $until = self::dateOf(end($all));
+    }
+    return ['rule' => $rule($until)];
+  }
+  /** Dates written one after another, in order, once each; null when one of them is no date. */
+  private static function datesOf($value) {
+    $all = preg_split('/[ \t\r\n,;]+/', self::text($value), -1, PREG_SPLIT_NO_EMPTY);
+    if (!is_array($all) || count($all) > 500) { return null; }
+    foreach ($all as $d) { if (!self::isDate($d)) { return null; } }
+    $all = array_values(array_unique($all));
+    sort($all, SORT_STRING);
+    return $all;
+  }
+  /** Each time an event happens between two moments, as the event with that time. An event that does not repeat is itself. */
+  private static function times($e, $from, $to) {
+    if (($e['repeats'] ?? '') === '') { return [$e]; }
+    $zone = $e['timeZone'];
+    $start = self::said($e['start'], $zone);
+    $end = self::said($e['end'], $zone);
+    $first = self::dayNo(substr($start, 0, 10));
+    $long = $end !== '' ? self::dayNo(substr($end, 0, 10)) - $first : 0;
+    $skip = self::datesOf($e['skip']) ?: [];
+    $off = self::datesOf($e['cancelledOn']) ?: [];
+    $at = function ($n, $written) use ($zone) {
+      $d = self::dateOf(min($n, self::LAST_DAY));
+      return strlen($written) > 10 ? self::when($d . ' ' . substr($written, 11), $zone) : $d;
+    };
+    $out = [];
+    // a day wider on each side: a zone's day is not UTC's
+    foreach (self::daysOf($e['repeats'], substr($start, 0, 10), self::floorDiv($from, self::DAY) - $long - 2, self::floorDiv($to, self::DAY) + 1) as $n) {
+      $date = self::dateOf($n);
+      if (in_array($date, $skip, true)) { continue; }
+      $s = $n === $first ? $e['start'] : $at($n, $start);
+      $f = $end === '' ? '' : ($n === $first ? $e['end'] : $at($n + $long, $end));
+      // clocks going forward can push a start past its end
+      if ($f !== '' && strcmp($f, $s) < 0) { $f = $s; }
+      $out[] = array_merge($e, ['start' => $s, 'end' => $f, 'occurrence' => $date, 'status' => in_array($date, $off, true) ? 'cancelled' : $e['status']]);
+    }
+    return $out;
+  }
+  private static function byTime($a, $b) { return self::startsAt($a) <=> self::startsAt($b) ?: strcmp($a['title'], $b['title']) ?: strcmp($a['uuid'], $b['uuid']); }
+  /** Everything not over by from, and starting before to when there is one, each time of a repeating event on its own. */
+  private static function between($events, $from, $to = 0, $today = null) {
+    $out = [];
+    foreach ($events as $e) {
+      foreach (self::times($e, $from, $to ?: max($today ?? $from, self::startsAt($e)) + self::AHEAD_DAYS * self::DAY) as $x) {
+        if (self::endsAt($x) >= $from && (!$to || self::startsAt($x) < $to)) { $out[] = $x; }
+      }
+    }
+    usort($out, [self::class, 'byTime']);
+    return $out;
+  }
+  /** How it repeats, in words. */
+  private static function repeatWords($e) {
+    if ($e['repeats'] === '') { return ''; }
+    $r = self::parts($e['repeats']);
+    $unit = ['DAILY' => 'day', 'WEEKLY' => 'week', 'MONTHLY' => 'month', 'YEARLY' => 'year'][$r['freq']];
+    $day = function ($d, $names) { return $names[(int) array_search(substr($d, -2), self::WEEK, true)]; };
+    $days = implode(', ', array_map(function ($d) use ($r, $day) {
+      return $r['freq'] === 'WEEKLY' ? $day($d, self::SHORT) : 'the ' . ['-1' => 'last', '1' => 'first', '2' => 'second', '3' => 'third', '4' => 'fourth', '5' => 'fifth'][substr($d, 0, -2)] . ' ' . $day($d, self::LONG);
+    }, $r['byday']));
+    return 'Every ' . ($r['every'] > 1 ? "{$r['every']} {$unit}s" : $unit) . ($days !== '' ? " on $days" : '') . ($r['until'] !== '' ? " until {$r['until']}" : '');
+  }
+  /** Dates named under "not on" or "cancelled on" that it does not happen on anyway, so a slip is noticed. */
+  private static function strayDates($e) {
+    if (($e['repeats'] ?? '') === '') { return []; }
+    $first = substr(self::said($e['start'], $e['timeZone']), 0, 10);
+    $all = array_unique(array_merge(self::datesOf($e['skip'] ?? '') ?: [], self::datesOf($e['cancelledOn'] ?? '') ?: []));
+    $stray = array_values(array_filter($all, function ($d) use ($e, $first) { return !self::daysOf($e['repeats'], $first, self::dayNo($d), self::dayNo($d)); }));
+    sort($stray, SORT_STRING);
+    return $stray;
+  }
+
   /** Events in time order with their venue in place of its uuid. */
   private function views($ctx) {
     $venues = [];
     foreach ($ctx->entities->list('venue') as $v) { $venues[$v['uuid']] = $v; }
     $list = array_map(function ($e) use ($venues) { return self::view($e, $venues); }, array_values($ctx->entities->list('event')));
-    usort($list, function ($a, $b) { return self::startsAt($a) <=> self::startsAt($b) ?: strcmp($a['title'], $b['title']) ?: strcmp($a['uuid'], $b['uuid']); });
+    usort($list, [self::class, 'byTime']);
     return $list;
   }
   private static function view($e, $venues) {
@@ -72,6 +265,7 @@ class EventsPlugin {
       'uuid' => $e['uuid'], 'title' => $e['title'], 'start' => $e['start'], 'end' => $e['end'] ?? '', 'allDay' => self::isDate($e['start']), 'timeZone' => $e['timeZone'], 'status' => $e['status'],
       'venue' => $v ? ['uuid' => $v['uuid'], 'name' => $v['name'], 'room' => $v['room'] ?? '', 'address' => $v['address'] ?? '', 'mapUrl' => $v['mapUrl'] ?? ''] : null,
       'category' => $e['category'] ?? '', 'group' => $e['group'] ?? '', 'page' => $e['page'] ?? '', 'description' => $e['description'] ?? '', 'sequence' => $e['sequence'] ?? 0, 'updated' => $e['updated'],
+      'repeats' => $e['repeats'] ?? '', 'skip' => $e['skip'] ?? '', 'cancelledOn' => $e['cancelledOn'] ?? '', 'occurrence' => '',
     ];
   }
   private static function joined($parts) { return implode(', ', array_filter($parts, function ($x) { return $x !== '' && $x !== null; })); }
@@ -94,10 +288,14 @@ class EventsPlugin {
     return $out;
   }
   private static function icsTime($iso) { return str_replace(['-', ':'], '', preg_replace('/\.\d+Z$/', 'Z', $iso)); }
+  /**
+   * One calendar. A repeating event is written out date by date, each with an id of its own, instead of as a rule: the
+   * apps differ on rules, exceptions and clock changes, and all of them read a plain event the same way.
+   */
   private static function calendar($events, $name, $host, $links) {
     $lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//HAXcms//Events//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:' . self::icsText($name), 'REFRESH-INTERVAL;VALUE=DURATION:PT6H', 'X-PUBLISHED-TTL:PT6H'];
     foreach ($events as $e) {
-      array_push($lines, 'BEGIN:VEVENT', 'UID:' . self::icsText($e['uuid']) . "@$host", 'DTSTAMP:' . self::icsTime($e['updated']), "SEQUENCE:{$e['sequence']}");
+      array_push($lines, 'BEGIN:VEVENT', 'UID:' . self::icsText($e['uuid']) . ($e['occurrence'] !== '' ? '-' . str_replace('-', '', $e['occurrence']) : '') . "@$host", 'DTSTAMP:' . self::icsTime($e['updated']), "SEQUENCE:{$e['sequence']}");
       if ($e['allDay']) {
         array_push($lines, 'DTSTART;VALUE=DATE:' . str_replace('-', '', $e['start']), 'DTEND;VALUE=DATE:' . str_replace('-', '', self::nextDay($e['end'] !== '' ? $e['end'] : $e['start'])));
       } else {
@@ -140,7 +338,8 @@ class EventsPlugin {
   /** Write events.json and every calendar. Called after each change and on a rebuild, so they never lag behind. */
   private function writeFiles($ctx) {
     $since = self::now($ctx) - self::KEEP_PAST_DAYS * self::DAY;
-    $events = array_values(array_filter($this->views($ctx), function ($e) use ($since) { return self::endsAt($e) >= $since; }));
+    $written = $this->views($ctx);
+    $events = self::between($written, $since, 0, self::now($ctx));
     $site = $ctx->entities->get('site') ?: [];
     $title = self::text($site['title'] ?? '') ?: 'Events';
     $links = $this->pageLinks($ctx);
@@ -170,10 +369,13 @@ class EventsPlugin {
       $ctx->files->writeManaged($f['file'], self::calendar($some, "$title: {$f['name']}", $host, $links));
     }
     $base = strlen($ctx->site['url']);
+    $times = [];
+    foreach ($events as $e) { $times[$e['uuid']][] = ['occurrence' => $e['occurrence'], 'start' => $e['start'], 'end' => $e['end'], 'status' => $e['status']]; }
+    $shown = array_values(array_filter($written, function ($e) use ($times) { return isset($times[$e['uuid']]); }));
     $ctx->files->writeManaged('events.json', self::json([
       'timeZone' => self::zoneOf($ctx),
       'feeds' => array_merge([['kind' => 'all', 'name' => '', 'file' => 'events.ics']], $feeds),
-      'events' => array_map(function ($e) use ($links, $base) { return $e + ['link' => isset($links[$e['page']]) ? substr($links[$e['page']], $base) : '']; }, $events),
+      'events' => array_map(function ($e) use ($links, $base, $times) { return $e + ['link' => isset($links[$e['page']]) ? substr($links[$e['page']], $base) : ''] + ($e['repeats'] !== '' ? ['times' => $times[$e['uuid']]] : []); }, $shown),
     ]));
   }
 
@@ -206,9 +408,14 @@ class EventsPlugin {
     $page = self::text($r['page'] ?? '');
     // a page deleted since is no reason to refuse another change
     if ($page !== '' && $page !== ($previous['page'] ?? '') && !$ctx->entities->get('page', $page)) { return ['message' => "That page is not one of this site's"]; }
+    $rule = self::ruleOf($r['repeats'] ?? '', $start, $zone);
+    if (isset($rule['message'])) { return $rule; }
+    $skip = self::datesOf($r['skip'] ?? '');
+    $cancelledOn = self::datesOf($r['cancelledOn'] ?? '');
+    if ($skip === null || $cancelledOn === null) { return ['message' => 'Write dates like 2027-02-12, 2027-02-19']; }
     return ['record' => [
       'uuid' => (string) $r['uuid'], 'title' => $limit('title', 200), 'start' => $start, 'end' => $end ?: '', 'timeZone' => $zone, 'status' => $status, 'venue' => $venue, 'category' => $limit('category', 100), 'group' => $limit('group', 100), 'page' => $page,
-      'description' => $limit('description', 5000), 'sequence' => $previous ? (int) ($previous['sequence'] ?? 0) + 1 : 0, 'updated' => self::iso(self::now($ctx)),
+      'description' => $limit('description', 5000), 'repeats' => $rule['rule'], 'skip' => $rule['rule'] !== '' ? implode(', ', $skip) : '', 'cancelledOn' => $rule['rule'] !== '' ? implode(', ', $cancelledOn) : '', 'sequence' => $previous ? (int) ($previous['sequence'] ?? 0) + 1 : 0, 'updated' => self::iso(self::now($ctx)),
     ]];
   }
   private function guard($ctx) {
@@ -238,6 +445,46 @@ class EventsPlugin {
     if (!$ctx->entities->get($kind, (string) $id)) { return self::bad(404, "No such $kind"); }
     $r = $ctx->entities->delete($kind, (string) $id);
     return is_array($r) && !empty($r['veto']) ? self::bad($r['veto']['status'] ?? 409, $r['veto']['message']) : ['deleted' => true];
+  }
+  /** Cancel an event, or one date of one that repeats. */
+  private function cancel($ctx, $id, $date) {
+    if ($date === '') { return $this->update($ctx, 'event', $id, ['status' => 'cancelled']); }
+    $e = $ctx->entities->get('event', (string) $id);
+    if (!$e) { return self::bad(404, 'No such event'); }
+    $one = array_merge($e, ['cancelledOn' => $date]);
+    if (!self::isDate($date) || ($e['repeats'] ?? '') === '' || in_array($date, self::strayDates($one), true) || in_array($date, self::datesOf($e['skip'] ?? '') ?: [], true)) { return self::bad(422, 'It does not happen on ' . mb_substr($date, 0, 40, 'UTF-8')); }
+    return $this->update($ctx, 'event', $id, ['cancelledOn' => ($e['cancelledOn'] ?? '') . " $date"]);
+  }
+  /** The form's fields about repeating as a rule, or a message. The rule itself is checked where every writer's is. */
+  private static function formRule($f, $zone) {
+    $freq = self::text($f['freq']);
+    $start = self::when($f['start'] ?? '', $zone);
+    // without a start there is nothing to repeat from, which the event's own check says
+    if ($freq === '' || !$start) { return ['rule' => '']; }
+    $every = self::text($f['every'] ?? '');
+    if ($every === '') { $every = '1'; }
+    if (!preg_match('/^\d{1,2}$/D', $every) || (int) $every < 1) { return ['message' => 'Repeat every 1 to 99']; }
+    $first = substr(self::said($start, $zone), 0, 10);
+    $own = self::WEEK[self::weekday(self::dayNo($first))];
+    $named = [];
+    foreach (preg_split('/[ \t\r\n,;]+/', self::text($f['days'] ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $d) {
+      $found = array_keys(array_filter(self::LONG, function ($l) use ($d) { return strlen($d) > 1 && strncasecmp($l, $d, strlen($d)) === 0; }));
+      if (!$found) { return ['message' => 'Write the days like Mon, Wed']; }
+      $named[] = self::WEEK[$found[0]];
+    }
+    if ($named && $freq !== 'WEEKLY') { return ['message' => 'Days go with every week; leave them empty otherwise']; }
+    $until = self::text($f['until'] ?? '');
+    if ($until !== '' && !self::isDate($until)) { return ['message' => 'Write the last date like 2027-05-01']; }
+    $byday = ['WEEKLY' => implode(',', $named), 'MONTHLYDAY' => self::nth($first) . $own, 'MONTHLYLAST' => "-1$own"][$freq] ?? '';
+    return ['rule' => 'FREQ=' . (strncmp($freq, 'MONTHLY', 7) === 0 ? 'MONTHLY' : $freq) . ";INTERVAL=$every" . ($byday !== '' ? ";BYDAY=$byday" : '') . ($until !== '' ? ";UNTIL=$until" : '')];
+  }
+  /** A kept rule as the form's fields. */
+  private static function ruleForm($rule) {
+    if ($rule === '') { return ['freq' => '', 'every' => 1, 'days' => '', 'until' => '']; }
+    $r = self::parts($rule);
+    $freq = $r['freq'] === 'MONTHLY' && $r['byday'] ? (strncmp($r['byday'][0], '-1', 2) === 0 ? 'MONTHLYLAST' : 'MONTHLYDAY') : $r['freq'];
+    $days = $r['freq'] === 'WEEKLY' ? implode(', ', array_map(function ($d) { return self::SHORT[(int) array_search($d, self::WEEK, true)]; }, $r['byday'])) : '';
+    return ['freq' => $freq, 'every' => $r['every'], 'days' => $days, 'until' => $r['until']];
   }
   /** "event:<uuid>" and "venue:<uuid>": how the screen names its rows. */
   private static function rowOf($v) { return preg_match('/^(event|venue):(.+)$/D', self::text($v), $m) ? ['kind' => $m[1], 'id' => $m[2]] : null; }
@@ -354,8 +601,8 @@ class EventsPlugin {
   /**
    * Implements hook describe.before.
    *
-   * Adds a schema.org Event for each coming event the page is about or shows in an event-schedule block. Tentative
-   * events are left out: they are not announced as happening.
+   * Adds a schema.org Event for each coming event the page is about or shows in an event-schedule block, the next time
+   * of one that repeats. Tentative events are left out: they are not announced as happening.
    *
    * @param object $ctx  subject: { page: { id, slug } or null, graph }.
    * @return array|null  the subject with the events added.
@@ -381,7 +628,10 @@ class EventsPlugin {
       }
       return false;
     };
-    $events = array_slice(array_values(array_filter($this->views($ctx), function ($e) use ($now, $shown) { return $e['status'] !== 'tentative' && self::endsAt($e) >= $now && $shown($e); })), 0, self::MAX_NODES);
+    // of one that repeats, the next time
+    $events = [];
+    foreach (self::between(array_filter($this->views($ctx), function ($e) use ($shown) { return $e['status'] !== 'tentative' && $shown($e); }), $now) as $e) { $events += [$e['uuid'] => $e]; }
+    $events = array_slice(array_values($events), 0, self::MAX_NODES);
     if (!$events) { return null; }
     $links = $this->pageLinks($ctx);
     $status = ['scheduled' => 'EventScheduled', 'cancelled' => 'EventCancelled', 'postponed' => 'EventPostponed'];
@@ -399,7 +649,8 @@ class EventsPlugin {
   /**
    * Implements operation eventsList.
    *
-   * Events in time order with their venues: from now on, or between from and to; one group or category when asked.
+   * Events in time order with their venues: from now on, or between from and to; one group or category when asked. Each
+   * time of a repeating event is one of its own, named by its date in occurrence.
    *
    * @param object $ctx
    * @param array $req  query { from, to, group, category, limit }.
@@ -415,9 +666,9 @@ class EventsPlugin {
     $after = $from ? $at($from) : self::now($ctx);
     $group = self::text($q['group'] ?? '');
     $category = self::text($q['category'] ?? '');
-    $found = array_values(array_filter($this->views($ctx), function ($e) use ($after, $to, $at, $group, $category) {
-      return self::endsAt($e) >= $after && (!$to || self::startsAt($e) < $at($to)) && ($group === '' || $e['group'] === $group) && ($category === '' || $e['category'] === $category);
-    }));
+    $found = self::between(array_filter($this->views($ctx), function ($e) use ($group, $category) {
+      return ($group === '' || $e['group'] === $group) && ($category === '' || $e['category'] === $category);
+    }), $after, $to ? $at($to) : 0);
     $limit = min(500, max(1, self::whole($q['limit'] ?? null, 50)));
     return ['timeZone' => $zone, 'total' => count($found), 'events' => array_slice($found, 0, $limit)];
   }
@@ -461,13 +712,14 @@ class EventsPlugin {
   /**
    * Implements operation eventsCancel.
    *
-   * Marks an event cancelled. It stays in the calendars, so people who subscribed see that it is off.
+   * Marks an event cancelled, or one date of a repeating event. It stays in the calendars, so people who subscribed see
+   * that it is off.
    *
    * @param object $ctx
-   * @param array $req  params.id.
-   * @return array  the stored event, or a 404 response.
+   * @param array $req  params.id; body.date for one date.
+   * @return array  the stored event, or a 404/422 response.
    */
-  public function eventsCancel($ctx, $req) { return self::answer($this->update($ctx, 'event', $req['params']['id'], ['status' => 'cancelled'])); }
+  public function eventsCancel($ctx, $req) { return self::answer($this->cancel($ctx, $req['params']['id'], self::text($req['body']['date'] ?? ''))); }
 
   /**
    * Implements operation eventsDelete.
@@ -539,16 +791,21 @@ class EventsPlugin {
     $venues = $this->venuesByName($ctx);
     $events = $this->views($ctx);
     $now = self::now($ctx);
-    $over = function ($e) use ($now) { return self::endsAt($e) < $now; };
+    $next = [];
+    foreach ($events as $e) { $coming = self::between([$e], $now); if ($coming) { $next[$e['uuid']] = $coming[0]; } }
+    $over = function ($e) use ($next) { return !isset($next[$e['uuid']]); };
+    $shownAt = function ($e) use ($next) { return $next[$e['uuid']] ?? $e; };
     // what is coming first, then what is over, latest first
-    $listed = array_merge(array_values(array_filter($events, function ($e) use ($over) { return !$over($e); })), array_reverse(array_values(array_filter($events, $over))));
+    $soon = array_values(array_filter($events, function ($e) use ($over) { return !$over($e); }));
+    usort($soon, function ($a, $b) use ($next) { return self::byTime($next[$a['uuid']], $next[$b['uuid']]); });
+    $listed = array_merge($soon, array_reverse(array_values(array_filter($events, $over))));
     $row = self::rowOf($q['edit'] ?? '');
     $record = null;
     foreach ($row ? ($row['kind'] === 'event' ? $events : $venues) : [] as $x) { if ($x['uuid'] === $row['id']) { $record = $x; } }
     $kind = $record ? $row['kind'] : (self::text($q['edit'] ?? '') === 'venue' ? 'venue' : 'event');
     $edit = $record ? "$kind:{$record['uuid']}" : ($kind === 'venue' ? 'venue' : '');
     $options = ['' => 'A new event', 'venue' => 'A new venue'];
-    foreach ($listed as $e) { $options["event:{$e['uuid']}"] = "{$e['title']}, " . self::said($e['start'], $e['timeZone']); }
+    foreach ($listed as $e) { $options["event:{$e['uuid']}"] = "{$e['title']}, " . self::said($shownAt($e)['start'], $e['timeZone']); }
     foreach ($venues as $v) { $options["venue:{$v['uuid']}"] = 'Venue: ' . self::venueName($v); }
     $choose = ['property' => 'edit', 'title' => 'Working on', 'description' => 'Choose, then apply, to open another one', 'inputMethod' => 'select', 'options' => $options];
     $field = function ($property, $title, $description = '', $options = null) {
@@ -560,6 +817,7 @@ class EventsPlugin {
       $values = ['edit' => $edit, 'name' => $v['name'] ?? '', 'room' => $v['room'] ?? '', 'address' => $v['address'] ?? '', 'mapUrl' => $v['mapUrl'] ?? ''];
     } else {
       $e = $record ?: ['status' => 'scheduled', 'timeZone' => $zone];
+      $how = self::ruleForm($e['repeats'] ?? '');
       $places = ['' => 'None'];
       foreach ($venues as $v) { $places[$v['uuid']] = self::venueName($v); }
       $pages = ['' => 'None'];
@@ -569,6 +827,12 @@ class EventsPlugin {
         $field('start', 'Start', 'Such as 2027-01-15 18:00, or 2027-01-15 for all day'),
         $field('end', 'End', 'The same way; empty when not known'),
         $field('timeZone', 'Time zone', 'Such as America/New_York'),
+        $field('freq', 'Repeats', 'The start and end above are the first time', ['' => 'Does not repeat', 'DAILY' => 'Every day', 'WEEKLY' => 'Every week', 'MONTHLY' => 'Every month on the same date', 'MONTHLYDAY' => 'Every month on the same weekday, such as the second Tuesday', 'MONTHLYLAST' => 'Every month on the last such weekday', 'YEARLY' => 'Every year']),
+        array_merge($field('every', 'Repeat every', '2 is every other day, week, month or year'), ['inputMethod' => 'number']),
+        $field('days', 'Days of the week', "For every week, such as Mon, Wed; empty for the start's own day"),
+        $field('until', 'Last date', 'Such as 2027-05-01; empty when it goes on'),
+        $field('skip', 'Not on', 'Dates it does not happen, such as 2027-02-12, 2027-02-19; for one that moved, add an event of its own'),
+        $field('cancelledOn', 'Cancelled on', 'Dates people should see as cancelled'),
         $field('venue', 'Venue', '', $places),
         $field('status', 'Status', '', ['scheduled' => 'Scheduled', 'tentative' => 'Tentative', 'cancelled' => 'Cancelled', 'postponed' => 'Postponed']),
         $field('group', 'Group', 'A team, section or track; each gets its own calendar'),
@@ -576,7 +840,7 @@ class EventsPlugin {
         $field('page', 'Page about it', '', $pages),
         $field('description', 'Description'),
       ];
-      $values = ['edit' => $edit, 'title' => $e['title'] ?? '', 'start' => self::said($e['start'] ?? '', $e['timeZone']), 'end' => self::said($e['end'] ?? '', $e['timeZone']), 'timeZone' => $e['timeZone'], 'venue' => $e['venue']['uuid'] ?? '', 'status' => $e['status'], 'group' => $e['group'] ?? '', 'category' => $e['category'] ?? '', 'page' => $e['page'] ?? '', 'description' => $e['description'] ?? ''];
+      $values = ['edit' => $edit, 'title' => $e['title'] ?? '', 'start' => self::said($e['start'] ?? '', $e['timeZone']), 'end' => self::said($e['end'] ?? '', $e['timeZone']), 'timeZone' => $e['timeZone']] + $how + ['skip' => $e['skip'] ?? '', 'cancelledOn' => $e['cancelledOn'] ?? '', 'venue' => $e['venue']['uuid'] ?? '', 'status' => $e['status'], 'group' => $e['group'] ?? '', 'category' => $e['category'] ?? '', 'page' => $e['page'] ?? '', 'description' => $e['description'] ?? ''];
     }
     $pageSize = min(100, max(1, self::whole($q['pageSize'] ?? null, 25)));
     $page = min(max(1, (int) ceil(count($listed) / $pageSize)), max(1, self::whole($q['page'] ?? null, 1)));
@@ -584,16 +848,16 @@ class EventsPlugin {
     $rowAction = ['label' => 'Edit', 'icon' => 'icons:create', 'param' => 'edit'];
     return [
       'title' => 'Events',
-      'description' => "New events are in $zone unless you say otherwise. People can subscribe to events.ics in their own calendar.",
+      'description' => "New events are in $zone unless you say otherwise. People can subscribe to events.ics in their own calendar. An event that repeats is listed once, with its next time.",
       'query' => ['edit' => $edit, 'page' => $page, 'pageSize' => $pageSize],
       'blocks' => [
         ['type' => 'filters', 'fields' => $fields, 'values' => $values],
         ['type' => 'actions', 'items' => [['id' => 'save', 'label' => $record ? "Save $kind" : "Add $kind", 'icon' => 'icons:save', 'variant' => 'primary', 'operation' => 'eventsScreenSave', 'filters' => true, 'body' => ['edit' => $edit]]]],
         [
           'type' => 'table', 'caption' => 'Events', 'rowKey' => 'id', 'select' => true, 'rowAction' => $rowAction, 'empty' => 'No events yet.',
-          'columns' => [['key' => 'title', 'label' => 'Event'], ['key' => 'start', 'label' => 'Starts'], ['key' => 'end', 'label' => 'Ends'], ['key' => 'zone', 'label' => 'Time zone'], ['key' => 'venue', 'label' => 'Venue'], ['key' => 'group', 'label' => 'Group'], ['key' => 'status', 'label' => 'Status']],
-          'rows' => array_map(function ($e) use ($over) {
-            return ['id' => "event:{$e['uuid']}", 'title' => $e['title'], 'start' => self::said($e['start'], $e['timeZone']), 'end' => self::said($e['end'], $e['timeZone']), 'zone' => $e['timeZone'], 'venue' => $e['venue'] ? self::venueName($e['venue']) : '', 'group' => $e['group'], 'status' => $over($e) ? "{$e['status']}, over" : $e['status']];
+          'columns' => [['key' => 'title', 'label' => 'Event'], ['key' => 'start', 'label' => 'Starts'], ['key' => 'end', 'label' => 'Ends'], ['key' => 'repeats', 'label' => 'Repeats'], ['key' => 'zone', 'label' => 'Time zone'], ['key' => 'venue', 'label' => 'Venue'], ['key' => 'group', 'label' => 'Group'], ['key' => 'status', 'label' => 'Status']],
+          'rows' => array_map(function ($e) use ($over, $shownAt) {
+            return ['id' => "event:{$e['uuid']}", 'title' => $e['title'], 'start' => self::said($shownAt($e)['start'], $e['timeZone']), 'end' => self::said($shownAt($e)['end'], $e['timeZone']), 'repeats' => self::repeatWords($e), 'zone' => $e['timeZone'], 'venue' => $e['venue'] ? self::venueName($e['venue']) : '', 'group' => $e['group'], 'status' => $over($e) ? "{$e['status']}, over" : $shownAt($e)['status']];
           }, array_slice($listed, ($page - 1) * $pageSize, $pageSize)),
           'paging' => ['page' => $page, 'pageSize' => $pageSize, 'total' => count($listed), 'pageSizes' => [25, 50, 100]],
         ],
@@ -603,7 +867,7 @@ class EventsPlugin {
           'rows' => array_map(function ($v) use ($uses) { return ['id' => "venue:{$v['uuid']}", 'name' => $v['name'], 'room' => $v['room'] ?? '', 'address' => $v['address'] ?? '', 'events' => $uses($v)]; }, $venues),
         ],
         ['type' => 'actions', 'items' => [
-          ['id' => 'cancel', 'label' => 'Cancel events', 'icon' => 'notification:event-busy', 'operation' => 'eventsScreenCancel', 'selection' => 'required'],
+          ['id' => 'cancel', 'label' => 'Cancel events', 'icon' => 'notification:event-busy', 'operation' => 'eventsScreenCancel', 'selection' => 'required', 'confirm' => 'Cancel what is checked? An event that repeats is cancelled on every date; for one date, edit it and use Cancelled on.'],
           ['id' => 'delete', 'label' => 'Delete', 'icon' => 'icons:delete', 'variant' => 'danger', 'operation' => 'eventsScreenDelete', 'selection' => 'required', 'confirm' => 'Delete what is checked? An event people may have in their calendars is better cancelled, so they see it is off.'],
         ]],
       ],
@@ -626,9 +890,16 @@ class EventsPlugin {
     if (self::text($f['edit'] ?? '') !== self::text($b['edit'] ?? '')) { return self::bad(409, 'Apply your choice under Working on first, then save'); }
     $row = self::rowOf($b['edit'] ?? '');
     $kind = $row ? $row['kind'] : (self::text($b['edit'] ?? '') === 'venue' ? 'venue' : 'event');
+    if ($kind === 'event' && isset($f['freq'])) {
+      $named = self::text($f['timeZone'] ?? '');
+      $how = self::formRule($f, self::zone($named) ? $named : self::zoneOf($ctx));
+      if (isset($how['message'])) { return self::bad(422, $how['message']); }
+      $f['repeats'] = $how['rule'];
+    }
     $r = $row ? $this->update($ctx, $kind, $row['id'], $f) : $this->create($ctx, $kind, $f);
     if (isset($r['body'])) { return $r; }
-    return ['message' => ($kind === 'event' ? 'Event' : 'Venue') . ($row ? ' saved' : ' added')];
+    $stray = $kind === 'event' ? self::strayDates($r) : [];
+    return ['message' => ($kind === 'event' ? 'Event' : 'Venue') . ($row ? ' saved' : ' added') . ($stray ? '. It does not happen on ' . implode(', ', array_slice($stray, 0, 5)) . ' anyway: check that date' : '')];
   }
 
   /**

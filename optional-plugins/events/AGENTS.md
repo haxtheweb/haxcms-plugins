@@ -6,11 +6,14 @@ Events and venues as entities in a public site store, the `event-schedule` block
 ## Layout
 - `src/nodejs/index.js`, `src/php/Plugin.php`: the same logic twice. Change both together.
 - `frontend/dist/event-schedule.js`: the block (Lit, DDD block frame). It reads `events.json` beside the site's pages and never calls a route, so a static copy works.
-- `config/`: entities, stores, routes, settings, the screen. `registries/webmcp/`: two read-only tools.
+- `config/`: entities, stores, routes, settings, the screen. `registries/webmcp/`: two tools that read, three that change something (tier 2: the person confirms each call).
 
 ## Rules
 - `checked()` is the one place that says what an event or venue may be. It runs in the entity hooks, so every writer is held to it; routes add nothing of their own.
 - Times are kept as UTC ISO date-times, all-day events as plain dates, both with the zone they are said in. Never store or compare a wall time.
+- `ruleOf()` decides what a repeat rule may be and keeps one spelling: `FREQ`, `INTERVAL`, `BYDAY`, `UNTIL`; a `COUNT` becomes the last date. A rule always names the event's own first day. Refuse what can't be kept, never drop it quietly.
+- Days are counted in the event's own zone, then each gets its hour there (`times()`), so a clock change never moves an event. Never add 24 hours to a UTC time.
+- The files list each date as an event with its own id (`<uuid>-<YYYYMMDD>`), never as an `RRULE`: calendar apps differ on rules, exceptions and zones. `events.json` carries them as `times`, so the block counts nothing itself.
 - A calendar address, once written, stays with its group or category (`feeds` store). Never give it to another name, never leave it stale: empty it.
 - Every change to an event raises `sequence`; calendar apps ignore a change without it.
 - A link to a page goes out only when a visitor can open the page (`pageLinks`).
@@ -26,4 +29,4 @@ Events and venues as entities in a public site store, the `event-schedule` block
 - "Apply your choice under Working on first": another event was chosen in the form but not loaded, so its values were not on screen.
 
 ## Upgrade notes
-None yet. A change to the stored fields needs an upgrade step in both runtimes.
+Repeating (0.2.0) added `repeats`, `skip` and `cancelledOn`; an event stored without them does not repeat, so nothing needs changing. A change to the stored fields needs an upgrade step in both runtimes.

@@ -29,5 +29,8 @@ entities:
       group: { type: string, note: "a team, section or track, so one site can keep several schedules" }
       page: { type: string, note: "id of the page about it, or empty" }
       description: { type: string, note: "plain text" }
+      repeats: { type: string, note: "an iCalendar rule (RFC 5545) counted from start, or empty; INTERVAL, BYDAY and UNTIL only" }
+      skip: { type: string, note: "dates it does not happen, as YYYY-MM-DD, YYYY-MM-DD" }
+      cancelledOn: { type: string, note: "dates it is cancelled, written the same way" }
       sequence: { type: number, note: "goes up on every change, so subscribed calendars take the newer version" }
       updated: { type: string }
