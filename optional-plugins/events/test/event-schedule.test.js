@@ -101,6 +101,23 @@ describe("event-schedule", () => {
     expect(el.shadowRoot.textContent).to.contain("no longer listed");
   });
 
+  it("shows each time of an event that repeats, and the next one with what follows", async () => {
+    const at = (n, more) => ({ occurrence: day(n), start: day(n), end: "", status: "scheduled", ...more });
+    const weekly = event({ uuid: "weekly", title: "Skate", start: day(-7), repeats: "FREQ=WEEKLY", times: [at(-7), at(1, { status: "cancelled" }), at(8), at(15), at(22)] });
+    answer = () => new Response(JSON.stringify({ timeZone: "UTC", feeds: FEEDS, events: [weekly, event({ uuid: "one", title: "Once", start: day(9) })] }));
+    const el = await make({});
+    expect(names(el)).to.deep.equal(["Skate", "Skate", "Once", "Skate", "Skate"]);
+    expect(names(el, ".item.off .name")).to.deep.equal(["Skate"]);
+    el.layout = "event";
+    el.event = "weekly";
+    await el.updateComplete;
+    expect(names(el)).to.deep.equal(["Skate"]);
+    expect(el.shadowRoot.querySelector("time").getAttribute("datetime")).to.equal(day(1));
+    const day8 = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(day(8)));
+    expect(el.shadowRoot.querySelector("p.muted").textContent).to.contain(day8);
+    await expect(el).shadowDom.to.be.accessible();
+  });
+
   it("asks once for a page of blocks, and again when it failed", async () => {
     answer = () => new Response("", { status: 404 });
     const el = await make({});

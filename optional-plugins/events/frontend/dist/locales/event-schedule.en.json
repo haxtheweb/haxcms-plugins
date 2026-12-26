@@ -21,5 +21,6 @@
   "previousMonth": "Previous month",
   "nextMonth": "Next month",
   "today": "Today",
-  "more": "{count} more later"
+  "more": "{count} more later",
+  "then": "Then {dates}"
 }

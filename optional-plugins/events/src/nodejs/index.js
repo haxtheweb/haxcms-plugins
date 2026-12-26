@@ -2,9 +2,13 @@
 import { randomBytes } from "node:crypto";
 
 const DAY = 86400000;
+const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const STATUSES = ["scheduled", "tentative", "cancelled", "postponed"];
 const MAX_NODES = 50;
 const KEEP_PAST_DAYS = 365;
+// how far ahead a repeating event is written out in the files; every change and rebuild moves it on
+const AHEAD_DAYS = 730;
+const MAX_DATES = 2000;
 const text = (v) => (typeof v === "string" || typeof v === "number" ? String(v).trim() : "");
 const bad = (status, error) => ({ status, body: { error } });
 
@@ -39,8 +43,153 @@ const startMs = (e) => Date.parse(isDate(e.start) ? when(`${e.start} 00:00`, e.t
 const endMs = (e) => (isDate(e.start) ? Date.parse(when(`${nextDay(e.end || e.start)} 00:00`, e.timeZone)) : Date.parse(e.end || e.start));
 const said = (t, zone) => (!t ? "" : isDate(t) ? t : wall(Date.parse(t), zone));
 
+// ---- repeating events: kept as an iCalendar rule (RFC 5545), counted in the days of the event's own zone ----
+const WEEK = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
+const SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const LAST_DAY = 2932896; // 9999-12-31
+const dayNo = (date) => Date.parse(`${date}T00:00:00Z`) / DAY;
+const dateOf = (n) => new Date(n * DAY).toISOString().slice(0, 10);
+const weekday = (n) => (((n + 3) % 7) + 7) % 7; // 0 is Monday
+const monthNo = (date) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
+const monthStart = (m) => dayNo(`${String(Math.floor(m / 12)).padStart(4, "0")}-${String((m % 12) + 1).padStart(2, "0")}-01`);
+/** Which one of its weekday in the month a day is: 1 to 5. */
+const nth = (date) => Math.ceil(Number(date.slice(8)) / 7);
+/** A kept rule ("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;UNTIL=20270501") in parts. */
+function parts(rule) {
+  const p = Object.fromEntries(rule.split(";").map((x) => x.split("=")));
+  const until = p.UNTIL || "";
+  return { freq: p.FREQ, every: Number(p.INTERVAL || 1), byday: p.BYDAY ? p.BYDAY.split(",") : [], until: until ? `${until.slice(0, 4)}-${until.slice(4, 6)}-${until.slice(6, 8)}` : "" };
+}
+/** The days (as day numbers) a rule names from one day to another, first being the event's own first day. */
+function daysOf(rule, first, from, to, max = MAX_DATES) {
+  const r = parts(rule);
+  const start = dayNo(first);
+  const low = Math.max(start, from);
+  const high = Math.min(to, r.until ? dayNo(r.until) : LAST_DAY, LAST_DAY);
+  const out = [];
+  const add = (n) => { if (n >= low && n <= high && out.length < max) out.push(n); };
+  if (r.freq === "DAILY") {
+    for (let n = start + Math.ceil((low - start) / r.every) * r.every; n <= high && out.length < max; n += r.every) add(n);
+  } else if (r.freq === "WEEKLY") {
+    const days = r.byday.length ? r.byday.map((d) => WEEK.indexOf(d)) : [weekday(start)];
+    const step = 7 * r.every;
+    const monday = start - weekday(start);
+    for (let n = monday + Math.floor((low - monday) / step) * step; n <= high && out.length < max; n += step) for (const d of days) add(n + d);
+  } else {
+    const step = r.freq === "YEARLY" ? 12 * r.every : r.every;
+    const month = monthNo(first);
+    const which = r.byday.length ? /^(-?\d)([A-Z]{2})$/.exec(r.byday[0]) : null;
+    for (let m = month + Math.max(0, Math.floor((monthNo(dateOf(low)) - month) / step)) * step; m < 120000 && monthStart(m) <= high && out.length < max; m += step) {
+      const one = monthStart(m);
+      const next = m + 1 < 120000 ? monthStart(m + 1) : LAST_DAY + 1;
+      let n;
+      if (which && which[1] === "-1") n = next - 1 - ((weekday(next - 1) - WEEK.indexOf(which[2]) + 7) % 7);
+      else if (which) n = one + ((WEEK.indexOf(which[2]) - weekday(one) + 7) % 7) + (Number(which[1]) - 1) * 7;
+      else n = one + Number(first.slice(8)) - 1;
+      // a month without that day (the 31st, a fifth Friday) is passed over
+      if (n < next) add(n);
+    }
+  }
+  return out;
+}
+/** A rule as it is kept, or a message. A rule here always names the event's own first day, so the two can't disagree. */
+function ruleOf(value, start, zone) {
+  const s = text(value).replace(/[a-z]/g, (c) => c.toUpperCase()).replace(/^RRULE:/, "");
+  if (s === "") return { rule: "" };
+  const p = {};
+  for (const x of s.split(";").filter(Boolean)) {
+    const at = x.indexOf("=");
+    if (at < 1 || p[x.slice(0, at)] !== undefined) return { message: "Write how it repeats like FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20270501" };
+    p[x.slice(0, at)] = x.slice(at + 1);
+  }
+  const first = said(start, zone).slice(0, 10);
+  const day = weekday(dayNo(first));
+  if (!["DAILY", "WEEKLY", "MONTHLY", "YEARLY"].includes(p.FREQ)) return { message: "An event repeats DAILY, WEEKLY, MONTHLY or YEARLY" };
+  if (p.INTERVAL !== undefined && !/^0*[1-9]\d?$/.test(p.INTERVAL)) return { message: "An event repeats every 1 to 99 days, weeks, months or years" };
+  const every = Number(p.INTERVAL || 1);
+  let byday = p.BYDAY ? p.BYDAY.split(",") : [];
+  if (p.FREQ === "WEEKLY") {
+    if (byday.some((d) => !WEEK.includes(d))) return { message: "Days are MO, TU, WE, TH, FR, SA and SU" };
+    byday = WEEK.filter((d) => byday.includes(d));
+    if (byday.length && !byday.includes(WEEK[day])) return { message: `The first date is a ${LONG[day]}: add ${SHORT[day]} to its days, or start on one of them` };
+    // its own weekday only: the rule then follows the event when it moves to another day
+    if (byday.length === 1) byday = [];
+  } else if (p.FREQ === "MONTHLY" && byday.length) {
+    const m = byday.length === 1 ? /^\+?(-1|[1-5])([A-Z]{2})$/.exec(byday[0]) : null;
+    if (!m || !WEEK.includes(m[2])) return { message: "A monthly event has one weekday, such as 2TU for the second Tuesday or -1FR for the last Friday" };
+    byday = [m[1] + m[2]];
+    if (m[2] !== WEEK[day] || (m[1] === "-1" ? dayNo(first) + 7 < monthStart(monthNo(first) + 1) : Number(m[1]) !== nth(first))) return { message: `The first date, ${first}, is not one of the days it repeats on` };
+  } else if (byday.length) return { message: "Days go with an event that repeats weekly or monthly" };
+  // what only says again what the first date says is let go; anything else would be lost, so it is refused
+  const number = (k) => (/^\d{1,2}$/.test(p[k] || "") ? Number(p[k]) : -1);
+  const sameAsFirst = { BYMONTHDAY: ["MONTHLY", "YEARLY"].includes(p.FREQ) && !byday.length && number("BYMONTHDAY") === Number(first.slice(8)), BYMONTH: p.FREQ === "YEARLY" && number("BYMONTH") === Number(first.slice(5, 7)), WKST: p.WKST === "MO" || p.FREQ !== "WEEKLY" || every === 1 || !byday.length };
+  const other = Object.keys(p).find((k) => !["FREQ", "INTERVAL", "BYDAY", "UNTIL", "COUNT"].includes(k) && !sameAsFirst[k]);
+  if (other !== undefined) return { message: `An event can't repeat by ${other.slice(0, 20)} here` };
+  let until = "";
+  const rule = () => `FREQ=${p.FREQ}${every > 1 ? `;INTERVAL=${every}` : ""}${byday.length ? `;BYDAY=${byday.join(",")}` : ""}${until ? `;UNTIL=${until.replace(/-/g, "")}` : ""}`;
+  if (p.UNTIL !== undefined && p.COUNT !== undefined) return { message: "Give a last date or a number of times, not both" };
+  if (p.UNTIL !== undefined) {
+    const m = /^(\d{4})-?(\d{2})-?(\d{2})(?:T(\d{2}):?(\d{2}):?(\d{2})(Z?))?$/.exec(p.UNTIL);
+    const last = m ? when(`${m[1]}-${m[2]}-${m[3]}${m[4] ? ` ${m[4]}:${m[5]}:${m[6]}${m[7]}` : ""}`, zone) : undefined;
+    if (!last) return { message: "Write the last date like 2027-05-01" };
+    until = said(last, zone).slice(0, 10);
+    // a last moment earlier in the day than the event: the day before is the last one
+    if (!isDate(last) && !isDate(start) && when(`${until} ${said(start, zone).slice(11)}`, zone) > last) until = dateOf(dayNo(until) - 1);
+    if (until < first) return { message: "The last date is before the first" };
+  }
+  if (p.COUNT !== undefined) {
+    if (!/^0*[1-9]\d{0,2}$/.test(p.COUNT)) return { message: "A number of times is 1 to 999" };
+    // kept as the last date, so there is one way to say when it ends
+    until = dateOf(daysOf(rule(), first, 0, LAST_DAY, Number(p.COUNT)).pop());
+  }
+  return { rule: rule() };
+}
+/** Dates written one after another, in order, once each; null when one of them is no date. */
+function datesOf(value) {
+  const all = text(value).split(/[ \t\r\n,;]+/).filter(Boolean);
+  return all.every(isDate) && all.length <= 500 ? [...new Set(all)].sort(order) : null;
+}
+/** Each time an event happens between two moments, as the event with that time. An event that does not repeat is itself. */
+function times(e, from, to) {
+  if (!e.repeats) return [e];
+  const start = said(e.start, e.timeZone);
+  const end = said(e.end, e.timeZone);
+  const first = dayNo(start.slice(0, 10));
+  const long = end ? dayNo(end.slice(0, 10)) - first : 0;
+  const day = (ms) => Math.floor(ms / DAY);
+  const skip = datesOf(e.skip) || [];
+  const off = datesOf(e.cancelledOn) || [];
+  const at = (n, written) => { const d = dateOf(Math.min(n, LAST_DAY)); return written.length > 10 ? when(`${d} ${written.slice(11)}`, e.timeZone) : d; };
+  // a day wider on each side: a zone's day is not UTC's
+  return daysOf(e.repeats, start.slice(0, 10), day(from) - long - 2, day(to) + 1)
+    .map((n) => ({ n, date: dateOf(n) }))
+    .filter((x) => !skip.includes(x.date))
+    .map(({ n, date }) => {
+      const s = n === first ? e.start : at(n, start);
+      const f = !end ? "" : n === first ? e.end : at(n + long, end);
+      // clocks going forward can push a start past its end
+      return { ...e, start: s, end: f && f < s ? s : f, occurrence: date, status: off.includes(date) ? "cancelled" : e.status };
+    });
+}
+const byTime = (a, b) => startMs(a) - startMs(b) || order(a.title, b.title) || order(a.uuid, b.uuid);
+/** Everything not over by from, and starting before to when there is one, each time of a repeating event on its own. */
+const between = (events, from, to, today = from) => events
+  .flatMap((e) => times(e, from, to || Math.max(today, startMs(e)) + AHEAD_DAYS * DAY))
+  .filter((e) => endMs(e) >= from && (!to || startMs(e) < to))
+  .sort(byTime);
+/** How it repeats, in words. */
+function repeatWords(e) {
+  if (!e.repeats) return "";
+  const r = parts(e.repeats);
+  const unit = { DAILY: "day", WEEKLY: "week", MONTHLY: "month", YEARLY: "year" }[r.freq];
+  const days = r.freq === "WEEKLY" ? r.byday.map((d) => SHORT[WEEK.indexOf(d)]).join(", ") : r.byday.map((d) => `the ${{ "-1": "last", 1: "first", 2: "second", 3: "third", 4: "fourth", 5: "fifth" }[d.slice(0, -2)]} ${LONG[WEEK.indexOf(d.slice(-2))]}`).join("");
+  return `Every ${r.every > 1 ? `${r.every} ${unit}s` : unit}${days ? ` on ${days}` : ""}${r.until ? ` until ${r.until}` : ""}`;
+}
+/** Dates named under "not on" or "cancelled on" that it does not happen on anyway, so a slip is noticed. */
+const strayDates = (e) => (e.repeats ? [...new Set([...(datesOf(e.skip) || []), ...(datesOf(e.cancelledOn) || [])])].filter((d) => !daysOf(e.repeats, said(e.start, e.timeZone).slice(0, 10), dayNo(d), dayNo(d)).length).sort(order) : []);
+
 const zoneOf = (ctx) => { const z = text(ctx.settings.timeZone); return known(z) ? z : "UTC"; };
-const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const newId = (ctx, kind) => `${kind}-${ctx.now().toString(36)}-${randomBytes(6).toString("hex")}`;
 
 /** Events in time order with their venue in place of its uuid. */
@@ -48,7 +197,7 @@ async function views(ctx) {
   const venues = Object.fromEntries((await ctx.entities.list("venue")).map((v) => [v.uuid, v]));
   return (await ctx.entities.list("event"))
     .map((e) => view(e, venues))
-    .sort((a, b) => startMs(a) - startMs(b) || order(a.title, b.title) || order(a.uuid, b.uuid));
+    .sort(byTime);
 }
 function view(e, venues) {
   const v = venues[e.venue];
@@ -56,6 +205,7 @@ function view(e, venues) {
     uuid: e.uuid, title: e.title, start: e.start, end: e.end || "", allDay: isDate(e.start), timeZone: e.timeZone, status: e.status,
     venue: v ? { uuid: v.uuid, name: v.name, room: v.room || "", address: v.address || "", mapUrl: v.mapUrl || "" } : null,
     category: e.category || "", group: e.group || "", page: e.page || "", description: e.description || "", sequence: e.sequence || 0, updated: e.updated,
+    repeats: e.repeats || "", skip: e.skip || "", cancelledOn: e.cancelledOn || "", occurrence: "",
   };
 }
 const venueLine = (v) => (v ? [v.name, v.room, v.address].filter(Boolean).join(", ") : "");
@@ -75,10 +225,14 @@ function fold(line) {
   return out;
 }
 const icsTime = (iso) => iso.replace(/\.\d+Z$/, "Z").replace(/[-:]/g, "");
+/**
+ * One calendar. A repeating event is written out date by date, each with an id of its own, instead of as a rule: the
+ * apps differ on rules, exceptions and clock changes, and all of them read a plain event the same way.
+ */
 function calendar(events, name, host, links) {
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//HAXcms//Events//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:${icsText(name)}`, "REFRESH-INTERVAL;VALUE=DURATION:PT6H", "X-PUBLISHED-TTL:PT6H"];
   for (const e of events) {
-    lines.push("BEGIN:VEVENT", `UID:${icsText(e.uuid)}@${host}`, `DTSTAMP:${icsTime(e.updated)}`, `SEQUENCE:${e.sequence}`);
+    lines.push("BEGIN:VEVENT", `UID:${icsText(e.uuid)}${e.occurrence ? `-${e.occurrence.replace(/-/g, "")}` : ""}@${host}`, `DTSTAMP:${icsTime(e.updated)}`, `SEQUENCE:${e.sequence}`);
     if (e.allDay) lines.push(`DTSTART;VALUE=DATE:${e.start.replace(/-/g, "")}`, `DTEND;VALUE=DATE:${nextDay(e.end || e.start).replace(/-/g, "")}`);
     else { lines.push(`DTSTART:${icsTime(e.start)}`); if (e.end) lines.push(`DTEND:${icsTime(e.end)}`); }
     lines.push(`SUMMARY:${icsText(e.status === "postponed" ? `Postponed: ${e.title}` : e.title)}`);
@@ -112,7 +266,8 @@ async function pageLinks(ctx) {
 /** Write events.json and every calendar. Called after each change and on a rebuild, so they never lag behind. */
 async function writeFiles(ctx) {
   const since = ctx.now() - KEEP_PAST_DAYS * DAY;
-  const events = (await views(ctx)).filter((e) => endMs(e) >= since);
+  const written = await views(ctx);
+  const events = between(written, since, 0, ctx.now());
   const site = (await ctx.entities.get("site")) || {};
   const title = text(site.title) || "Events";
   const links = await pageLinks(ctx);
@@ -132,7 +287,14 @@ async function writeFiles(ctx) {
   if (JSON.stringify(all) !== JSON.stringify(before)) await ctx.storage.write("feeds", all);
   await ctx.files.writeManaged("events.ics", calendar(events, title, host, links));
   for (const f of all) await ctx.files.writeManaged(f.file, calendar(events.filter((e) => e[f.kind] === f.name), `${title}: ${f.name}`, host, links));
-  await ctx.files.writeManaged("events.json", JSON.stringify({ timeZone: zoneOf(ctx), feeds: [{ kind: "all", name: "", file: "events.ics" }, ...feeds], events: events.map((e) => ({ ...e, link: links[e.page] ? links[e.page].slice(ctx.site.url.length) : "" })) }));
+  const each = new Map();
+  for (const e of events) { if (!each.has(e.uuid)) each.set(e.uuid, []); each.get(e.uuid).push(e); }
+  const shown = written.map((e) => {
+    const own = each.get(e.uuid);
+    if (!own) return null;
+    return { ...e, link: links[e.page] ? links[e.page].slice(ctx.site.url.length) : "", ...(e.repeats ? { times: own.map((x) => ({ occurrence: x.occurrence, start: x.start, end: x.end, status: x.status })) } : {}) };
+  }).filter(Boolean);
+  await ctx.files.writeManaged("events.json", JSON.stringify({ timeZone: zoneOf(ctx), feeds: [{ kind: "all", name: "", file: "events.ics" }, ...feeds], events: shown }));
 }
 
 /** One event or venue as it will be kept, or a message saying what is wrong. The rules every writer is held to. */
@@ -162,10 +324,15 @@ async function checked(ctx, kind, r, previous) {
   const page = text(r.page);
   // a page deleted since is no reason to refuse another change
   if (page && page !== (previous || {}).page && !(await ctx.entities.get("page", page))) return { message: "That page is not one of this site's" };
+  const rule = ruleOf(r.repeats, start, zone);
+  if (rule.message) return rule;
+  const skip = datesOf(r.skip);
+  const cancelledOn = datesOf(r.cancelledOn);
+  if (!skip || !cancelledOn) return { message: "Write dates like 2027-02-12, 2027-02-19" };
   return {
     record: {
       uuid: String(r.uuid), title: limit("title", 200), start, end: end || "", timeZone: zone, status, venue, category: limit("category", 100), group: limit("group", 100), page,
-      description: limit("description", 5000), sequence: previous ? (Number(previous.sequence) || 0) + 1 : 0, updated: new Date(ctx.now()).toISOString(),
+      description: limit("description", 5000), repeats: rule.rule, skip: rule.rule ? skip.join(", ") : "", cancelledOn: rule.rule ? cancelledOn.join(", ") : "", sequence: previous ? (Number(previous.sequence) || 0) + 1 : 0, updated: new Date(ctx.now()).toISOString(),
     },
   };
 }
@@ -178,7 +345,7 @@ async function save(ctx, kind, record) {
   return r.veto ? bad(r.veto.status || 422, r.veto.message) : r.record;
 }
 const FIELDS = {
-  event: ["title", "start", "end", "timeZone", "status", "venue", "category", "group", "page", "description"],
+  event: ["title", "start", "end", "timeZone", "status", "venue", "category", "group", "page", "description", "repeats", "skip", "cancelledOn"],
   venue: ["name", "room", "address", "mapUrl"],
 };
 const picked = (kind, body) => Object.fromEntries(FIELDS[kind].filter((k) => body && body[k] !== undefined && body[k] !== null).map((k) => [k, text(body[k])]));
@@ -196,6 +363,40 @@ async function remove(ctx, kind, id) {
   if (!(await ctx.entities.get(kind, String(id)))) return bad(404, `No such ${kind}`);
   const r = await ctx.entities.delete(kind, String(id));
   return r && r.veto ? bad(r.veto.status || 409, r.veto.message) : { deleted: true };
+}
+/** Cancel an event, or one date of one that repeats. */
+async function cancel(ctx, id, date) {
+  if (!date) return update(ctx, "event", id, { status: "cancelled" });
+  const e = await ctx.entities.get("event", String(id));
+  if (!e) return bad(404, "No such event");
+  const one = { ...e, skip: e.skip || "", cancelledOn: date };
+  if (!isDate(date) || !e.repeats || strayDates(one).includes(date) || (datesOf(one.skip) || []).includes(date)) return bad(422, `It does not happen on ${date.slice(0, 40)}`);
+  return update(ctx, "event", id, { cancelledOn: `${e.cancelledOn || ""} ${date}` });
+}
+/** The form's fields about repeating as a rule, or a message. The rule itself is checked where every writer's is. */
+function formRule(f, zone) {
+  const freq = text(f.freq);
+  const start = when(f.start, zone);
+  // without a start there is nothing to repeat from, which the event's own check says
+  if (freq === "" || !start) return { rule: "" };
+  const every = text(f.every) || "1";
+  if (!/^\d{1,2}$/.test(every) || Number(every) < 1) return { message: "Repeat every 1 to 99" };
+  const first = said(start, zone).slice(0, 10);
+  const own = WEEK[weekday(dayNo(first))];
+  const named = text(f.days).split(/[ \t\r\n,;]+/).filter(Boolean).map((d) => LONG.findIndex((l) => d.length > 1 && l.toLowerCase().startsWith(d.toLowerCase())));
+  if (named.includes(-1)) return { message: "Write the days like Mon, Wed" };
+  if (named.length && freq !== "WEEKLY") return { message: "Days go with every week; leave them empty otherwise" };
+  const until = text(f.until);
+  if (until && !isDate(until)) return { message: "Write the last date like 2027-05-01" };
+  const byday = { WEEKLY: named.map((d) => WEEK[d]).join(","), MONTHLYDAY: `${nth(first)}${own}`, MONTHLYLAST: `-1${own}` }[freq] || "";
+  return { rule: `FREQ=${freq.startsWith("MONTHLY") ? "MONTHLY" : freq};INTERVAL=${every}${byday ? `;BYDAY=${byday}` : ""}${until ? `;UNTIL=${until}` : ""}` };
+}
+/** A kept rule as the form's fields. */
+function ruleForm(rule) {
+  if (!rule) return { freq: "", every: 1, days: "", until: "" };
+  const r = parts(rule);
+  const monthly = r.freq === "MONTHLY" && r.byday.length ? (r.byday[0].startsWith("-1") ? "MONTHLYLAST" : "MONTHLYDAY") : r.freq;
+  return { freq: monthly, every: r.every, days: r.freq === "WEEKLY" ? r.byday.map((d) => SHORT[WEEK.indexOf(d)]).join(", ") : "", until: r.until };
 }
 /** "event:<uuid>" and "venue:<uuid>": how the screen names its rows. */
 const rowOf = (v) => { const m = /^(event|venue):(.+)$/.exec(text(v)); return m ? { kind: m[1], id: m[2] } : null; };
@@ -294,8 +495,8 @@ const plugin = {
     /**
      * Implements hook describe.before.
      *
-     * Adds a schema.org Event for each coming event the page is about or shows in an event-schedule block. Tentative
-     * events are left out: they are not announced as happening.
+     * Adds a schema.org Event for each coming event the page is about or shows in an event-schedule block, the next time
+     * of one that repeats. Tentative events are left out: they are not announced as happening.
      *
      * @param {object} ctx  ctx.subject: { page: { id, slug } or null, graph }.
      * @returns {Promise<object|undefined>}  the subject with the events added.
@@ -311,7 +512,9 @@ const plugin = {
       }
       const now = ctx.now();
       const shown = (e) => e.page === s.page.id || blocks.some((b) => (b.event ? b.event === e.uuid : (!b.group || b.group === e.group) && (!b.category || b.category === e.category)));
-      const events = (await views(ctx)).filter((e) => e.status !== "tentative" && endMs(e) >= now && shown(e)).slice(0, MAX_NODES);
+      // of one that repeats, the next time
+      const seen = new Set();
+      const events = between((await views(ctx)).filter((e) => e.status !== "tentative" && shown(e)), now).filter((e) => !seen.has(e.uuid) && seen.add(e.uuid)).slice(0, MAX_NODES);
       if (!events.length) return undefined;
       const links = await pageLinks(ctx);
       const status = { scheduled: "EventScheduled", cancelled: "EventCancelled", postponed: "EventPostponed" };
@@ -330,7 +533,8 @@ const plugin = {
     /**
      * Implements operation eventsList.
      *
-     * Events in time order with their venues: from now on, or between from and to; one group or category when asked.
+     * Events in time order with their venues: from now on, or between from and to; one group or category when asked. Each
+     * time of a repeating event is one of its own, named by its date in occurrence.
      *
      * @param {object} ctx
      * @param {object} req  req.query { from, to, group, category, limit }.
@@ -344,7 +548,7 @@ const plugin = {
       if (from === undefined || to === undefined) return bad(422, "Write from and to like 2027-01-15 or 2027-01-15 18:00");
       const ms = (t) => Date.parse(isDate(t) ? when(`${t} 00:00`, zone) : t);
       const after = from ? ms(from) : ctx.now();
-      const found = (await views(ctx)).filter((e) => endMs(e) >= after && (!to || startMs(e) < ms(to)) && (!text(q.group) || e.group === text(q.group)) && (!text(q.category) || e.category === text(q.category)));
+      const found = between((await views(ctx)).filter((e) => (!text(q.group) || e.group === text(q.group)) && (!text(q.category) || e.category === text(q.category))), after, to ? ms(to) : 0);
       const limit = Math.min(500, Math.max(1, Math.trunc(Number(q.limit)) || 50));
       return { timeZone: zone, total: found.length, events: found.slice(0, limit) };
     },
@@ -384,13 +588,14 @@ const plugin = {
     /**
      * Implements operation eventsCancel.
      *
-     * Marks an event cancelled. It stays in the calendars, so people who subscribed see that it is off.
+     * Marks an event cancelled, or one date of a repeating event. It stays in the calendars, so people who subscribed see
+     * that it is off.
      *
      * @param {object} ctx
-     * @param {object} req  req.params.id.
-     * @returns {Promise<object>}  the stored event, or a 404 response.
+     * @param {object} req  req.params.id; req.body.date for one date.
+     * @returns {Promise<object>}  the stored event, or a 404/422 response.
      */
-    eventsCancel: async (ctx, req) => answer(await update(ctx, "event", req.params.id, { status: "cancelled" })),
+    eventsCancel: async (ctx, req) => answer(await cancel(ctx, req.params.id, text((req.body || {}).date))),
     /**
      * Implements operation eventsDelete.
      *
@@ -456,13 +661,15 @@ const plugin = {
       const events = await views(ctx);
       const now = ctx.now();
       // what is coming first, then what is over, latest first
-      const listed = [...events.filter((e) => endMs(e) >= now), ...events.filter((e) => endMs(e) < now).reverse()];
+      const next = new Map(events.map((e) => [e.uuid, between([e], now)[0]]).filter(([, e]) => e));
+      const listed = [...events.filter((e) => next.has(e.uuid)).sort((a, b) => byTime(next.get(a.uuid), next.get(b.uuid))), ...events.filter((e) => !next.has(e.uuid)).reverse()];
+      const shownAt = (e) => next.get(e.uuid) || e;
       const row = rowOf(q.edit);
       const record = row ? (row.kind === "event" ? events : venues).find((x) => x.uuid === row.id) : null;
       const kind = record ? row.kind : text(q.edit) === "venue" ? "venue" : "event";
       const edit = record ? `${kind}:${record.uuid}` : kind === "venue" ? "venue" : "";
       const venueName = (v) => [v.name, v.room].filter(Boolean).join(", ");
-      const choose = { property: "edit", title: "Working on", description: "Choose, then apply, to open another one", inputMethod: "select", options: Object.fromEntries([["", "A new event"], ["venue", "A new venue"], ...listed.map((e) => [`event:${e.uuid}`, `${e.title}, ${said(e.start, e.timeZone)}`]), ...venues.map((v) => [`venue:${v.uuid}`, `Venue: ${venueName(v)}`])]) };
+      const choose = { property: "edit", title: "Working on", description: "Choose, then apply, to open another one", inputMethod: "select", options: Object.fromEntries([["", "A new event"], ["venue", "A new venue"], ...listed.map((e) => [`event:${e.uuid}`, `${e.title}, ${said(shownAt(e).start, e.timeZone)}`]), ...venues.map((v) => [`venue:${v.uuid}`, `Venue: ${venueName(v)}`])]) };
       const field = (property, title, description = "", options = null) => ({ property, title, ...(description ? { description } : {}), inputMethod: options ? "select" : "textfield", ...(options ? { options } : {}) });
       let fields;
       let values;
@@ -472,11 +679,18 @@ const plugin = {
         values = { edit, name: v.name || "", room: v.room || "", address: v.address || "", mapUrl: v.mapUrl || "" };
       } else {
         const e = record || { status: "scheduled", timeZone: zone };
+        const how = ruleForm(e.repeats);
         fields = [
           choose, field("title", "Title"),
           field("start", "Start", "Such as 2027-01-15 18:00, or 2027-01-15 for all day"),
           field("end", "End", "The same way; empty when not known"),
           field("timeZone", "Time zone", "Such as America/New_York"),
+          field("freq", "Repeats", "The start and end above are the first time", { "": "Does not repeat", DAILY: "Every day", WEEKLY: "Every week", MONTHLY: "Every month on the same date", MONTHLYDAY: "Every month on the same weekday, such as the second Tuesday", MONTHLYLAST: "Every month on the last such weekday", YEARLY: "Every year" }),
+          { ...field("every", "Repeat every", "2 is every other day, week, month or year"), inputMethod: "number" },
+          field("days", "Days of the week", "For every week, such as Mon, Wed; empty for the start's own day"),
+          field("until", "Last date", "Such as 2027-05-01; empty when it goes on"),
+          field("skip", "Not on", "Dates it does not happen, such as 2027-02-12, 2027-02-19; for one that moved, add an event of its own"),
+          field("cancelledOn", "Cancelled on", "Dates people should see as cancelled"),
           field("venue", "Venue", "", Object.fromEntries([["", "None"], ...venues.map((v) => [v.uuid, venueName(v)])])),
           field("status", "Status", "", { scheduled: "Scheduled", tentative: "Tentative", cancelled: "Cancelled", postponed: "Postponed" }),
           field("group", "Group", "A team, section or track; each gets its own calendar"),
@@ -484,7 +698,7 @@ const plugin = {
           field("page", "Page about it", "", Object.fromEntries([["", "None"], ...(await ctx.entities.list("page")).map((p) => [p.id, p.title || p.id])])),
           field("description", "Description"),
         ];
-        values = { edit, title: e.title || "", start: said(e.start, e.timeZone), end: said(e.end, e.timeZone), timeZone: e.timeZone, venue: e.venue ? e.venue.uuid : "", status: e.status, group: e.group || "", category: e.category || "", page: e.page || "", description: e.description || "" };
+        values = { edit, title: e.title || "", start: said(e.start, e.timeZone), end: said(e.end, e.timeZone), timeZone: e.timeZone, ...how, skip: e.skip || "", cancelledOn: e.cancelledOn || "", venue: e.venue ? e.venue.uuid : "", status: e.status, group: e.group || "", category: e.category || "", page: e.page || "", description: e.description || "" };
       }
       const pageSize = Math.min(100, Math.max(1, Math.trunc(Number(q.pageSize)) || 25));
       const page = Math.min(Math.max(1, Math.ceil(listed.length / pageSize)), Math.max(1, Math.trunc(Number(q.page)) || 1));
@@ -492,15 +706,15 @@ const plugin = {
       const rowAction = { label: "Edit", icon: "icons:create", param: "edit" };
       return {
         title: "Events",
-        description: `New events are in ${zone} unless you say otherwise. People can subscribe to events.ics in their own calendar.`,
+        description: `New events are in ${zone} unless you say otherwise. People can subscribe to events.ics in their own calendar. An event that repeats is listed once, with its next time.`,
         query: { edit, page, pageSize },
         blocks: [
           { type: "filters", fields, values },
           { type: "actions", items: [{ id: "save", label: record ? `Save ${kind}` : `Add ${kind}`, icon: "icons:save", variant: "primary", operation: "eventsScreenSave", filters: true, body: { edit } }] },
           {
             type: "table", caption: "Events", rowKey: "id", select: true, rowAction, empty: "No events yet.",
-            columns: [{ key: "title", label: "Event" }, { key: "start", label: "Starts" }, { key: "end", label: "Ends" }, { key: "zone", label: "Time zone" }, { key: "venue", label: "Venue" }, { key: "group", label: "Group" }, { key: "status", label: "Status" }],
-            rows: listed.slice((page - 1) * pageSize, page * pageSize).map((e) => ({ id: `event:${e.uuid}`, title: e.title, start: said(e.start, e.timeZone), end: said(e.end, e.timeZone), zone: e.timeZone, venue: e.venue ? venueName(e.venue) : "", group: e.group, status: endMs(e) < now ? `${e.status}, over` : e.status })),
+            columns: [{ key: "title", label: "Event" }, { key: "start", label: "Starts" }, { key: "end", label: "Ends" }, { key: "repeats", label: "Repeats" }, { key: "zone", label: "Time zone" }, { key: "venue", label: "Venue" }, { key: "group", label: "Group" }, { key: "status", label: "Status" }],
+            rows: listed.slice((page - 1) * pageSize, page * pageSize).map((e) => ({ id: `event:${e.uuid}`, title: e.title, start: said(shownAt(e).start, e.timeZone), end: said(shownAt(e).end, e.timeZone), repeats: repeatWords(e), zone: e.timeZone, venue: e.venue ? venueName(e.venue) : "", group: e.group, status: next.has(e.uuid) ? shownAt(e).status : `${e.status}, over` })),
             paging: { page, pageSize, total: listed.length, pageSizes: [25, 50, 100] },
           },
           {
@@ -509,7 +723,7 @@ const plugin = {
             rows: venues.map((v) => ({ id: `venue:${v.uuid}`, name: v.name, room: v.room || "", address: v.address || "", events: uses(v) })),
           },
           { type: "actions", items: [
-            { id: "cancel", label: "Cancel events", icon: "notification:event-busy", operation: "eventsScreenCancel", selection: "required" },
+            { id: "cancel", label: "Cancel events", icon: "notification:event-busy", operation: "eventsScreenCancel", selection: "required", confirm: "Cancel what is checked? An event that repeats is cancelled on every date; for one date, edit it and use Cancelled on." },
             { id: "delete", label: "Delete", icon: "icons:delete", variant: "danger", operation: "eventsScreenDelete", selection: "required", confirm: "Delete what is checked? An event people may have in their calendars is better cancelled, so they see it is off." },
           ] },
         ],
@@ -526,14 +740,21 @@ const plugin = {
      */
     async eventsScreenSave(ctx, req) {
       const b = req.body || {};
-      const f = b.filters && typeof b.filters === "object" ? b.filters : {};
+      const f = b.filters && typeof b.filters === "object" ? { ...b.filters } : {};
       // choosing another one does not load it until it is applied: these values are not that one's
       if (text(f.edit) !== text(b.edit)) return bad(409, "Apply your choice under Working on first, then save");
       const row = rowOf(b.edit);
       const kind = row ? row.kind : text(b.edit) === "venue" ? "venue" : "event";
+      if (kind === "event" && f.freq !== undefined && f.freq !== null) {
+        const zone = known(text(f.timeZone)) ? text(f.timeZone) : zoneOf(ctx);
+        const how = formRule(f, zone);
+        if (how.message) return bad(422, how.message);
+        f.repeats = how.rule;
+      }
       const r = row ? await update(ctx, kind, row.id, f) : await create(ctx, kind, f);
       if (r.body) return r;
-      return { message: `${kind === "event" ? "Event" : "Venue"} ${row ? "saved" : "added"}` };
+      const stray = kind === "event" ? strayDates(r) : [];
+      return { message: `${kind === "event" ? "Event" : "Venue"} ${row ? "saved" : "added"}${stray.length ? `. It does not happen on ${stray.slice(0, 5).join(", ")} anyway: check that date` : ""}` };
     },
     /**
      * Implements operation eventsScreenCancel.
