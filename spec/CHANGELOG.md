@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### Outside audits put their scores on core's cards (0.1.0 draft)
+- Change: `schema/core-contracts.yaml` (`insights.check`) and spec/13 (`fetch`). The SEO settings link to outside audits (https://github.com/haxtheweb/issues/issues/3575); a plugin can now fill in a service's score. `insights.check` gains the `url` input, `reason`, the names `audit.<service>` and one summary for scores, and says that such a result goes to its service only when `fresh` is set. `ctx.fetch` takes `timeoutMs`, because PageSpeed and ora work while the request waits. `ora` and `pagespeed` are the first two.
+- Upgrade recipe: nothing for a plugin. A backend serves `POST /x/api/v1/plugins/insights.check` with the site's credentials, which calls the contract and lists the installed plugins that could answer, and honors `timeoutMs` in its live fetch.
+- Fixture: `optional-plugins/ora/tests/cases/ora.yaml`, `optional-plugins/pagespeed/tests/cases/pagespeed.yaml`.
+
 ### A plugin's blocks count toward learner progress (0.1.0 draft)
 - Change: spec/07 (Element roles) and 8.3, new `xapi` in `schema/element-registry-entry.schema.json`, `harness/xapi-vocabulary.mjs`. Core knew what its own blocks track from a list built in, so a poll or any other plugin block was never waited for and showed as undeclared (https://github.com/haxtheweb/issues/issues/3507). `quick-poll` counts now; `page-feedback` and `pokeapi` say they send nothing.
 - Upgrade recipe: a plugin with a `role: block` element adds `xapi` to its registry file: what it sends, or `tracks: false` with a reason. If the element has a static `xapiVocabulary`, copy it. A backend serves the engine's `xapi` at `GET /x/api/v1/plugins/xapi.json` and names it in the page shell when it lists something; a static build writes it beside `registry.json`.
