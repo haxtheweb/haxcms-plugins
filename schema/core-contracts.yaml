@@ -14,7 +14,7 @@ contracts:
   import.platform:
     description: Turn content from another platform into pages for a new site
     dispatch: chosen
-    # input { html?, xml?, url?, files?: [{ name, data (base64) } | { name, upload, size }] } ->
+    # input { html?, xml?, url?, files?: [{ name, data (base64) } | { name, upload, size }], include?: [<kind>] } ->
     #   { title, items: [{ id, title, slug, parent, order, content, metadata? }],
     #     files?: [{ path, url } | { path, data } | { path, entry }],
     #     site?: { license?, description?, theme? }, truncated?: true, stats?: { ... } }
@@ -26,10 +26,13 @@ contracts:
     # Before the call core gives input.url a scheme (https:// when missing) and applies deployment host aliases, so
     # egress { input: url } opens the host that will really be fetched.
     # inspect (optional; haxtheweb/issues/3364, GAPS 30): the same input as convert ->
-    #   { title?, kinds: { <kind>: count, .. }, outline?: [{ title, kind?, children?: [..] }], warnings?: [..] } or
+    #   { title?, kinds: { <kind>: count, .. }, selectable?: [<kind>], outline?: [{ title, kind?, children?: [..] }], warnings?: [..] } or
     #   { error }: what convert would bring over, counted ("10 lessons, 5 quizzes, 120 files"), with no page content
     #   and no file data, so a screen can show it before anything is imported. An importer that has no inspect is
     #   called for convert alone; core shows its stats after the import instead.
+    # selectable (haxtheweb/issues/3585): the counted kinds a person can leave out. Core offers a choice only where it is
+    #   given, and passes the kinds they kept as input.include to convert; no include means everything. An importer that
+    #   gives selectable honors include, and answers { error } for an include that names none of its kinds, never everything.
     operations: [convert, inspect]
     # operations an implementer may leave out; core calls one only where the implementer has it
     optional: [inspect]
