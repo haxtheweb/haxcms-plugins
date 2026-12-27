@@ -20,6 +20,8 @@ for (const dir of dirs) {
   if (!m.admin || !existsSync(join(dir, m.admin))) continue;
   const admin = parse(readFileSync(join(dir, m.admin), "utf8")) || {};
   if (!admin.screen) continue;
+  // a screen the plugin draws itself has no document to check; its element is checked like any other front end
+  if (admin.screen.element) continue;
   const op = admin.screen.operation;
   const run = spawnSync(process.execPath, [join(root, "harness/run-cases.mjs"), dir, "--json", "--outputs"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   let report;
