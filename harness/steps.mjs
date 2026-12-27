@@ -26,7 +26,7 @@ export async function step(backend, raw, vars = {}) {
   // reload: a backend with durable storage re-reads its records from it (spec/13 section 9), so a case can check that
   // what is on disk matches; the in-memory reference has nothing to re-read
   else if (s.reload) { if (backend.reload) await backend.reload(); }
-  else if (s.record) Object.assign(out, { subject: structuredClone((backend.records[s.record.type] || {})[s.record.id || backend.site.id] || null) });
+  else if (s.record) Object.assign(out, { subject: structuredClone((backend.recordOf ? backend.recordOf(s.record.type, s.record.id || backend.site.id) : (backend.records[s.record.type] || {})[s.record.id || backend.site.id]) || null) });
   // registry: the plugin registry a backend serves (spec/03): status, needs, how it fits each target
   else if (s.registry) Object.assign(out, { status: 200, body: Object.fromEntries((await backend.registry()).map((e) => [e.id, e])) });
   // openapi: the contract a backend serves for its plugins (spec/13 section 5), for one plugin or all, as what a
