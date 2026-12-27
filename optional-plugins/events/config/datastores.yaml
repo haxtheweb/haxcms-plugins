@@ -5,3 +5,6 @@ stores:
   - id: feeds          # names of the group and category calendars written so far: one nothing is in any more is emptied, not left stale
     scope: site
     file: feeds.json
+  - id: import         # the file waiting to be looked over; private, and emptied when it is added or discarded
+    scope: siteData
+    file: import.json
