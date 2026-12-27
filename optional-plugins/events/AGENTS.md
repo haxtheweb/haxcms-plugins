@@ -5,6 +5,7 @@ Events and venues as entities in a public site store, the `event-schedule` block
 
 ## Layout
 - `src/nodejs/index.js`, `src/php/Plugin.php`: the same logic twice. Change both together.
+- `src/nodejs/import.js`, `src/php/EventsImport.php`: reading a `.csv` or `.ics` into rows. Pure, the same twice. What is here already, what to ask and what gets written is in the two files above (`review()`, `acceptImport()`).
 - `frontend/dist/event-schedule.js`: the block (Lit, DDD block frame). It reads `events.json` beside the site's pages and never calls a route, so a static copy works.
 - `config/`: entities, stores, routes, settings, the screen. `registries/webmcp/`: two tools that read, three that change something (tier 2: the person confirms each call).
 
@@ -17,6 +18,8 @@ Events and venues as entities in a public site store, the `event-schedule` block
 - A calendar address, once written, stays with its group or category (`feeds` store). Never give it to another name, never leave it stale: empty it.
 - Every change to an event raises `sequence`; calendar apps ignore a change without it.
 - A link to a page goes out only when a visitor can open the page (`pageLinks`).
+- An import writes nothing before it is accepted, and never decides that two names are one: it asks. The file waits in a private store and is read again for every view, so the review always matches what is on the site now.
+- An imported event's id is made from the id the file gives it, or from its title, day and group. Changing how it is made adds everyone's events a second time on their next import.
 - Everything from an event is text: escape it in iCalendar, never render it as HTML.
 - Use `ctx.now()`, never the runtime clock.
 
@@ -26,6 +29,7 @@ Events and venues as entities in a public site store, the `event-schedule` block
 ## Diagnose
 - The block says events could not be loaded: `events.json` is not there. Save an event or rebuild the site's managed files; in a static copy, publish again.
 - A subscribed calendar is behind: open the `.ics` address in a browser. If it is right there, the calendar app has not asked again yet.
+- An import added an event twice: the file has no id column and its title, day or group changed since.
 - "Apply your choice under Working on first": another event was chosen in the form but not loaded, so its values were not on screen.
 
 ## Upgrade notes

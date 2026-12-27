@@ -341,3 +341,95 @@
         expect: { status: 200, body: { message: Event saved } }
       - call: { operation: eventsGet, credentials: none, params: { id: e1 } }
         expect: { body: { repeats: "", skip: "", cancelledOn: "" } }
+- id: events-014
+  title: "a messy schedule is looked over before anything is added"
+  operation: eventsImport
+  given: "a CSV with near names, a placeholder, a cut title, missing years, a past date, a row twice and one that can't be read"
+  when: "it is imported, accepted too early, decided on, accepted, and imported again with one time changed"
+  then: "the review names each problem and asks about near names; nothing is stored until then; the second time changes one event and adds none"
+  run:
+    now: "2027-01-10T12:00:00Z"
+    settings: { timeZone: America/New_York }
+    records:
+      venue: [{ uuid: v1, name: Pegula Ice Arena, room: "", address: "", mapUrl: "" }]
+      event: [{ uuid: e1, title: Old one, start: "2027-02-01T23:00:00.000Z", timeZone: America/New_York, status: scheduled, group: Icers U12, sequence: 0, updated: "2027-01-01T00:00:00.000Z" }]
+    steps:
+      - call: { operation: eventsImport, body: { file: { name: schedule.csv, text: "Winter schedule,,,,\nEvent,Date,Time,Location,Team\nPractice,1/15/2027,6-7:30 PM,Pegula Ice Arena,Icers U12\nPractice,1/22/2027,6:00 PM,Pegula Community Rink,Icrs U12\n\"Game vs. Wild (away\",Sat Jan 23,TBD,\"Main Rink, Bellefonte\",Icers U14\nHOLD,Feb 6,9am-noon,,\nTryouts,1/2/2027,5pm,Pegula Ice Arena,\nPractice,1/15/2027,6-7:30 PM,Pegula Ice Arena,Icers U12\nBanquet,someday,,,\n" } } }
+        expect: { status: 200, body: { message: "Read 7 events. Look them over, then add them" } }
+      - call: { operation: eventsList, credentials: none }
+        expect: { body: { total: 1 } }
+      - call: { operation: eventsScreen }
+        expect:
+          status: 200
+          contains: ["Venue: Pegula Community Rink", "Same as Pegula Ice Arena", "Group: Icrs U12", "Same as Icers U12", "Choose for 2 names", "In the file twice", "Over already", "A placeholder; added as tentative", "Its title may be cut off", "No year; taken as 2027", "Its time is not known yet", "Can't read the date", "2027-01-15 18:00", "2027-01-15 19:30", "Main Rink, Bellefonte (new)"]
+          notContains: ["Group: Icers U14"]
+      - call: { operation: eventsImportAccept, body: { filters: {} } }
+        expect: { status: 422, message: "Choose first: Venue: Pegula Community Rink; Group: Icrs U12" }
+      - call: { operation: eventsScreen, query: { venue1: v1, group1: "is:Icers U12" } }
+        expect: { status: 200, notContains: ["Choose for"], contains: ["Add 4 events to the site"] }
+      - call: { operation: eventsImportAccept, body: { filters: { venue1: v1, group1: "is:Icers U12" } } }
+        expect: { status: 200, body: { message: "Added 4 events, added 1 venue" } }
+      - call: { operation: eventsList, credentials: none }
+        expect: { contains: ["2027-01-15T23:00:00.000Z", "2027-01-16T00:30:00.000Z", '"title":"HOLD"'], notContains: ["Tryouts", "Banquet", "Icrs"], body: { total: 5 } }
+      - managed: events.ics
+        expect: { contains: ["SUMMARY:Practice", "LOCATION:Main Rink\\, Bellefonte"], notContains: [Tryouts] }
+      - call: { operation: eventsImport, body: { file: { name: schedule.csv, text: "Event,Date,Time,Location,Team\nPractice,1/15/2027,8:00 PM,Pegula Ice Arena,Icers U12\nPractice,1/22/2027,6:00 PM,Pegula Ice Arena,Icers U12\n" } } }
+        expect: { status: 200 }
+      - call: { operation: eventsScreen }
+        expect: { status: 200, contains: ["Changes its start, end", "No change", "Add 1 event to the site"] }
+      - call: { operation: eventsImportAccept, body: { filters: {} } }
+        expect: { status: 200, body: { message: "Updated 1" } }
+      - call: { operation: eventsList, credentials: none }
+        expect: { contains: ["2027-01-16T01:00:00.000Z"], notContains: ["2027-01-15T23:00:00.000Z"], body: { total: 5 } }
+      - call: { operation: eventsImportAccept, body: {} }
+        expect: { status: 404 }
+- id: events-015
+  title: "a calendar file brings its zones, repeats and exceptions"
+  operation: eventsImport
+  given: "an .ics with an Outlook zone, a weekly event with a date left out, one moved and one cancelled, an all-day event, a length instead of an end, and a rule that can't be kept"
+  when: "it is imported and added"
+  then: "times are right in their zone; the moved date stands by itself; the last day is the one before the file's end; the rule that can't be kept is said"
+  run:
+    now: "2027-01-01T12:00:00Z"
+    settings: { timeZone: America/New_York }
+    steps:
+      - call:
+          operation: eventsImport
+          body:
+            file:
+              name: club.ics
+              text: "BEGIN:VCALENDAR\r\nX-WR-TIMEZONE:America/Chicago\r\nBEGIN:VTIMEZONE\r\nTZID:Eastern Standard Time\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:a@club\r\nSUMMARY:Weekly skate\\, all\r\n  ages\r\nDTSTART;TZID=\"Eastern Standard Time\":20270107T180000\r\nDTEND;TZID=\"Eastern Standard Time\":20270107T190000\r\nRRULE:FREQ=WEEKLY;COUNT=5\r\nEXDATE;TZID=Eastern Standard Time:20270114T180000\r\nLOCATION:Town Rink\r\nBEGIN:VALARM\r\nSUMMARY:Alarm\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a@club\r\nRECURRENCE-ID;TZID=Eastern Standard Time:20270121T180000\r\nSUMMARY:Weekly skate moved\r\nDTSTART;TZID=Eastern Standard Time:20270122T200000\r\nDURATION:PT90M\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a@club\r\nRECURRENCE-ID;TZID=Eastern Standard Time:20270128T180000\r\nSTATUS:CANCELLED\r\nSUMMARY:Weekly skate\r\nDTSTART;TZID=Eastern Standard Time:20270128T180000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:b@club\r\nSUMMARY:Camp\r\nDTSTART;VALUE=DATE:20270614\r\nDTEND;VALUE=DATE:20270619\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:c@club\r\nSUMMARY:Odd one\r\nDTSTART:20270301T150000Z\r\nRRULE:FREQ=HOURLY\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        expect: { status: 200, body: { message: "Read 4 events. Look them over, then add them" } }
+      - call: { operation: eventsScreen }
+        expect: { status: 200, contains: ["2027-01-07 18:00", "2027-01-22 21:30", "2027-06-18", "It repeats in a way that can't be kept", "Every week until 2027-02-04", "2027-03-01 09:00"], notContains: ["Dates like", "Alarm"] }
+      - call: { operation: eventsImportAccept, body: { filters: {} } }
+        expect: { status: 200, body: { message: "Added 4 events, added 1 venue" } }
+      - managed: events.ics
+        expect: { contains: ["DTSTART:20270107T230000Z", "DTSTART:20270123T010000Z", "SUMMARY:Weekly skate\\, all ages"], notContains: ["DTSTART:20270114T230000Z", "DTSTART:20270121T230000Z"] }
+- id: events-016
+  title: "a file that is not a schedule is refused, and an import can be discarded"
+  operation: eventsImport
+  given: "nothing waiting"
+  when: "an empty file, a spreadsheet, a list without columns and an empty calendar are sent, then a European CSV that is discarded"
+  then: "422 each time with what to do; day-first dates are found out from the file; after discarding, the usual screen is back"
+  run:
+    now: "2027-01-01T12:00:00Z"
+    steps:
+      - call: { operation: eventsImport, body: { file: { name: a.csv, text: " \n" } } }
+        expect: { status: 422, message: "Choose a .csv or .ics file" }
+      - call: { operation: eventsImport, body: {} }
+        expect: { status: 422 }
+      - call: { operation: eventsImport, body: { file: { name: a.xlsx, text: "PK\u0003\u0004zip" } } }
+        expect: { status: 422, message: "save it as CSV" }
+      - call: { operation: eventsImport, body: { file: { name: a.csv, text: "one,two\n1,2\n" } } }
+        expect: { status: 422, message: "at least Title and Date" }
+      - call: { operation: eventsImport, body: { file: { name: a.ics, text: "BEGIN:VCALENDAR\nEND:VCALENDAR\n" } } }
+        expect: { status: 422, message: "no events in that calendar" }
+      - call: { operation: eventsImport, body: { file: { name: eu.csv, text: "Name;When;Start;End;Status;Team;Location\nKonzert;03.04.2027;19:30;22:00;;Team A;Halle Rink 1\nProbe;15.04.2027;19:30;01:00;cancelled;Team B;Halle Rink 2\n" } } }
+        expect: { status: 200 }
+      - call: { operation: eventsScreen }
+        expect: { status: 200, contains: ["2027-04-03 19:30", "2027-04-16 01:00", '"dates":"dmy"', '"status":"cancelled"', "Halle Rink 2 (new)"], notContains: ["Group: ", "Venue: "] }
+      - call: { operation: eventsImportDiscard, body: {} }
+        expect: { status: 200 }
+      - call: { operation: eventsScreen }
+        expect: { status: 200, contains: ["Import a schedule", "No events yet."] }

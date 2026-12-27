@@ -1,5 +1,6 @@
 // Events (Node). Mirrored in src/php/Plugin.php; both must write identical bytes.
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { MAX_BYTES, MAX_ROWS, alike, clean, columnsOf, csvRows, datesIn, fromCsv, fromIcs, look, plain, typo } from "./import.js";
 
 const DAY = 86400000;
 const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -265,6 +266,8 @@ async function pageLinks(ctx) {
 
 /** Write events.json and every calendar. Called after each change and on a rebuild, so they never lag behind. */
 async function writeFiles(ctx) {
+  // an import writes them once, after everything it adds
+  if (importing.has(String(ctx.site.id))) return;
   const since = ctx.now() - KEEP_PAST_DAYS * DAY;
   const written = await views(ctx);
   const events = between(written, since, 0, ctx.now());
@@ -401,6 +404,217 @@ function ruleForm(rule) {
 /** "event:<uuid>" and "venue:<uuid>": how the screen names its rows. */
 const rowOf = (v) => { const m = /^(event|venue):(.+)$/.exec(text(v)); return m ? { kind: m[1], id: m[2] } : null; };
 const idsOf = (req) => (req.body && Array.isArray(req.body.ids) ? req.body.ids : []).map(rowOf).filter(Boolean);
+
+// ---- importing: the file waits in a private store, is read again for every view of the review, and nothing is an event until it is accepted ----
+const importing = new Set();
+const SHOWN = 60;
+const pad = (list, max = SHOWN) => list.slice(0, max);
+const helpers = {
+  isDate, known, when, said, ruleOf, nextDay,
+  dayBefore: (date) => dateOf(dayNo(date) - 1),
+  later: (t, seconds) => (isDate(t) ? dateOf(dayNo(t) + Math.floor(seconds / 86400)) : new Date(Date.parse(t) + seconds * 1000).toISOString()),
+};
+/** An imported event's id is made from what the file calls it, so importing it again finds it. */
+const keyOf = (kind, s) => `${kind}-${createHash("sha256").update(s).digest("hex").slice(0, 24)}`;
+/** The rows of a file, or a message saying why there are none. */
+function readRows(draft, how) {
+  if (/^[\s\uFEFF]*BEGIN:VCALENDAR/i.test(draft.text)) {
+    const rows = fromIcs(draft.text, how, helpers);
+    return rows.length ? { rows: rows.map(look), dates: null } : { message: "There are no events in that calendar" };
+  }
+  const table = csvRows(draft.text);
+  const found = columnsOf(table);
+  if (!found) return { message: "Its first row has to name the columns, with at least Title and Date" };
+  const at = found.at.date === undefined ? found.at.start : found.at.date;
+  const dates = datesIn(table.slice(found.row + 1).map((r) => r.cells[at] || ""));
+  const rows = fromCsv(table, found, { ...how, dates: how.dates || dates || "mdy" }, helpers);
+  return rows.length ? { rows: rows.map(look), dates } : { message: "There is nothing under its column names" };
+}
+/** What the file says, what of it is here already, and what a person has to decide. f: the review form's values. */
+async function review(ctx, draft, f) {
+  const zone = known(text(f.zone)) ? text(f.zone) : zoneOf(ctx);
+  const dates = ["mdy", "dmy"].includes(f.dates) ? f.dates : "";
+  const read = readRows(draft, { zone, dates, today: said(new Date(ctx.now()).toISOString(), zone).slice(0, 10) });
+  if (read.message) return read;
+  const { rows } = read;
+  const events = await ctx.entities.list("event");
+  const byId = new Map(events.map((e) => [e.uuid, e]));
+  const venues = await venuesByName(ctx);
+  const called = (v) => [v.name, v.room].filter(Boolean).join(", ");
+  const questions = [];
+  // ---- places: one that is here by that name is that one; one that looks like another is asked about ----
+  const places = [];
+  for (const e of rows) {
+    if (e.error || e.venue === "") continue;
+    const key = plain(`${e.venue} ${e.room}`);
+    let p = places.find((x) => x.key === key);
+    if (!p) { p = { key, name: Array.from(e.venue).slice(0, 200).join(""), room: Array.from(e.room).slice(0, 100).join(""), address: Array.from(e.address).slice(0, 300).join(""), use: null }; places.push(p); }
+    e.place = p;
+  }
+  places.forEach((p, i) => {
+    const here = venues.find((v) => plain(`${v.name} ${v.room || ""}`) === p.key) || (p.room ? null : venues.find((v) => plain(venueLine(v)) === p.key));
+    if (here) { p.use = here.uuid; return; }
+    const near = [
+      ...venues.filter((v) => (p.room ? plain(v.room || "") === plain(p.room) && alike(v.name, p.name) : alike(called(v), p.name))).map((v) => [v.uuid, `Same as ${called(v)}`]),
+      ...places.slice(0, i).map((x, j) => [x, j]).filter(([x]) => !x.use && plain(x.room) === plain(p.room) && alike(x.name, p.name)).map(([x, j]) => [`place${j}`, `Same as ${called(x)}, also in this file`]),
+    ];
+    if (!near.length) return;
+    const property = `venue${i}`;
+    const given = text(f[property]);
+    const options = { "": "Choose", new: `A new venue, ${called(p)}`, ...Object.fromEntries(near) };
+    p.choice = Object.hasOwn(options, given) ? given : "";
+    questions.push({ property, title: `Venue: ${called(p)}`, options, value: p.choice, open: p.choice === "" });
+    if (p.choice !== "" && p.choice !== "new") p.use = p.choice.startsWith("place") ? places[Number(p.choice.slice(5))] : p.choice;
+  });
+  // ---- groups: only a slip is asked about ----
+  const groups = [...new Set(rows.filter((e) => !e.error && e.group).map((e) => e.group))];
+  const named = [...new Set(events.map((e) => e.group).filter(Boolean))].sort(order);
+  groups.forEach((g, i) => {
+    if (named.includes(g)) return;
+    const near = [...named, ...groups.slice(0, i)].filter((x) => plain(x) === plain(g) || typo(x, g));
+    if (!near.length) return;
+    const property = `group${i}`;
+    const options = { "": "Choose", new: `A group of its own, ${g}`, ...Object.fromEntries(near.map((x) => [`is:${x}`, `Same as ${x}`])) };
+    const given = text(f[property]);
+    const value = Object.hasOwn(options, given) ? given : "";
+    questions.push({ property, title: `Group: ${g}`, options, value, open: value === "" });
+    if (value.startsWith("is:")) for (const e of rows) if (e.group === g) e.group = value.slice(3);
+  });
+  // ---- each event: new, changed, the same, or not to be added ----
+  const today = ctx.now();
+  const seen = new Set();
+  const host = String(ctx.site.id);
+  const whole = (p) => (p.use && typeof p.use === "object" ? whole(p.use) : p);
+  for (const e of rows) {
+    e.what = "error";
+    if (e.error) continue;
+    const mine = /^(event-[a-z0-9-]+?)(?:-(\d{8}))?@(.+)$/.exec(e.id);
+    if (mine && mine[3] === host && mine[2] && byId.has(mine[1])) { e.what = "out"; e.flags = ["One date of an event that is here already"]; continue; }
+    let before = mine && mine[3] === host ? byId.get(mine[1]) : null;
+    let mark = "";
+    if (!before) {
+      // without an id of its own, an event is known by its title, day and group
+      const like = `${plain(e.title)}|${said(when(e.start, e.zone) || "", e.zone).slice(0, 10)}|${plain(e.group)}`;
+      const same = `${like}|${e.start}|${e.end}|${e.place ? e.place.key : ""}`;
+      if (e.id === "" && seen.has(same)) { e.what = "out"; e.flags = ["In the file twice"]; continue; }
+      seen.add(same);
+      let n = 1;
+      do mark = keyOf("event", e.id === "" ? `${like}|${n++}` : `id|${e.id}`); while (e.id === "" && seen.has(mark));
+      if (seen.has(mark)) { e.what = "out"; e.flags = ["In the file twice"]; continue; }
+      seen.add(mark);
+      before = byId.get(mark);
+    }
+    const given = {};
+    for (const [k, v] of Object.entries({ title: e.title, start: e.start, end: e.end, status: e.status, group: e.group, category: e.category, description: e.description, repeats: e.repeats, skip: e.skip, cancelledOn: e.cancelledOn })) if (v !== "") given[k] = v;
+    given.timeZone = e.zone;
+    // what the file leaves empty stays as it is here
+    const wanted = { uuid: mark, title: "", start: "", ...(before || {}), ...given };
+    // an event that moved keeps no end from its old day
+    if (before && !given.end && when(given.start, e.zone) !== before.start) wanted.end = "";
+    const place = e.place ? whole(e.place) : null;
+    if (place) wanted.venue = typeof place.use === "string" ? place.use : "";
+    const c = await checked(ctx, "event", wanted, before || null);
+    if (c.message) { e.error = c.message; continue; }
+    e.record = c.record;
+    if (place && typeof place.use !== "string") e.newPlace = place;
+    const over = endMs(c.record) < today && !c.record.repeats;
+    if (before) {
+      const changes = [["title", "title"], ["start", "start"], ["end", "end"], ["timeZone", "time zone"], ["status", "status"], ["venue", "venue"], ["group", "group"], ["category", "category"], ["description", "description"], ["repeats", "how it repeats"], ["skip", "dates left out"], ["cancelledOn", "dates cancelled"]].filter(([k]) => (k === "venue" && e.newPlace) || (c.record[k] || "") !== (before[k] || "")).map(([, name]) => name);
+      e.what = changes.length ? "update" : "same";
+      if (changes.length) e.flags.unshift(`Changes its ${changes.join(", ")}`);
+    } else if (over && f.past !== "keep") { e.what = "out"; e.flags.unshift("Over already"); } else { e.what = "new"; if (over) e.flags.unshift("Over already"); }
+  }
+  return { rows, questions, names: Object.fromEntries(venues.map((v) => [v.uuid, called(v)])), dates: read.dates, chosen: { zone, dates: dates || read.dates || "mdy", past: f.past === "keep" ? "keep" : "" } };
+}
+const LABELS = { new: "New", update: "Update", same: "No change", out: "Left out", error: "Can't be added" };
+const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** The review, as a screen. */
+async function reviewScreen(ctx, draft, q) {
+  const r = await review(ctx, draft, q);
+  const name = Array.from(text(draft.name)).slice(0, 100).join("") || "the file";
+  const discard = { id: "discard-import", label: "Discard this import", icon: "icons:close", operation: "eventsImportDiscard" };
+  const screen = { title: "Review the import", description: `Nothing from ${name} is on the site yet. Look it over, then add it.` };
+  if (r.message) return { ...screen, query: {}, blocks: [{ type: "notice", level: "error", text: `${name} can't be imported. ${r.message}` }, { type: "actions", items: [discard] }] };
+  const n = (what) => r.rows.filter((e) => e.what === what).length;
+  const open = r.questions.filter((x) => x.open).length;
+  const flagged = r.rows.filter((e) => ["new", "update"].includes(e.what) && e.flags.some((x) => !x.startsWith("Changes its"))).length;
+  const fields = [{ property: "zone", title: "Times are in", description: "For times the file gives no zone for, such as America/New_York", inputMethod: "textfield" }];
+  if (r.dates !== null) fields.push({ property: "dates", title: "Dates like 3/4/2027 are", inputMethod: "select", options: { mdy: "Month first, March 4", dmy: "Day first, 3 April" } });
+  fields.push({ property: "past", title: "Events that are over", inputMethod: "select", options: { "": "Leave them out", keep: "Add them too" } });
+  for (const x of pad(r.questions)) fields.push({ property: x.property, title: x.title, description: "It looks like one that is here already", inputMethod: "select", options: x.options });
+  const values = { ...r.chosen, ...Object.fromEntries(pad(r.questions).map((x) => [x.property, x.value])) };
+  const pageSize = Math.min(100, Math.max(1, Math.trunc(Number(q.pageSize)) || 50));
+  const page = Math.min(Math.max(1, Math.ceil(r.rows.length / pageSize)), Math.max(1, Math.trunc(Number(q.page)) || 1));
+  // what needs a look comes first, in the file's own order
+  const first = (e) => (e.what === "error" ? 0 : ["new", "update"].includes(e.what) && e.flags.length ? 1 : 2);
+  const rows = r.rows.map((e, i) => ({ e, i })).sort((a, b) => first(a.e) - first(b.e) || a.i - b.i);
+  const place = (e) => (!e.place ? "" : e.newPlace ? `${[e.newPlace.name, e.newPlace.room].filter(Boolean).join(", ")} (new)` : r.names[e.record ? e.record.venue : ""] || [e.venue, e.room].filter(Boolean).join(", "));
+  const notices = [];
+  if (r.dates === "" && !q.dates) notices.push({ type: "notice", level: "warning", text: "Nothing in the file says whether 3/4/2027 is March 4 or 3 April. Check that the dates below are right." });
+  if (open) notices.push({ type: "notice", level: "warning", text: `Choose for ${count(open, "name")} below that may be one you already have.` });
+  return {
+    ...screen,
+    query: { ...values, page, pageSize },
+    blocks: [
+      { type: "stats", items: [{ label: "New", value: n("new"), level: "success" }, { label: "Updates", value: n("update"), level: "info" }, { label: "No change", value: n("same") }, { label: "To check", value: flagged, level: flagged ? "warning" : "info" }, { label: "Left out", value: n("out") }, { label: "Can't be added", value: n("error"), level: n("error") ? "error" : "info" }] },
+      ...notices,
+      { type: "filters", fields, values },
+      {
+        type: "table", caption: "What is in the file", rowKey: "row", select: true, empty: "Nothing.",
+        columns: [{ key: "what", label: "What happens" }, { key: "title", label: "Event" }, { key: "start", label: "Starts" }, { key: "end", label: "Ends" }, { key: "venue", label: "Venue" }, { key: "group", label: "Group" }, { key: "status", label: "Status" }, { key: "check", label: "To check" }],
+        rows: rows.slice((page - 1) * pageSize, page * pageSize).map(({ e, i }) => ({ row: i, what: LABELS[e.what], title: e.title, start: e.record ? said(e.record.start, e.record.timeZone) : e.start, end: e.record ? said(e.record.end, e.record.timeZone) : e.end, venue: place(e), group: e.group, status: e.record ? e.record.status : e.status, check: [e.error, ...e.flags, e.record ? repeatWords(e.record) : ""].filter(Boolean).join(". ") })),
+        paging: { page, pageSize, total: r.rows.length, pageSizes: [25, 50, 100] },
+      },
+      { type: "actions", items: [
+        { id: "accept-import", label: `Add ${count(n("new") + n("update"), "event")} to the site`, icon: "icons:check", variant: "primary", operation: "eventsImportAccept", filters: true },
+        { id: "accept-checked", label: "Add only what is checked", icon: "icons:done-all", operation: "eventsImportAccept", filters: true, selection: "required" },
+        discard,
+      ] },
+    ],
+  };
+}
+/** Put what was reviewed on the site: new venues first, then events. ids: only these rows. */
+async function acceptImport(ctx, draft, f, ids) {
+  const r = await review(ctx, draft, f);
+  if (r.message) return bad(422, r.message);
+  const open = r.questions.filter((x) => x.open);
+  if (open.length) return bad(422, `Choose first: ${pad(open, 5).map((x) => x.title).join("; ")}`);
+  const only = ids ? new Set(ids.map(Number)) : null;
+  const wanted = r.rows.filter((e, i) => ["new", "update"].includes(e.what) && (!only || only.has(i)));
+  if (!wanted.length) return bad(422, "None of that is new or changed");
+  const site = String(ctx.site.id);
+  if (importing.has(site)) return bad(409, "Another import is being added; try again in a moment");
+  const done = { new: 0, update: 0, venues: 0 };
+  const failed = [];
+  importing.add(site);
+  try {
+    for (const e of wanted) {
+      const record = { ...e.record };
+      if (e.newPlace) {
+        if (!e.newPlace.made) {
+          const id = keyOf("venue", e.newPlace.key);
+          // one that had this name and was given another since stays as it is
+          const taken = await ctx.entities.get("venue", id);
+          const v = await save(ctx, "venue", { uuid: taken ? newId(ctx, "venue") : id, name: e.newPlace.name, room: e.newPlace.room, address: e.newPlace.address });
+          if (v.body) { failed.push(`${e.title}: ${v.body.error}`); continue; }
+          e.newPlace.made = v.uuid;
+          done.venues++;
+        }
+        record.venue = e.newPlace.made;
+      }
+      const saved = await save(ctx, "event", record);
+      if (saved.body) failed.push(`${e.title}: ${saved.body.error}`);
+      else done[e.what]++;
+    }
+  } finally {
+    importing.delete(site);
+  }
+  await writeFiles(ctx);
+  await ctx.storage.write("import", {});
+  const given = [done.new ? `Added ${count(done.new, "event")}` : "", done.update ? `updated ${done.update}` : "", done.venues ? `added ${count(done.venues, "venue")}` : ""].filter(Boolean).join(", ");
+  return { message: `${given.charAt(0).toUpperCase()}${given.slice(1) || "Nothing was added"}${failed.length ? `. ${failed.length} could not be: ${pad(failed, 3).join("; ")}` : ""}` };
+}
+const draftOf = async (ctx) => { const d = await ctx.storage.read("import"); return d && typeof d.text === "string" ? d : null; };
 
 const plugin = {
   hooks: {
@@ -656,6 +870,8 @@ const plugin = {
      */
     async eventsScreen(ctx, req) {
       const q = req.query || {};
+      const draft = await draftOf(ctx);
+      if (draft) return reviewScreen(ctx, draft, q);
       const zone = zoneOf(ctx);
       const venues = await venuesByName(ctx);
       const events = await views(ctx);
@@ -710,7 +926,7 @@ const plugin = {
         query: { edit, page, pageSize },
         blocks: [
           { type: "filters", fields, values },
-          { type: "actions", items: [{ id: "save", label: record ? `Save ${kind}` : `Add ${kind}`, icon: "icons:save", variant: "primary", operation: "eventsScreenSave", filters: true, body: { edit } }] },
+          { type: "actions", items: [{ id: "save", label: record ? `Save ${kind}` : `Add ${kind}`, icon: "icons:save", variant: "primary", operation: "eventsScreenSave", filters: true, body: { edit } }, { id: "import", label: "Import a schedule", icon: "icons:file-upload", operation: "eventsImport", file: { accept: [".csv", ".ics"], maxBytes: MAX_BYTES, tooBig: "That file is over 1 MB. Split it, or save only the schedule." } }] },
           {
             type: "table", caption: "Events", rowKey: "id", select: true, rowAction, empty: "No events yet.",
             columns: [{ key: "title", label: "Event" }, { key: "start", label: "Starts" }, { key: "end", label: "Ends" }, { key: "repeats", label: "Repeats" }, { key: "zone", label: "Time zone" }, { key: "venue", label: "Venue" }, { key: "group", label: "Group" }, { key: "status", label: "Status" }],
@@ -755,6 +971,54 @@ const plugin = {
       if (r.body) return r;
       const stray = kind === "event" ? strayDates(r) : [];
       return { message: `${kind === "event" ? "Event" : "Venue"} ${row ? "saved" : "added"}${stray.length ? `. It does not happen on ${stray.slice(0, 5).join(", ")} anyway: check that date` : ""}` };
+    },
+    /**
+     * Implements operation eventsImport.
+     *
+     * Takes a .csv or .ics file to be looked over. It waits in a private store: no event is made or changed.
+     *
+     * @param {object} ctx
+     * @param {object} req  req.body.file { name, text }.
+     * @returns {Promise<object>}  { message }, or a 422 response saying what is wrong with the file.
+     */
+    async eventsImport(ctx, req) {
+      const file = req.body && req.body.file && typeof req.body.file === "object" ? req.body.file : {};
+      const written = typeof file.text === "string" ? file.text : "";
+      if (clean(written) === "") return bad(422, "Choose a .csv or .ics file with a schedule in it");
+      if (written.startsWith("PK\u0003\u0004")) return bad(422, "That is an Excel file. In Excel, save it as CSV and choose that one");
+      if (new TextEncoder().encode(written).length > MAX_BYTES * 1.5) return bad(422, "That file is too big; save only the schedule");
+      const draft = { name: Array.from(text(file.name)).slice(0, 100).join(""), at: new Date(ctx.now()).toISOString(), text: written };
+      const read = readRows(draft, { zone: zoneOf(ctx), dates: "", today: said(new Date(ctx.now()).toISOString(), zoneOf(ctx)).slice(0, 10) });
+      if (read.message) return bad(422, read.message);
+      if (read.rows.length > MAX_ROWS) return bad(422, `It has ${read.rows.length} events; import up to ${MAX_ROWS} at a time`);
+      await ctx.storage.write("import", draft);
+      return { message: `Read ${count(read.rows.length, "event")}. Look them over, then add them` };
+    },
+    /**
+     * Implements operation eventsImportAccept.
+     *
+     * Adds what the review shows to the site: new venues, new events and changes to ones imported before.
+     *
+     * @param {object} ctx
+     * @param {object} req  req.body { filters: the review form's values, ids: only these rows }.
+     * @returns {Promise<object>}  { message }, or a 404/409/422 response.
+     */
+    async eventsImportAccept(ctx, req) {
+      const draft = await draftOf(ctx);
+      const b = req.body || {};
+      return draft ? acceptImport(ctx, draft, b.filters && typeof b.filters === "object" ? b.filters : {}, Array.isArray(b.ids) ? b.ids : null) : bad(404, "There is no import to add");
+    },
+    /**
+     * Implements operation eventsImportDiscard.
+     *
+     * Forgets the file that is waiting to be looked over.
+     *
+     * @param {object} ctx
+     * @returns {Promise<object>}  { message }.
+     */
+    async eventsImportDiscard(ctx) {
+      await ctx.storage.write("import", {});
+      return { message: "The import was discarded" };
     },
     /**
      * Implements operation eventsScreenCancel.

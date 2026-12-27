@@ -1,5 +1,5 @@
 openapi: 3.1.0
-info: { title: Events, version: 0.2.0 }
+info: { title: Events, version: 0.3.0 }
 paths:
   /events:
     get:
@@ -107,4 +107,24 @@ paths:
       summary: Delete what is checked on the screen
       security: [{ bearerAuth: [], siteTokenHeader: [] }]
       requestBody: { content: { application/json: { schema: { type: object, required: [ids], properties: { ids: { type: array, items: { type: string } } } } } } }
+      responses: { "200": { description: OK } }
+  /screen/import:
+    post:
+      operationId: eventsImport
+      summary: Take a .csv or .ics file to be looked over before anything is added
+      security: [{ bearerAuth: [], siteTokenHeader: [] }]
+      requestBody: { content: { application/json: { schema: { type: object, required: [file], properties: { file: { type: object, required: [text], properties: { name: { type: string }, text: { type: string } } } } } } } }
+      responses: { "200": { description: OK }, "422": { description: Not a schedule that can be read } }
+  /screen/import/accept:
+    post:
+      operationId: eventsImportAccept
+      summary: Add what the import's review shows, or only the rows given
+      security: [{ bearerAuth: [], siteTokenHeader: [] }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { filters: { type: object }, ids: { type: array, items: { type: integer } } } } } } }
+      responses: { "200": { description: OK }, "404": { description: No import is waiting }, "409": { description: Another import is being added }, "422": { description: Something has to be chosen first } }
+  /screen/import/discard:
+    post:
+      operationId: eventsImportDiscard
+      summary: Forget the file that is waiting to be looked over
+      security: [{ bearerAuth: [], siteTokenHeader: [] }]
       responses: { "200": { description: OK } }

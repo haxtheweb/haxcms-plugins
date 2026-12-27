@@ -364,3 +364,8 @@ Entry format:
 - Change: spec/13 (`files.writeManaged`) and spec/03. A backend serves a site's declared `managedFiles` at their path under the site while the plugin is active there, runs `rebuild` when a plugin that writes them is turned on for a site, and removes them when it is turned off. Until now a multi-site haxcms-nodejs served only the file names core knows, so a calendar feed answered 404 there (https://github.com/haxtheweb/issues/issues/3524), and a plugin that was off left its old files being served elsewhere.
 - Upgrade recipe: nothing for a plugin. Do not declare a file core writes, a page (`.html`), or a path under a private or core folder: it is not served or removed.
 - Fixture: haxcms-nodejs `test/unit/plugin-files.test.cjs`, haxcms-php `tests/Unit/PluginFilesTest.php`.
+
+### A plugin screen can ask for a file (0.1.0 draft)
+- Change: `schema/admin-screen.schema.json` and spec/07 (7.1a, Actions). An action may have `file` `{ accept, maxBytes, tooBig }`: the button asks for one text file, and its name and text are sent to the action's operation. A field's `description` is shown under it, as the schema always said.
+- Upgrade recipe: nothing for a plugin. An operation that takes a file answers 422 with what to do when `file` is missing: a workbench older than this sends the action without one.
+- Fixture: `optional-plugins/events/tests/cases/events.yaml` (events-014 to events-016).

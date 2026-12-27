@@ -1,5 +1,7 @@
 <?php
 // Events (PHP). Mirrors src/nodejs/index.js; both must write identical bytes.
+require_once __DIR__ . '/EventsImport.php';
+
 class EventsPlugin {
   const DAY = 86400;
   const STATUSES = ['scheduled', 'tentative', 'cancelled', 'postponed'];
@@ -337,6 +339,8 @@ class EventsPlugin {
 
   /** Write events.json and every calendar. Called after each change and on a rebuild, so they never lag behind. */
   private function writeFiles($ctx) {
+    // an import writes them once, after everything it adds
+    if (isset(self::$importing[(string) $ctx->site->id])) { return; }
     $since = self::now($ctx) - self::KEEP_PAST_DAYS * self::DAY;
     $written = $this->views($ctx);
     $events = self::between($written, $since, 0, self::now($ctx));
@@ -494,6 +498,252 @@ class EventsPlugin {
   }
   /** A stored record has a status of its own ("scheduled"), so it is wrapped; a refusal goes out as it is. */
   private static function answer($r) { return isset($r['body']) && is_int($r['status'] ?? null) ? $r : ['status' => 200, 'body' => $r]; }
+
+  // ---- importing: the file waits in a private store, is read again for every view of the review, and nothing is an event until it is accepted ----
+  private static $importing = [];
+  const SHOWN = 60;
+  const LABELS = ['new' => 'New', 'update' => 'Update', 'same' => 'No change', 'out' => 'Left out', 'error' => "Can't be added"];
+  const CHANGES = ['title' => 'title', 'start' => 'start', 'end' => 'end', 'timeZone' => 'time zone', 'status' => 'status', 'venue' => 'venue', 'group' => 'group', 'category' => 'category', 'description' => 'description', 'repeats' => 'how it repeats', 'skip' => 'dates left out', 'cancelledOn' => 'dates cancelled'];
+  private static function counted($n, $one) { return $n . ' ' . ($n === 1 ? $one : "{$one}s"); }
+  private static function helpers() {
+    return [
+      'isDate' => function ($s) { return self::isDate($s); },
+      'known' => function ($z) { return self::zone($z) !== null; },
+      'when' => function ($v, $z) { return self::when($v, $z); },
+      'said' => function ($t, $z) { return self::said($t, $z); },
+      'ruleOf' => function ($v, $s, $z) { return self::ruleOf($v, $s, $z); },
+      'nextDay' => function ($d) { return self::nextDay($d); },
+      'dayBefore' => function ($d) { return self::dateOf(self::dayNo($d) - 1); },
+      'later' => function ($t, $seconds) { return self::isDate($t) ? self::dateOf(self::dayNo($t) + intdiv($seconds, self::DAY)) : self::iso(self::seconds($t) + $seconds); },
+    ];
+  }
+  /** An imported event's id is made from what the file calls it, so importing it again finds it. */
+  private static function keyOf($kind, $s) { return "$kind-" . substr(hash('sha256', $s), 0, 24); }
+  /** The rows of a file, or a message saying why there are none. */
+  private static function readRows($draft, $how) {
+    $look = function ($rows) { return array_map(function ($e) { return EventsImport::look($e); }, $rows); };
+    if (preg_match('/^[\s\x{FEFF}]*BEGIN:VCALENDAR/iu', $draft['text'])) {
+      $rows = EventsImport::fromIcs($draft['text'], $how, self::helpers());
+      return $rows ? ['rows' => $look($rows), 'dates' => null] : ['message' => 'There are no events in that calendar'];
+    }
+    $table = EventsImport::csvRows($draft['text']);
+    $found = EventsImport::columnsOf($table);
+    if (!$found) { return ['message' => 'Its first row has to name the columns, with at least Title and Date']; }
+    $at = $found['at']['date'] ?? $found['at']['start'];
+    $dates = EventsImport::datesIn(array_map(function ($r) use ($at) { return $r['cells'][$at] ?? ''; }, array_slice($table, $found['row'] + 1)));
+    $rows = EventsImport::fromCsv($table, $found, ['dates' => $how['dates'] ?: ($dates ?: 'mdy')] + $how, self::helpers());
+    return $rows ? ['rows' => $look($rows), 'dates' => $dates] : ['message' => 'There is nothing under its column names'];
+  }
+  private static function today($ctx, $zone) { return substr(self::said(self::iso(self::now($ctx)), $zone), 0, 10); }
+  /** What the file says, what of it is here already, and what a person has to decide. $f: the review form's values. */
+  private function review($ctx, $draft, $f) {
+    $zone = self::zone(self::text($f['zone'] ?? '')) ? self::text($f['zone']) : self::zoneOf($ctx);
+    $dates = in_array($f['dates'] ?? '', ['mdy', 'dmy'], true) ? $f['dates'] : '';
+    $keepPast = ($f['past'] ?? '') === 'keep';
+    $read = self::readRows($draft, ['zone' => $zone, 'dates' => $dates, 'today' => self::today($ctx, $zone)]);
+    if (isset($read['message'])) { return $read; }
+    $rows = $read['rows'];
+    $events = array_values($ctx->entities->list('event'));
+    $byId = array_column($events, null, 'uuid');
+    $venues = $this->venuesByName($ctx);
+    $questions = [];
+    // ---- places: one that is here by that name is that one; one that looks like another is asked about ----
+    $places = [];
+    foreach ($rows as $i => $e) {
+      if ($e['error'] !== '' || $e['venue'] === '') { continue; }
+      $key = EventsImport::plain("{$e['venue']} {$e['room']}");
+      $at = array_search($key, array_column($places, 'key'), true);
+      if ($at === false) { $at = count($places); $places[] = ['key' => $key, 'name' => EventsImport::first($e['venue'], 200), 'room' => EventsImport::first($e['room'], 100), 'address' => EventsImport::first($e['address'], 300), 'use' => null]; }
+      $rows[$i]['place'] = $at;
+    }
+    foreach ($places as $i => $p) {
+      $here = null;
+      foreach ($venues as $v) { if (EventsImport::plain($v['name'] . ' ' . ($v['room'] ?? '')) === $p['key']) { $here = $v; break; } }
+      if (!$here && $p['room'] === '') { foreach ($venues as $v) { if (EventsImport::plain(self::joined([$v['name'], $v['room'] ?? '', $v['address'] ?? ''])) === $p['key']) { $here = $v; break; } } }
+      if ($here) { $places[$i]['use'] = $here['uuid']; continue; }
+      $near = [];
+      foreach ($venues as $v) {
+        $like = $p['room'] !== '' ? EventsImport::plain($v['room'] ?? '') === EventsImport::plain($p['room']) && EventsImport::alike($v['name'], $p['name']) : EventsImport::alike(self::venueName($v), $p['name']);
+        if ($like) { $near[$v['uuid']] = 'Same as ' . self::venueName($v); }
+      }
+      foreach (array_slice($places, 0, $i) as $j => $x) {
+        if ($x['use'] === null && EventsImport::plain($x['room']) === EventsImport::plain($p['room']) && EventsImport::alike($x['name'], $p['name'])) { $near["place$j"] = 'Same as ' . self::venueName($x) . ', also in this file'; }
+      }
+      if (!$near) { continue; }
+      $options = ['' => 'Choose', 'new' => 'A new venue, ' . self::venueName($p)] + $near;
+      $choice = isset($options[self::text($f["venue$i"] ?? '')]) ? self::text($f["venue$i"] ?? '') : '';
+      $questions[] = ['property' => "venue$i", 'title' => 'Venue: ' . self::venueName($p), 'options' => $options, 'value' => $choice, 'open' => $choice === ''];
+      if ($choice !== '' && $choice !== 'new') { $places[$i]['use'] = strncmp($choice, 'place', 5) === 0 ? (int) substr($choice, 5) : $choice; }
+    }
+    // ---- groups: only a slip is asked about ----
+    $groups = array_values(array_unique(array_column(array_filter($rows, function ($e) { return $e['error'] === '' && $e['group'] !== ''; }), 'group')));
+    $named = array_values(array_unique(array_filter(array_map(function ($e) { return $e['group'] ?? ''; }, $events), function ($x) { return $x !== ''; })));
+    sort($named, SORT_STRING);
+    foreach ($groups as $i => $g) {
+      if (in_array($g, $named, true)) { continue; }
+      $near = [];
+      foreach (array_merge($named, array_slice($groups, 0, $i)) as $x) { if (EventsImport::plain($x) === EventsImport::plain($g) || EventsImport::typo($x, $g)) { $near["is:$x"] = "Same as $x"; } }
+      if (!$near) { continue; }
+      $options = ['' => 'Choose', 'new' => "A group of its own, $g"] + $near;
+      $choice = isset($options[self::text($f["group$i"] ?? '')]) ? self::text($f["group$i"] ?? '') : '';
+      $questions[] = ['property' => "group$i", 'title' => "Group: $g", 'options' => $options, 'value' => $choice, 'open' => $choice === ''];
+      if (strncmp($choice, 'is:', 3) === 0) { foreach ($rows as $k => $e) { if ($e['group'] === $g) { $rows[$k]['group'] = substr($choice, 3); } } }
+    }
+    // ---- each event: new, changed, the same, or not to be added ----
+    $seen = [];
+    foreach ($rows as $i => $e) { $rows[$i] = $this->weighed($ctx, $e, $places, $byId, $seen, $keepPast); }
+    $names = [];
+    foreach ($venues as $v) { $names[$v['uuid']] = self::venueName($v); }
+    return ['rows' => $rows, 'places' => $places, 'questions' => $questions, 'names' => $names, 'dates' => $read['dates'], 'chosen' => ['zone' => $zone, 'dates' => $dates ?: ($read['dates'] ?: 'mdy'), 'past' => $keepPast ? 'keep' : '']];
+  }
+  /** One row of the file next to what is here: $e with what, and the record it would become. */
+  private function weighed($ctx, $e, $places, $byId, &$seen, $keepPast) {
+    $e['what'] = 'error';
+    if ($e['error'] !== '') { return $e; }
+    $out = function ($why) use ($e) { return ['what' => 'out', 'flags' => [$why]] + $e; };
+    $mine = preg_match('/^(event-[a-z0-9-]+?)(?:-(\d{8}))?@(.+)$/D', $e['id'], $m) && $m[3] === (string) $ctx->site->id;
+    if ($mine && $m[2] !== '' && isset($byId[$m[1]])) { return $out('One date of an event that is here already'); }
+    $before = $mine ? $byId[$m[1]] ?? null : null;
+    $mark = '';
+    if (!$before) {
+      // without an id of its own, an event is known by its title, day and group
+      $like = EventsImport::plain($e['title']) . '|' . substr(self::said(self::when($e['start'], $e['zone']) ?: '', $e['zone']), 0, 10) . '|' . EventsImport::plain($e['group']);
+      $same = "$like|{$e['start']}|{$e['end']}|" . (isset($e['place']) ? $places[$e['place']]['key'] : '');
+      if ($e['id'] === '' && isset($seen[$same])) { return $out('In the file twice'); }
+      $seen[$same] = true;
+      $n = 1;
+      do { $mark = self::keyOf('event', $e['id'] === '' ? $like . '|' . $n++ : "id|{$e['id']}"); } while ($e['id'] === '' && isset($seen[$mark]));
+      if (isset($seen[$mark])) { return $out('In the file twice'); }
+      $seen[$mark] = true;
+      $before = $byId[$mark] ?? null;
+    }
+    // what the file leaves empty stays as it is here
+    $wanted = ['timeZone' => $e['zone']];
+    foreach (['title', 'start', 'end', 'status', 'group', 'category', 'description', 'repeats', 'skip', 'cancelledOn'] as $k) { if ($e[$k] !== '') { $wanted[$k] = $e[$k]; } }
+    // an event that moved keeps no end from its old day
+    if ($before && $e['end'] === '' && self::when($e['start'], $e['zone']) !== $before['start']) { $wanted['end'] = ''; }
+    $at = $e['place'] ?? null;
+    while ($at !== null && is_int($places[$at]['use'])) { $at = $places[$at]['use']; }
+    if ($at !== null) { $wanted['venue'] = $places[$at]['use'] ?? ''; }
+    $c = $this->checked($ctx, 'event', $wanted + ($before ?: []) + ['uuid' => $mark, 'title' => '', 'start' => ''], $before);
+    if (isset($c['message'])) { $e['error'] = $c['message']; return $e; }
+    $e['record'] = $c['record'];
+    if ($at !== null && $places[$at]['use'] === null) { $e['newPlace'] = $at; }
+    $over = self::endsAt($c['record']) < self::now($ctx) && $c['record']['repeats'] === '';
+    if ($before) {
+      $changes = [];
+      foreach (self::CHANGES as $k => $name) { if (($k === 'venue' && isset($e['newPlace'])) || ($c['record'][$k] ?? '') !== ($before[$k] ?? '')) { $changes[] = $name; } }
+      $e['what'] = $changes ? 'update' : 'same';
+      if ($changes) { array_unshift($e['flags'], 'Changes its ' . implode(', ', $changes)); }
+    } else {
+      $e['what'] = $over && !$keepPast ? 'out' : 'new';
+      if ($over) { array_unshift($e['flags'], 'Over already'); }
+    }
+    return $e;
+  }
+  /** The review, as a screen. */
+  private function reviewScreen($ctx, $draft, $q) {
+    $r = $this->review($ctx, $draft, $q);
+    $name = EventsImport::first(self::text($draft['name'] ?? ''), 100) ?: 'the file';
+    $discard = ['id' => 'discard-import', 'label' => 'Discard this import', 'icon' => 'icons:close', 'operation' => 'eventsImportDiscard'];
+    $screen = ['title' => 'Review the import', 'description' => "Nothing from $name is on the site yet. Look it over, then add it."];
+    if (isset($r['message'])) { return $screen + ['query' => new \stdClass(), 'blocks' => [['type' => 'notice', 'level' => 'error', 'text' => "$name can't be imported. {$r['message']}"], ['type' => 'actions', 'items' => [$discard]]]]; }
+    $adds = function ($e) { return $e['what'] === 'new' || $e['what'] === 'update'; };
+    $n = array_count_values(array_column($r['rows'], 'what')) + ['new' => 0, 'update' => 0, 'same' => 0, 'out' => 0, 'error' => 0];
+    $open = count(array_filter($r['questions'], function ($x) { return $x['open']; }));
+    $flagged = count(array_filter($r['rows'], function ($e) use ($adds) { return $adds($e) && array_filter($e['flags'], function ($x) { return strncmp($x, 'Changes its', 11) !== 0; }); }));
+    $fields = [['property' => 'zone', 'title' => 'Times are in', 'description' => 'For times the file gives no zone for, such as America/New_York', 'inputMethod' => 'textfield']];
+    if ($r['dates'] !== null) { $fields[] = ['property' => 'dates', 'title' => 'Dates like 3/4/2027 are', 'inputMethod' => 'select', 'options' => ['mdy' => 'Month first, March 4', 'dmy' => 'Day first, 3 April']]; }
+    $fields[] = ['property' => 'past', 'title' => 'Events that are over', 'inputMethod' => 'select', 'options' => ['' => 'Leave them out', 'keep' => 'Add them too']];
+    $values = $r['chosen'];
+    foreach (array_slice($r['questions'], 0, self::SHOWN) as $x) {
+      $fields[] = ['property' => $x['property'], 'title' => $x['title'], 'description' => 'It looks like one that is here already', 'inputMethod' => 'select', 'options' => $x['options']];
+      $values[$x['property']] = $x['value'];
+    }
+    $pageSize = min(100, max(1, self::whole($q['pageSize'] ?? null, 50)));
+    $page = min(max(1, (int) ceil(count($r['rows']) / $pageSize)), max(1, self::whole($q['page'] ?? null, 1)));
+    // what needs a look comes first, in the file's own order
+    $first = function ($i) use ($r, $adds) { $e = $r['rows'][$i]; return $e['what'] === 'error' ? 0 : ($adds($e) && $e['flags'] ? 1 : 2); };
+    $order = array_keys($r['rows']);
+    usort($order, function ($a, $b) use ($first) { return $first($a) <=> $first($b) ?: $a <=> $b; });
+    $place = function ($e) use ($r) {
+      if (!isset($e['place'])) { return ''; }
+      return isset($e['newPlace']) ? self::venueName($r['places'][$e['newPlace']]) . ' (new)' : ($r['names'][$e['record']['venue'] ?? ''] ?? self::joined([$e['venue'], $e['room']]));
+    };
+    $notices = [];
+    if ($r['dates'] === '' && empty($q['dates'])) { $notices[] = ['type' => 'notice', 'level' => 'warning', 'text' => 'Nothing in the file says whether 3/4/2027 is March 4 or 3 April. Check that the dates below are right.']; }
+    if ($open) { $notices[] = ['type' => 'notice', 'level' => 'warning', 'text' => 'Choose for ' . self::counted($open, 'name') . ' below that may be one you already have.']; }
+    return $screen + [
+      'query' => $values + ['page' => $page, 'pageSize' => $pageSize],
+      'blocks' => array_merge(
+        [['type' => 'stats', 'items' => [['label' => 'New', 'value' => $n['new'], 'level' => 'success'], ['label' => 'Updates', 'value' => $n['update'], 'level' => 'info'], ['label' => 'No change', 'value' => $n['same']], ['label' => 'To check', 'value' => $flagged, 'level' => $flagged ? 'warning' : 'info'], ['label' => 'Left out', 'value' => $n['out']], ['label' => "Can't be added", 'value' => $n['error'], 'level' => $n['error'] ? 'error' : 'info']]]],
+        $notices,
+        [
+          ['type' => 'filters', 'fields' => $fields, 'values' => $values],
+          [
+            'type' => 'table', 'caption' => 'What is in the file', 'rowKey' => 'row', 'select' => true, 'empty' => 'Nothing.',
+            'columns' => [['key' => 'what', 'label' => 'What happens'], ['key' => 'title', 'label' => 'Event'], ['key' => 'start', 'label' => 'Starts'], ['key' => 'end', 'label' => 'Ends'], ['key' => 'venue', 'label' => 'Venue'], ['key' => 'group', 'label' => 'Group'], ['key' => 'status', 'label' => 'Status'], ['key' => 'check', 'label' => 'To check']],
+            'rows' => array_map(function ($i) use ($r, $place) {
+              $e = $r['rows'][$i];
+              $c = $e['record'] ?? null;
+              $check = array_filter(array_merge([$e['error']], $e['flags'], [$c ? self::repeatWords($c) : '']), function ($x) { return $x !== ''; });
+              return ['row' => $i, 'what' => self::LABELS[$e['what']], 'title' => $e['title'], 'start' => $c ? self::said($c['start'], $c['timeZone']) : $e['start'], 'end' => $c ? self::said($c['end'], $c['timeZone']) : $e['end'], 'venue' => $place($e), 'group' => $e['group'], 'status' => $c ? $c['status'] : $e['status'], 'check' => implode('. ', $check)];
+            }, array_slice($order, ($page - 1) * $pageSize, $pageSize)),
+            'paging' => ['page' => $page, 'pageSize' => $pageSize, 'total' => count($r['rows']), 'pageSizes' => [25, 50, 100]],
+          ],
+          ['type' => 'actions', 'items' => [
+            ['id' => 'accept-import', 'label' => 'Add ' . self::counted($n['new'] + $n['update'], 'event') . ' to the site', 'icon' => 'icons:check', 'variant' => 'primary', 'operation' => 'eventsImportAccept', 'filters' => true],
+            ['id' => 'accept-checked', 'label' => 'Add only what is checked', 'icon' => 'icons:done-all', 'operation' => 'eventsImportAccept', 'filters' => true, 'selection' => 'required'],
+            $discard,
+          ]],
+        ]
+      ),
+    ];
+  }
+  /** Put what was reviewed on the site: new venues first, then events. $ids: only these rows. */
+  private function acceptImport($ctx, $draft, $f, $ids) {
+    $r = $this->review($ctx, $draft, $f);
+    if (isset($r['message'])) { return self::bad(422, $r['message']); }
+    $open = array_filter($r['questions'], function ($x) { return $x['open']; });
+    if ($open) { return self::bad(422, 'Choose first: ' . implode('; ', array_slice(array_column($open, 'title'), 0, 5))); }
+    $only = $ids === null ? null : array_map('intval', array_filter($ids, 'is_numeric'));
+    $wanted = array_filter($r['rows'], function ($e, $i) use ($only) { return in_array($e['what'], ['new', 'update'], true) && ($only === null || in_array($i, $only, true)); }, ARRAY_FILTER_USE_BOTH);
+    if (!$wanted) { return self::bad(422, 'None of that is new or changed'); }
+    $site = (string) $ctx->site->id;
+    $done = ['new' => 0, 'update' => 0, 'venues' => 0];
+    $failed = [];
+    $made = [];
+    self::$importing[$site] = true;
+    try {
+      foreach ($wanted as $e) {
+        $record = $e['record'];
+        if (isset($e['newPlace'])) {
+          $at = $e['newPlace'];
+          if (!isset($made[$at])) {
+            $id = self::keyOf('venue', $r['places'][$at]['key']);
+            // one that had this name and was given another since stays as it is
+            $v = self::save($ctx, 'venue', ['uuid' => $ctx->entities->get('venue', $id) ? self::newId($ctx, 'venue') : $id, 'name' => $r['places'][$at]['name'], 'room' => $r['places'][$at]['room'], 'address' => $r['places'][$at]['address']]);
+            if (isset($v['body'])) { $failed[] = "{$e['title']}: {$v['body']['error']}"; continue; }
+            $made[$at] = $v['uuid'];
+            $done['venues']++;
+          }
+          $record['venue'] = $made[$at];
+        }
+        $saved = self::save($ctx, 'event', $record);
+        if (isset($saved['body'])) { $failed[] = "{$e['title']}: {$saved['body']['error']}"; } else { $done[$e['what']]++; }
+      }
+    } finally {
+      unset(self::$importing[$site]);
+    }
+    $this->writeFiles($ctx);
+    $ctx->storage->write('import', new \stdClass());
+    $said = self::joined([$done['new'] ? 'Added ' . self::counted($done['new'], 'event') : '', $done['update'] ? "updated {$done['update']}" : '', $done['venues'] ? 'added ' . self::counted($done['venues'], 'venue') : '']);
+    return ['message' => ($said !== '' ? ucfirst($said) : 'Nothing was added') . ($failed ? '. ' . count($failed) . ' could not be: ' . implode('; ', array_slice($failed, 0, 3)) : '')];
+  }
+  private static function draftOf($ctx) {
+    $d = json_decode(json_encode($ctx->storage->read('import')), true);
+    return is_array($d) && is_string($d['text'] ?? null) ? $d : null;
+  }
   private function venuesByName($ctx) {
     $list = array_values($ctx->entities->list('venue'));
     usort($list, function ($a, $b) { return strcmp(mb_strtolower($a['name'], 'UTF-8'), mb_strtolower($b['name'], 'UTF-8')) ?: strcmp($a['room'] ?? '', $b['room'] ?? '') ?: strcmp($a['uuid'], $b['uuid']); });
@@ -787,6 +1037,8 @@ class EventsPlugin {
    */
   public function eventsScreen($ctx, $req) {
     $q = $req['query'] ?? [];
+    $draft = self::draftOf($ctx);
+    if ($draft) { return $this->reviewScreen($ctx, $draft, $q); }
     $zone = self::zoneOf($ctx);
     $venues = $this->venuesByName($ctx);
     $events = $this->views($ctx);
@@ -852,7 +1104,7 @@ class EventsPlugin {
       'query' => ['edit' => $edit, 'page' => $page, 'pageSize' => $pageSize],
       'blocks' => [
         ['type' => 'filters', 'fields' => $fields, 'values' => $values],
-        ['type' => 'actions', 'items' => [['id' => 'save', 'label' => $record ? "Save $kind" : "Add $kind", 'icon' => 'icons:save', 'variant' => 'primary', 'operation' => 'eventsScreenSave', 'filters' => true, 'body' => ['edit' => $edit]]]],
+        ['type' => 'actions', 'items' => [['id' => 'save', 'label' => $record ? "Save $kind" : "Add $kind", 'icon' => 'icons:save', 'variant' => 'primary', 'operation' => 'eventsScreenSave', 'filters' => true, 'body' => ['edit' => $edit]], ['id' => 'import', 'label' => 'Import a schedule', 'icon' => 'icons:file-upload', 'operation' => 'eventsImport', 'file' => ['accept' => ['.csv', '.ics'], 'maxBytes' => EventsImport::MAX_BYTES, 'tooBig' => 'That file is over 1 MB. Split it, or save only the schedule.']]]],
         [
           'type' => 'table', 'caption' => 'Events', 'rowKey' => 'id', 'select' => true, 'rowAction' => $rowAction, 'empty' => 'No events yet.',
           'columns' => [['key' => 'title', 'label' => 'Event'], ['key' => 'start', 'label' => 'Starts'], ['key' => 'end', 'label' => 'Ends'], ['key' => 'repeats', 'label' => 'Repeats'], ['key' => 'zone', 'label' => 'Time zone'], ['key' => 'venue', 'label' => 'Venue'], ['key' => 'group', 'label' => 'Group'], ['key' => 'status', 'label' => 'Status']],
@@ -902,6 +1154,56 @@ class EventsPlugin {
     return ['message' => ($kind === 'event' ? 'Event' : 'Venue') . ($row ? ' saved' : ' added') . ($stray ? '. It does not happen on ' . implode(', ', array_slice($stray, 0, 5)) . ' anyway: check that date' : '')];
   }
 
+  /**
+   * Implements operation eventsImport.
+   *
+   * Takes a .csv or .ics file to be looked over. It waits in a private store: no event is made or changed.
+   *
+   * @param object $ctx
+   * @param array $req  body.file { name, text }.
+   * @return array  { message }, or a 422 response saying what is wrong with the file.
+   */
+  public function eventsImport($ctx, $req) {
+    $file = json_decode(json_encode($req['body']['file'] ?? []), true) ?: [];
+    $written = is_string($file['text'] ?? null) ? $file['text'] : '';
+    if (EventsImport::clean($written) === '') { return self::bad(422, 'Choose a .csv or .ics file with a schedule in it'); }
+    if (strncmp($written, "PK\x03\x04", 4) === 0) { return self::bad(422, 'That is an Excel file. In Excel, save it as CSV and choose that one'); }
+    if (strlen($written) > EventsImport::MAX_BYTES * 1.5) { return self::bad(422, 'That file is too big; save only the schedule'); }
+    $draft = ['name' => EventsImport::first(self::text($file['name'] ?? ''), 100), 'at' => self::iso(self::now($ctx)), 'text' => $written];
+    $zone = self::zoneOf($ctx);
+    $read = self::readRows($draft, ['zone' => $zone, 'dates' => '', 'today' => self::today($ctx, $zone)]);
+    if (isset($read['message'])) { return self::bad(422, $read['message']); }
+    $n = count($read['rows']);
+    if ($n > EventsImport::MAX_ROWS) { return self::bad(422, "It has $n events; import up to " . EventsImport::MAX_ROWS . ' at a time'); }
+    $ctx->storage->write('import', $draft);
+    return ['message' => 'Read ' . self::counted($n, 'event') . '. Look them over, then add them'];
+  }
+  /**
+   * Implements operation eventsImportAccept.
+   *
+   * Adds what the review shows to the site: new venues, new events and changes to ones imported before.
+   *
+   * @param object $ctx
+   * @param array $req  body { filters: the review form's values, ids: only these rows }.
+   * @return array  { message }, or a 404/422 response.
+   */
+  public function eventsImportAccept($ctx, $req) {
+    $draft = self::draftOf($ctx);
+    $b = json_decode(json_encode($req['body'] ?? []), true) ?: [];
+    return $draft ? $this->acceptImport($ctx, $draft, is_array($b['filters'] ?? null) ? $b['filters'] : [], is_array($b['ids'] ?? null) ? $b['ids'] : null) : self::bad(404, 'There is no import to add');
+  }
+  /**
+   * Implements operation eventsImportDiscard.
+   *
+   * Forgets the file that is waiting to be looked over.
+   *
+   * @param object $ctx
+   * @return array  { message }.
+   */
+  public function eventsImportDiscard($ctx) {
+    $ctx->storage->write('import', new \stdClass());
+    return ['message' => 'The import was discarded'];
+  }
   /**
    * Implements operation eventsScreenCancel.
    *
