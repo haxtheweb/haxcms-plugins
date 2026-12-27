@@ -6,4 +6,4 @@ Every fixture with code ships both runtimes (`src/nodejs/index.js` and `src/php/
 
 Run: `node conformance/run.mjs` (also part of `npm test`).
 
-Two groups are used by `tests/check-shipped-records.mjs` rather than by a case: `fx-records` defines an entity other plugins may ship records of, and `fx-ships` (depends on it, with three records that must be left out), `fx-ships-soft` (suggests it) and `fx-ships-unrelated` (names no plugin) ship them; `fx-screen` has a screen it draws itself.
+Shipped records and screens (entities-014 to entities-016, plat-022, and `tests/check-shipped-records.mjs`): `fx-records` defines an entity other plugins may ship records of, and `fx-ships` (depends on it, with three records that must be left out), `fx-ships-soft` (suggests it) and `fx-ships-unrelated` (names no plugin) ship them; `fx-screen` has a screen it draws itself.
