@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### A system plugin can read across sites, and screens can compare two pages (0.1.0 draft)
+- Change: spec/13 section 4a (new `ctx.sites`), spec/08 (`sites:read`, derived tag `reads-all-sites`), spec/07 7.1a and `schema/admin-screen.schema.json` (a `select` filter with `multiple`, a `compare` block), `run.sites` in `schema/test-case.schema.json`. The system engine could not read any site, so nothing could compare several (https://github.com/haxtheweb/issues/issues/1210). `compare-sites` is the first to use all three.
+- Upgrade recipe: nothing for a plugin. A backend replaces the engine's `openableSites(name)` and `siteContent(name, pageId)` with its own access check and page read. The workbench draws `multiple` with a multiple select and `compare` with the page history's comparison; its adapter sets `otherSites` from `run.sites`.
+- Fixture: conformance/fixtures/fx-sites and fx-sites-undeclared (plat-022 to plat-024); `optional-plugins/compare-sites/tests/cases/compare-sites.yaml`.
+
 ### Outside audits put their scores on core's cards (0.1.0 draft)
 - Change: `schema/core-contracts.yaml` (`insights.check`) and spec/13 (`fetch`). The SEO settings link to outside audits (https://github.com/haxtheweb/issues/issues/3575); a plugin can now fill in a service's score. `insights.check` gains the `url` input, `reason`, the names `audit.<service>` and one summary for scores, and says that such a result goes to its service only when `fresh` is set. `ctx.fetch` takes `timeoutMs`, because PageSpeed and ora work while the request waits. `ora` and `pagespeed` are the first two.
 - Upgrade recipe: nothing for a plugin. A backend serves `POST /x/api/v1/plugins/insights.check` with the site's credentials, which calls the contract and lists the installed plugins that could answer, and honors `timeoutMs` in its live fetch.

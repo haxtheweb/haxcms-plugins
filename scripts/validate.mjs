@@ -78,6 +78,7 @@ function derivedTags(m, dir) {
   if (["experimental", "deprecated", "obsolete"].includes(m.lifecycle)) t.push("not-stable");
   if (m.untested === true) t.push("untested");
   if (has("users:full")) t.push("full-user-records");
+  if (has("sites:read")) t.push("reads-all-sites");
   if ((m.egress || []).some((e) => e && e.any === true)) t.push("reaches-any-host");
   if ((m.egress || []).some((e) => e && e.input)) t.push("reaches-given-url");
   if ([...(m.egress || []), ...((m.privacy && m.privacy.recipients) || [])].some((e) => e && e.setting)) t.push("admin-chosen-hosts");
@@ -506,6 +507,7 @@ function validatePlugin(manifestPath) {
   // where it can be turned on (spec/03): what the manifest says elsewhere has to fit its enableScopes
   if (Array.isArray(m.enableScopes)) {
     const sc = m.enableScopes;
+    if ((m.capabilities || []).includes("sites:read") && !sc.includes("system")) err("/enableScopes", "sites:read works in the system engine only (spec/13 section 4a), and enableScopes does not include system");
     if (m.everySite === true && !sc.includes("site")) err("/everySite", "everySite turns the plugin on site by site, and enableScopes does not include site");
     if (!sc.includes("system") && m.settingsScope && m.settingsScope !== "site") err("/settingsScope", `a plugin turned on only for sites keeps its settings per site: settingsScope must be site, not ${m.settingsScope}`);
     if (!sc.includes("site") && m.settingsScope && m.settingsScope !== "system") err("/settingsScope", `a plugin turned on only for the system keeps system settings: settingsScope must be system, not ${m.settingsScope}`);
