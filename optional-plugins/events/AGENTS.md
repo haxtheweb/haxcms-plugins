@@ -21,6 +21,7 @@ Events and venues as entities in a public site store, the `event-schedule` block
 - An import writes nothing before it is accepted, and never decides that two names are one: it asks. The file waits in a private store and is read again for every view, so the review always matches what is on the site now.
 - An imported event's id is made from the id the file gives it, or from its title, day and group. Changing how it is made adds everyone's events a second time on their next import.
 - Everything from an event is text: escape it in iCalendar, never render it as HTML.
+- Over MCP nobody confirms a call, so only `eventsAgentAdd`, `eventsAgentChange` and `eventsVenueCreate` write there. Never mark an operation `x-hax-mcp` that can cancel, delete or drop a date: `eventsUpdate` can, through `status`, `skip`, `cancelledOn` and `repeats`.
 - Use `ctx.now()`, never the runtime clock.
 
 ## Build, test, validate

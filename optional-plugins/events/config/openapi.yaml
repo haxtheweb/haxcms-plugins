@@ -1,5 +1,5 @@
 openapi: 3.1.0
-info: { title: Events, version: 0.3.0 }
+info: { title: Events, version: 0.4.0 }
 paths:
   /events:
     get:
@@ -62,7 +62,8 @@ paths:
       responses: { "200": { description: OK } }
     post:
       operationId: eventsVenueCreate
-      summary: Add a venue
+      x-hax-mcp: true
+      summary: Add a venue; look first with eventsVenues, so a place is there once
       security: [{ bearerAuth: [], siteTokenHeader: [] }]
       requestBody: { content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string }, room: { type: string }, address: { type: string }, mapUrl: { type: string } } } } } }
       responses: { "200": { description: OK }, "409": { description: Already there }, "422": { description: Not valid } }
@@ -128,3 +129,21 @@ paths:
       summary: Forget the file that is waiting to be looked over
       security: [{ bearerAuth: [], siteTokenHeader: [] }]
       responses: { "200": { description: OK } }
+  /agents/events:
+    post:
+      operationId: eventsAgentAdd
+      x-hax-mcp: true
+      summary: Add an event. It shows on the site and in people's calendars at once; look first with eventsList, so it is not added twice
+      security: [{ bearerAuth: [], siteTokenHeader: [] }]
+      requestBody: { content: { application/json: { schema: { type: object, additionalProperties: false, required: [title, start], properties: { title: { type: string, description: What it is called }, start: { type: string, description: "2027-01-15 18:00 in timeZone, an ISO date-time with a zone, or 2027-01-15 for an all-day event" }, end: { type: string, description: Written like start }, timeZone: { type: string, description: "Such as America/New_York; the site's own when left out" }, venue: { type: string, description: "A venue's uuid, from eventsVenues" }, category: { type: string }, group: { type: string, description: "A team, section or track" }, page: { type: string, description: Id of the page about it }, description: { type: string, description: Plain text }, tentative: { type: boolean, description: True when it is not certain yet }, repeats: { type: string, description: "An iCalendar rule such as FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20270501, counted from start; empty when it happens once" }, skip: { type: string, description: "Dates a repeating event does not happen, such as 2027-02-12, 2027-02-19" } } } } } }
+      responses: { "200": { description: OK }, "422": { description: Not valid } }
+  /agents/events/{id}:
+    put:
+      operationId: eventsAgentChange
+      x-hax-mcp: true
+      summary: Change an event; fields left out stay as they are. A new start or end moves every date of one that repeats. Cancelling, taking dates away and deleting are for a person
+      security: [{ bearerAuth: [], siteTokenHeader: [] }]
+      parameters:
+        - { name: id, in: path, required: true, description: Its uuid, schema: { type: string } }
+      requestBody: { content: { application/json: { schema: { type: object, additionalProperties: false, properties: { title: { type: string, description: What it is called }, start: { type: string, description: "2027-01-15 18:00 in timeZone, an ISO date-time with a zone, or 2027-01-15 for an all-day event" }, end: { type: string, description: Written like start }, timeZone: { type: string, description: "Such as America/New_York; the site's own when left out" }, venue: { type: string, description: "A venue's uuid, from eventsVenues" }, category: { type: string }, group: { type: string, description: "A team, section or track" }, page: { type: string, description: Id of the page about it }, description: { type: string, description: Plain text } } } } } }
+      responses: { "200": { description: OK }, "404": { description: Not found }, "422": { description: Not valid } }

@@ -394,6 +394,18 @@ function formRule(f, zone) {
   const byday = { WEEKLY: named.map((d) => WEEK[d]).join(","), MONTHLYDAY: `${nth(first)}${own}`, MONTHLYLAST: `-1${own}` }[freq] || "";
   return { rule: `FREQ=${freq.startsWith("MONTHLY") ? "MONTHLY" : freq};INTERVAL=${every}${byday ? `;BYDAY=${byday}` : ""}${until ? `;UNTIL=${until}` : ""}` };
 }
+/**
+ * What an agent over MCP may write. Nobody is asked before each call there, so it adds and changes, and never takes an
+ * event or one of its dates away: how it repeats, its status and its dates off are a person's once it exists.
+ */
+const AGENT_ADDS = ["title", "start", "end", "timeZone", "venue", "category", "group", "page", "description", "repeats", "skip"];
+const AGENT_CHANGES = ["title", "start", "end", "timeZone", "venue", "category", "group", "page", "description"];
+function forAgent(body, may) {
+  const b = body && typeof body === "object" ? body : {};
+  const no = Object.keys(b).filter((k) => !may.includes(k) && !(k === "tentative" && may === AGENT_ADDS)).sort(order);
+  if (no.length) return { refused: bad(422, `Agents can't set ${no.slice(0, 5).map((k) => k.slice(0, 40)).join(", ")}. Cancelling an event, taking dates away and deleting are done by a person, on the Events screen`) };
+  return { body: Object.fromEntries(Object.entries(b).filter(([k]) => may.includes(k))) };
+}
 /** A kept rule as the form's fields. */
 function ruleForm(rule) {
   if (!rule) return { freq: "", every: 1, days: "", until: "" };
@@ -789,6 +801,32 @@ const plugin = {
      * @returns {Promise<object>}  the stored event, or a 422 response.
      */
     eventsCreate: async (ctx, req) => answer(await create(ctx, "event", req.body)),
+    /**
+     * Implements operation eventsAgentAdd.
+     *
+     * Adds an event for an agent over MCP, scheduled, or tentative when it says so.
+     *
+     * @param {object} ctx
+     * @param {object} req  req.body: title, start and the other fields an agent may give, tentative.
+     * @returns {Promise<object>}  the event as stored, or a 422 response.
+     */
+    async eventsAgentAdd(ctx, req) {
+      const a = forAgent(req.body, AGENT_ADDS);
+      return a.refused || answer(await create(ctx, "event", { ...a.body, status: req.body && req.body.tentative === true ? "tentative" : "scheduled" }));
+    },
+    /**
+     * Implements operation eventsAgentChange.
+     *
+     * Changes what an event says for an agent over MCP; it can't cancel it, take a date away or change how it repeats.
+     *
+     * @param {object} ctx
+     * @param {object} req  req.params.id; req.body: the fields to change.
+     * @returns {Promise<object>}  the event as stored, or a 404/422 response.
+     */
+    async eventsAgentChange(ctx, req) {
+      const a = forAgent(req.body, AGENT_CHANGES);
+      return a.refused || answer(await update(ctx, "event", req.params.id, a.body));
+    },
     /**
      * Implements operation eventsUpdate.
      *

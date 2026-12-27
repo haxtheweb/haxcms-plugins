@@ -458,3 +458,33 @@
         expect: { status: 200, body: { message: "Added 1 event, updated 1" } }
       - call: { operation: eventsGet, credentials: none, params: { id: event-abc-1 } }
         expect: { body: { title: Board meeting } }
+- id: events-018
+  title: "an agent over MCP adds and changes events, and can't take one away"
+  operation: eventsAgentAdd
+  given: "an event that repeats"
+  when: "an agent adds one, renames and moves the other, then tries to cancel it, drop a date, end it early and put its cancelling in a new event"
+  then: "added and changed; 422 for the rest, and the event still happens"
+  parityIgnore: [uuid]
+  run:
+    now: "2027-01-01T12:00:00Z"
+    settings: { timeZone: America/New_York }
+    records: { event: [{ uuid: e1, title: Skate, start: "2027-01-05T23:00:00.000Z", timeZone: America/New_York, status: scheduled, repeats: "FREQ=WEEKLY", sequence: 0, updated: "2027-01-01T00:00:00.000Z" }] }
+    steps:
+      - call: { operation: eventsAgentAdd, body: { title: Banquet, start: "2027-03-01 18:00", tentative: true } }
+        expect: { status: 200, body: { title: Banquet, status: tentative, start: "2027-03-01T23:00:00.000Z" } }
+      - call: { operation: eventsAgentChange, params: { id: e1 }, body: { title: Open skate, start: "2027-01-05 19:00" } }
+        expect: { status: 200, body: { title: Open skate, start: "2027-01-06T00:00:00.000Z", repeats: "FREQ=WEEKLY", status: scheduled, sequence: 1 } }
+      - call: { operation: eventsAgentChange, params: { id: e1 }, body: { status: cancelled } }
+        expect: { status: 422, message: "Agents can't set status" }
+      - call: { operation: eventsAgentChange, params: { id: e1 }, body: { skip: "2027-01-12", cancelledOn: "2027-01-19" } }
+        expect: { status: 422, message: "Agents can't set cancelledOn, skip" }
+      - call: { operation: eventsAgentChange, params: { id: e1 }, body: { repeats: "FREQ=WEEKLY;UNTIL=20270106" } }
+        expect: { status: 422, message: "Agents can't set repeats" }
+      - call: { operation: eventsAgentAdd, body: { title: X, start: "2027-03-01", status: cancelled } }
+        expect: { status: 422, message: "Agents can't set status" }
+      - call: { operation: eventsAgentChange, params: { id: nothing }, body: { title: X } }
+        expect: { status: 404 }
+      - call: { operation: eventsAgentAdd, credentials: none, body: { title: X, start: "2027-03-01" } }
+        expect: { status: 401 }
+      - call: { operation: eventsGet, credentials: none, params: { id: e1 } }
+        expect: { body: { status: scheduled, repeats: "FREQ=WEEKLY", skip: "", cancelledOn: "" } }
