@@ -23,6 +23,8 @@ function text(s) {
     return code > 31 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : " ";
   }).replace(/[ \t\r\n]+/g, " ").replace(/^ | $/g, "")].slice(0, 200).join("");
 }
+/** The manifest without its comments; one that never ends takes the rest with it. */
+const uncommented = (xml) => String(xml).split("<!--").map((part, i) => { if (i === 0) return part; const end = part.indexOf("-->"); return end < 0 ? "" : part.slice(end + 3); }).join("");
 /** The attributes of a tag by lower-case name without its prefix: adlcp:scormType is scormtype. */
 function attributes(s) {
   const out = {};
@@ -54,7 +56,7 @@ function join(...parts) {
  * play. One lesson only: the parts of a course with several are chosen by rules a platform has to run.
  */
 export function readManifest(source) {
-  const xml = String(source).replace(/<!--[\s\S]*?-->/g, "");
+  const xml = uncommented(source);
   if (tags(xml, "manifest").length === 0) return { error: "This zip has no readable imsmanifest.xml, so it is not a SCORM package" };
   if (/common cartridge/i.test(first(xml, "schema"))) return { error: "This is a course export (Common Cartridge), not a SCORM package. Import it as a new site from the workbench." };
   const version = /^\s*1\.[012]/.test(first(xml, "schemaversion")) || (first(xml, "schemaversion") === "" && /adlcp_rootv1p2/.test(xml)) ? "1.2" : "2004";

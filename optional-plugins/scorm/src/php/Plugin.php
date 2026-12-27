@@ -23,6 +23,15 @@ class ScormPlugin {
     return mb_substr(preg_replace('/^ | $/D', '', preg_replace('/[ \t\r\n]+/', ' ', $s)), 0, 200, 'UTF-8');
   }
 
+  /** The manifest without its comments; one that never ends takes the rest with it. */
+  private static function uncommented($xml) {
+    $parts = explode('<!--', (string) $xml);
+    foreach ($parts as $i => $part) {
+      if ($i > 0) { $end = strpos($part, '-->'); $parts[$i] = $end === false ? '' : substr($part, $end + 3); }
+    }
+    return implode('', $parts);
+  }
+
   /** The attributes of a tag by lower-case name without its prefix: adlcp:scormType is scormtype. */
   private static function attributes($s) {
     $out = [];
@@ -64,7 +73,7 @@ class ScormPlugin {
    * cannot play. One lesson only: the parts of a course with several are chosen by rules a platform has to run.
    */
   public static function readManifest($source) {
-    $xml = preg_replace('/<!--[\s\S]*?-->/', '', (string) $source);
+    $xml = self::uncommented($source);
     if (count(self::tags($xml, 'manifest')) === 0) { return ['error' => 'This zip has no readable imsmanifest.xml, so it is not a SCORM package']; }
     if (preg_match('/common cartridge/i', self::first($xml, 'schema'))) { return ['error' => 'This is a course export (Common Cartridge), not a SCORM package. Import it as a new site from the workbench.']; }
     $said = self::first($xml, 'schemaversion');

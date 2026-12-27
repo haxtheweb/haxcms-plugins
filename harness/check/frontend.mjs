@@ -310,8 +310,13 @@ async function checkElement(dir, el) {
   for (const scheme of ["light", "dark"]) {
     const { page, problems } = await openPage(html, { scheme });
     try {
+      // a module that awaits the modules it uses defines its element once they are in, however long that takes
+      const defined = await page.evaluate(async (tag) => {
+        await Promise.race([customElements.whenDefined(tag), new Promise((r) => setTimeout(r, 5000))]);
+        await new Promise((r) => setTimeout(r, 100));
+        return !!customElements.get(tag);
+      }, el.tag);
       errors.push(...problems.map((p) => `[${scheme}] ${p}`));
-      const defined = await page.evaluate((tag) => !!customElements.get(tag), el.tag);
       if (!defined) {
         errors.push(`[${scheme}] customElements has no ${el.tag} after loading ${el.path}`);
         continue;
