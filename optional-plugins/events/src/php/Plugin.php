@@ -340,7 +340,7 @@ class EventsPlugin {
   /** Write events.json and every calendar. Called after each change and on a rebuild, so they never lag behind. */
   private function writeFiles($ctx) {
     // an import writes them once, after everything it adds
-    if (isset(self::$importing[(string) $ctx->site->id])) { return; }
+    if (isset(self::$importing[(string) $ctx->site['id']])) { return; }
     $since = self::now($ctx) - self::KEEP_PAST_DAYS * self::DAY;
     $written = $this->views($ctx);
     $events = self::between($written, $since, 0, self::now($ctx));
@@ -601,7 +601,7 @@ class EventsPlugin {
     $e['what'] = 'error';
     if ($e['error'] !== '') { return $e; }
     $out = function ($why) use ($e) { return ['what' => 'out', 'flags' => [$why]] + $e; };
-    $mine = preg_match('/^(event-[a-z0-9-]+?)(?:-(\d{8}))?@(.+)$/D', $e['id'], $m) && $m[3] === (string) $ctx->site->id;
+    $mine = preg_match('/^(event-[a-z0-9-]+?)(?:-(\d{8}))?@(.+)$/D', $e['id'], $m) && $m[3] === (string) $ctx->site['id'];
     if ($mine && $m[2] !== '' && isset($byId[$m[1]])) { return $out('One date of an event that is here already'); }
     $before = $mine ? $byId[$m[1]] ?? null : null;
     $mark = '';
@@ -709,7 +709,7 @@ class EventsPlugin {
     $only = $ids === null ? null : array_map('intval', array_filter($ids, 'is_numeric'));
     $wanted = array_filter($r['rows'], function ($e, $i) use ($only) { return in_array($e['what'], ['new', 'update'], true) && ($only === null || in_array($i, $only, true)); }, ARRAY_FILTER_USE_BOTH);
     if (!$wanted) { return self::bad(422, 'None of that is new or changed'); }
-    $site = (string) $ctx->site->id;
+    $site = (string) $ctx->site['id'];
     $done = ['new' => 0, 'update' => 0, 'venues' => 0];
     $failed = [];
     $made = [];

@@ -433,3 +433,28 @@
         expect: { status: 200 }
       - call: { operation: eventsScreen }
         expect: { status: 200, contains: ["Import a schedule", "No events yet."] }
+- id: events-017
+  title: "the site's own calendar comes back without adding anything twice"
+  operation: eventsImport
+  given: "an event of this site, one of its events that repeats, and its calendar file with one title changed"
+  when: "the file is imported"
+  then: "the event is changed, not added; the dates of the one that repeats are left out; another site's event with the same id is new"
+  run:
+    now: "2027-01-01T12:00:00Z"
+    records:
+      event:
+        - { uuid: event-abc-1, title: Board, start: "2027-02-01T18:00:00.000Z", timeZone: UTC, status: scheduled, sequence: 0, updated: "2027-01-01T00:00:00.000Z" }
+        - { uuid: event-abc-2, title: Skate, start: "2027-02-02T18:00:00.000Z", timeZone: UTC, status: scheduled, repeats: "FREQ=WEEKLY", sequence: 0, updated: "2027-01-01T00:00:00.000Z" }
+    steps:
+      - rebuild: {}
+      - managed: events.ics
+        capture: { site: "body ~ UID:event-abc-1@([0-9a-f-]+)" }
+        expect: { contains: ["UID:event-abc-1@"] }
+      - call: { operation: eventsImport, body: { file: { name: events.ics, text: "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:event-abc-1@{{$site}}\nSUMMARY:Board meeting\nSTATUS:CONFIRMED\nDTSTART:20270201T180000Z\nEND:VEVENT\nBEGIN:VEVENT\nUID:event-abc-2-20270209@{{$site}}\nSUMMARY:Skate\nDTSTART:20270209T180000Z\nEND:VEVENT\nBEGIN:VEVENT\nUID:event-abc-1@another-site\nSUMMARY:Theirs\nDTSTART:20270301T180000Z\nEND:VEVENT\nEND:VCALENDAR\n" } } }
+        expect: { status: 200 }
+      - call: { operation: eventsScreen }
+        expect: { status: 200, contains: ["Changes its title", "One date of an event that is here already", "Add 2 events to the site"] }
+      - call: { operation: eventsImportAccept, body: { filters: {} } }
+        expect: { status: 200, body: { message: "Added 1 event, updated 1" } }
+      - call: { operation: eventsGet, credentials: none, params: { id: event-abc-1 } }
+        expect: { body: { title: Board meeting } }
