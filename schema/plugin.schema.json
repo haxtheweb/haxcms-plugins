@@ -581,6 +581,12 @@
           "items": {
             "type": "string"
           }
+        },
+        "records": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },
