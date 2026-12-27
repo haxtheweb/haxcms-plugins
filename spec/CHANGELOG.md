@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### Packages run in an origin of their own (0.1.0 draft)
+- Change: manifest key `unpacksPackages`, the site route `GET /x/api/v1/plugins/<id>/unpacked/<path>` and the reserved sub-path `unpacked` (spec/02, spec/07 8.4). `ctx.archive.extract` could put a SCORM course in a site, and nothing could show it: `files/` sends every page as a download with scripts off, and a plugin's own operation answers JSON. Core now serves a plugin's package folder with a sandbox it alone decides. Merlin module programs get `upload(file)` (spec/07 7.2), and `.zip` joins the types a site accepts. Test cases get an `upload: { file, to }` step that puts a fixture in the site's files.
+- Upgrade recipe: a plugin that unpacks packages extracts to `files/haxcms-managed/packages/<id>/...`, sets `unpacksPackages: true` and points its frame at the route. An operation whose path starts with `/unpacked` needs another name; the validator refuses it.
+- Fixture: `optional-plugins/scorm`; scorm-001 to scorm-005.
+
 ### Outside audits put their scores on core's cards (0.1.0 draft)
 - Change: `schema/core-contracts.yaml` (`insights.check`) and spec/13 (`fetch`). The SEO settings link to outside audits (https://github.com/haxtheweb/issues/issues/3575); a plugin can now fill in a service's score. `insights.check` gains the `url` input, `reason`, the names `audit.<service>` and one summary for scores, and says that such a result goes to its service only when `fresh` is set. `ctx.fetch` takes `timeoutMs`, because PageSpeed and ora work while the request waits. `ora` and `pagespeed` are the first two.
 - Upgrade recipe: nothing for a plugin. A backend serves `POST /x/api/v1/plugins/insights.check` with the site's credentials, which calls the contract and lists the installed plugins that could answer, and honors `timeoutMs` in its live fetch.

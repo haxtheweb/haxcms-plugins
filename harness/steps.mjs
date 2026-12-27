@@ -49,6 +49,13 @@ export async function step(backend, raw, vars = {}) {
     const exists = existsSync(full);
     Object.assign(out, { body: { exists, content: exists && statSync(full).isFile() ? readFileSync(full, "utf8") : null } });
   }
+  // upload: a file next to the case (tests/fixtures/...) put in the site's files/, as an author's upload does
+  else if (s.upload) {
+    const { copyFileSync, mkdirSync } = await import("node:fs"); const { join, dirname } = await import("node:path");
+    const full = join(backend.site.path, s.upload.to);
+    mkdirSync(dirname(full), { recursive: true });
+    copyFileSync(join(backend.caseDir || ".", s.upload.file), full);
+  }
   else if (s.rebuild) Object.assign(out, await backend.rebuild(s.rebuild.reason));
   else if (s.contract) {
     // input.files[].file: a path next to the case (tests/fixtures/...), read and sent as base64 like an upload; with

@@ -768,6 +768,10 @@
         }
       }
     },
+    "unpacksPackages": {
+      "const": true,
+      "description": "The plugin unpacks whole packages of HTML and JavaScript (a SCORM course) into the site with ctx.archive.extract, under its own folder files/haxcms-managed/packages/<id>/. Core serves what is there at /x/api/v1/plugins/<id>/unpacked/..., always in an origin of its own (spec/07 8.4). Needs files:write."
+    },
     "managedFiles": {
       "type": "array",
       "items": {

@@ -272,7 +272,7 @@ function demoMarkup(dir, el) {
 }
 
 function pageHtml(moduleUrl, body) {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>plugin check</title>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>plugin check</title><script>/* as a site's build.js does, for libraries that ask */globalThis.process={env:{NODE_ENV:"production"}};</script>
 <style>:root{color-scheme:light dark}body{font-family:system-ui,sans-serif;margin:16px;background:Canvas;color:CanvasText}</style></head>
 <body><main><h1>Plugin check</h1>${body}</main><script type="module" src="${moduleUrl}"></script></body></html>`;
 }
