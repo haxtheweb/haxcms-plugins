@@ -54,7 +54,9 @@ The block and the calendars read generated files, so they work in a static copy.
 
 Pages that show events, or that an event names as its page, carry schema.org `Event` data. Tentative events are left out. For an event that repeats, that is the next time.
 
-Agents on the page get `events_list_upcoming` and `events_get`. For someone who can edit the site they also get `events_add`, `events_change` and `events_cancel`; the person is asked before each one. Over MCP, agents can read events but not change them.
+Agents on the page get `events_list_upcoming` and `events_get`. For someone who can edit the site they also get `events_add`, `events_change` and `events_cancel`; the person is asked before each one.
+
+Over MCP, agents a person approved can read events and venues. With write access (the MCP plugin's **Read only** off, and an approval that includes changes) they can also add events and venues and change what an event says. Nobody is asked before each of those calls, so they can't cancel or delete an event, take one of its dates away or change how it repeats. All of it stops when this plugin is turned off.
 
 ## What is public
 
@@ -96,6 +98,8 @@ Sign-ups, tickets and attendance are not part of this plugin.
 | operation | `eventsImport` | `POST /x/api/v1/plugins/<id>/screen/import` (bearerAuth + siteTokenHeader) | Takes a .csv or .ics file to be looked over. |
 | operation | `eventsImportAccept` | `POST /x/api/v1/plugins/<id>/screen/import/accept` (bearerAuth + siteTokenHeader) | Adds what the review shows to the site: new venues, new events and changes to ones imported before. |
 | operation | `eventsImportDiscard` | `POST /x/api/v1/plugins/<id>/screen/import/discard` (bearerAuth + siteTokenHeader) | Forgets the file that is waiting to be looked over. |
+| operation | `eventsAgentAdd` | `POST /x/api/v1/plugins/<id>/agents/events` (bearerAuth + siteTokenHeader) | Adds an event for an agent over MCP, scheduled, or tentative when it says so. |
+| operation | `eventsAgentChange` | `PUT /x/api/v1/plugins/<id>/agents/events/{id}` (bearerAuth + siteTokenHeader) | Changes what an event says for an agent over MCP; it can't cancel it, take a date away or change how it repeats. |
 | element | `event-schedule` | block |  |
 | WebMCP tool | `events_add` |  | Add an event to this site, with its time in the site's own zone unless timeZone says otherwise. It shows on the site's pages and in people's calendars at once. Use repeats for one that happens again instead of adding it many times. Look first with events_list_upcoming, so it is not added twice. |
 | WebMCP tool | `events_cancel` |  | Mark an event as cancelled by its uuid. It stays in people's calendars, shown as cancelled. For one date of an event that repeats, give date (the occurrence from events_list_upcoming); without it every date is cancelled. |

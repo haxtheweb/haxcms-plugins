@@ -482,6 +482,23 @@ class EventsPlugin {
     $byday = ['WEEKLY' => implode(',', $named), 'MONTHLYDAY' => self::nth($first) . $own, 'MONTHLYLAST' => "-1$own"][$freq] ?? '';
     return ['rule' => 'FREQ=' . (strncmp($freq, 'MONTHLY', 7) === 0 ? 'MONTHLY' : $freq) . ";INTERVAL=$every" . ($byday !== '' ? ";BYDAY=$byday" : '') . ($until !== '' ? ";UNTIL=$until" : '')];
   }
+  /**
+   * What an agent over MCP may write. Nobody is asked before each call there, so it adds and changes, and never takes
+   * an event or one of its dates away: how it repeats, its status and its dates off are a person's once it exists.
+   */
+  const AGENT_ADDS = ['title', 'start', 'end', 'timeZone', 'venue', 'category', 'group', 'page', 'description', 'repeats', 'skip'];
+  const AGENT_CHANGES = ['title', 'start', 'end', 'timeZone', 'venue', 'category', 'group', 'page', 'description'];
+  private static function forAgent($body, $may) {
+    $b = json_decode(json_encode($body ?? []), true);
+    $b = is_array($b) ? $b : [];
+    $no = array_values(array_filter(array_map('strval', array_keys($b)), function ($k) use ($may) { return !in_array($k, $may, true) && !($k === 'tentative' && $may === self::AGENT_ADDS); }));
+    sort($no, SORT_STRING);
+    if ($no) {
+      $said = implode(', ', array_map(function ($k) { return mb_substr($k, 0, 40, 'UTF-8'); }, array_slice($no, 0, 5)));
+      return ['refused' => self::bad(422, "Agents can't set $said. Cancelling an event, taking dates away and deleting are done by a person, on the Events screen")];
+    }
+    return ['body' => array_intersect_key($b, array_flip($may)), 'tentative' => ($b['tentative'] ?? null) === true];
+  }
   /** A kept rule as the form's fields. */
   private static function ruleForm($rule) {
     if ($rule === '') { return ['freq' => '', 'every' => 1, 'days' => '', 'until' => '']; }
@@ -948,6 +965,32 @@ class EventsPlugin {
    */
   public function eventsCreate($ctx, $req) { return self::answer($this->create($ctx, 'event', $req['body'] ?? [])); }
 
+  /**
+   * Implements operation eventsAgentAdd.
+   *
+   * Adds an event for an agent over MCP, scheduled, or tentative when it says so.
+   *
+   * @param object $ctx
+   * @param array $req  body: title, start and the other fields an agent may give, tentative.
+   * @return array  the event as stored, or a 422 response.
+   */
+  public function eventsAgentAdd($ctx, $req) {
+    $a = self::forAgent($req['body'] ?? [], self::AGENT_ADDS);
+    return $a['refused'] ?? self::answer($this->create($ctx, 'event', $a['body'] + ['status' => $a['tentative'] ? 'tentative' : 'scheduled']));
+  }
+  /**
+   * Implements operation eventsAgentChange.
+   *
+   * Changes what an event says for an agent over MCP; it can't cancel it, take a date away or change how it repeats.
+   *
+   * @param object $ctx
+   * @param array $req  params.id; body: the fields to change.
+   * @return array  the event as stored, or a 404/422 response.
+   */
+  public function eventsAgentChange($ctx, $req) {
+    $a = self::forAgent($req['body'] ?? [], self::AGENT_CHANGES);
+    return $a['refused'] ?? self::answer($this->update($ctx, 'event', $req['params']['id'], $a['body']));
+  }
   /**
    * Implements operation eventsUpdate.
    *
