@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### Packages run in an origin of their own (0.1.0 draft)
+- Change: manifest key `unpacksPackages`, the site route `GET /x/api/v1/plugins/<id>/unpacked/<path>` and the reserved sub-path `unpacked` (spec/02, spec/07 8.4). `ctx.archive.extract` could put a SCORM course in a site, and nothing could show it: `files/` sends every page as a download with scripts off, and a plugin's own operation answers JSON. Core now serves a plugin's package folder with a sandbox it alone decides. Merlin module programs get `upload(file)` (spec/07 7.2), and `.zip` joins the types a site accepts. Test cases get an `upload: { file, to }` step that puts a fixture in the site's files.
+- Upgrade recipe: a plugin that unpacks packages extracts to `files/haxcms-managed/packages/<id>/...`, sets `unpacksPackages: true` and points its frame at the route. An operation whose path starts with `/unpacked` needs another name; the validator refuses it.
+- Fixture: `optional-plugins/scorm`; scorm-001 to scorm-005.
+
 ### Shipped records, and screens a plugin draws itself (0.1.0 draft)
 - Change: two things the views plugin needs (https://github.com/haxtheweb/issues/issues/2958). (1) spec/04 Shipped records, spec/13 `entities.shippedBy`: an entity marked `shippable` takes read-only records from other plugins in `registries/records/<entity>/`. (2) spec/07 7.1a A screen of its own: `admin.yaml` `screen.element` names an `admin`-role element, which reaches the plugin's operations through `pluginHost`; `action: { kind: screen }` gives a screen a menu entry. spec/10 no longer says views becomes required.
 - Upgrade recipe: nothing for a plugin; both are opt-in. A backend answers shipped records in `entities.get` and `entities.list`, refuses to save or delete one (409), adds `entities.shippedBy`, passes `screen.element` through in the plugin registry and marks that element `screen: true` in the contributions. One that runs the reference engine gets all of it with the next copy. A front end mounts the element on the plugin's page and stops loading `screen` elements at startup.

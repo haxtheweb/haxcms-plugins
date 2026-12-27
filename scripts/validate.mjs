@@ -48,7 +48,7 @@ const validators = {
 const hookContracts = Object.fromEntries(readJson(join(root, "schema/hook-contracts.json")).map((c) => [c.name, c]));
 const knownHooks = new Set(Object.keys(hookContracts));
 // sub-paths of /plugins/<id>/ that core answers itself (spec/05): a plugin operation cannot take them
-const RESERVED_PATHS = ["assets", "page", "openapi.json", "openapi.yaml", "enable", "disable", "settings"];
+const RESERVED_PATHS = ["assets", "unpacked", "page", "openapi.json", "openapi.yaml", "enable", "disable", "settings"];
 const knownCaps = new Set(readJson(join(root, "schema/capabilities.json")));
 const cliReserved = new Set(readJson(join(root, "schema/cli-reserved.json")));
 const knownCategories = new Set(readJson(join(root, "schema/categories.json")));
@@ -195,6 +195,8 @@ function validatePlugin(manifestPath) {
     if (m.core) err("/runtimes", `core plugins must provide both nodejs and php (missing ${other})`);
     else note("/runtimes", `single runtime: ${other} backends refuse this plugin (no ${other} implementation)`);
   }
+  if (m.unpacksPackages && !(m.capabilities || []).includes("files:write")) err("/unpacksPackages", "a plugin that unpacks packages into the site needs files:write");
+  if (m.unpacksPackages && Array.isArray(m.enableScopes) && !m.enableScopes.includes("site")) err("/unpacksPackages", "packages are unpacked into a site, and enableScopes does not include site");
   if (m.targets && m.kind === "pack") warn("/targets", "a pack has no backend code, so it runs on every target; targets has no effect");
   for (const t of m.targets || []) if ((m.runtimes || []).length && !["nodejs"].some((r) => m.runtimes.includes(r)) && t !== "server") err("/targets", `${t} runs haxcms-nodejs: a plugin without a nodejs runtime cannot list it`);
   if (m.openapi && existsSync(join(dir, m.openapi))) {

@@ -61,6 +61,7 @@
     "@haxtheweb/merlin-schema": "github:haxtheweb/merlin-schema#bd2b18515dcdf5f836ae49a50474b5f389b3e96e",
     "@haxtheweb/simple-icon": "26.12.0",
     "@haxtheweb/user-action": "26.12.0",
+    "@haxtheweb/user-scaffold": "26.12.0",
     "axe-core": "4.14.0",
     "eslint": "9.39.5",
     "eslint-plugin-n": "18.5.0",
