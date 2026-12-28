@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### A plugin's front end in the page's language (0.1.0 draft)
+- Change: spec/07 (section 8) says how a plugin's element is translated: files in `frontend/dist/locales/`, and `locales` passed when an `I18NMixin` element registers. Without that list the site never asked a plugin for its files, so quick-poll, events and scorm showed English everywhere. The eight optional plugins with front-end text now ship every language HAX does.
+- Upgrade recipe: move the element's text into one object of keys, copy `words.js` from `optional-plugins/comments/frontend/dist/`, pass `locales: LOCALES` (an `I18NMixin` element) or `await words("<element>", ENGLISH)` (a plain one), and add the files.
+- Fixture: `tests/check-locales.mjs`.
+
 ### Choosing what an import brings over (0.1.0 draft)
 - Change: `schema/core-contracts.yaml` (`import.platform`). `importer-cartridge` took `input.include`, and nothing said so to the screen, the CLI or an agent, so nobody could use it (https://github.com/haxtheweb/issues/issues/3585). `inspect` may answer `selectable`, the counted kinds a person can leave out; core offers the choice only then, and passes what they kept as `input.include`. An `include` that names none of the importer's kinds is an error; it used to bring everything over.
 - Upgrade recipe: nothing for an importer that brings everything over. One that can leave kinds out adds `selectable` to its `inspect` answer and honors `input.include` in `convert`.
