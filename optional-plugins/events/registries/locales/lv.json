@@ -1,0 +1,9 @@
+{
+  "plugin.title": "Notikumi",
+  "plugin.description": "Glabā vietnes notikumus un norises vietas vienuviet, rāda tos jebkurā lapā un ļauj cilvēkiem tos abonēt savos kalendāros.",
+  "plugin.staticFallback": "Statiskajās kopijās redzami notikumi un pieejami kalendāra faili tādi, kādi tie bija pēdējās publicēšanas brīdī; notikumu rediģēšanai vajadzīgs serveris.",
+  "settings.timeZone.title": "Laika josla",
+  "settings.timeZone.description": "Josla, kurā laiki tiek ievadīti un rādīti, piemēram, America/New_York",
+  "admin.panel.title": "Notikumi",
+  "admin.panel.group": "Saturs"
+}

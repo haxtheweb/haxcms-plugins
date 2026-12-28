@@ -1,0 +1,52 @@
+{
+  "gizmo": {
+    "title": "Events",
+    "description": "De events van deze site: wat eraan komt, een agenda, een maand of één event, altijd actueel."
+  },
+  "settings": {
+    "configure": [
+      {
+        "property": "heading",
+        "title": "Kop",
+        "description": "Hoe dit programma heet."
+      },
+      {
+        "property": "layout",
+        "title": "Indeling",
+        "description": "Binnenkort is een korte lijst; een agenda groepeert events per dag; een maand is een kalender.",
+        "options": {
+          "upcoming": "Binnenkort",
+          "agenda": "Agenda",
+          "month": "Maand",
+          "event": "Eén event"
+        }
+      },
+      {
+        "property": "group",
+        "title": "Groep",
+        "description": "Alleen dit team, deze sectie of deze track, geschreven zoals op het scherm Events. Leeg toont alles."
+      },
+      {
+        "property": "category",
+        "title": "Categorie",
+        "description": "Alleen deze categorie. Leeg toont alles."
+      },
+      {
+        "property": "limit",
+        "title": "Hoeveel",
+        "description": "Het maximale aantal events dat tegelijk wordt getoond."
+      }
+    ],
+    "advanced": [
+      {
+        "property": "event",
+        "title": "Event",
+        "description": "Voor Eén event: de id ervan. Leeg toont het eerstvolgende."
+      },
+      {
+        "property": "hideSubscribe",
+        "title": "De abonneerlink verbergen"
+      }
+    ]
+  }
+}

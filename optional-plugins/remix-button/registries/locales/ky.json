@@ -1,0 +1,8 @@
+{
+  "plugin.title": "«HAX менен ремикс жасоо» баскычы",
+  "plugin.description": "Ар бир барактын астыңкы бөлүгүнө «HAX менен ремикс жасоо» баскычын кошот, ошондо лицензия уруксат берсе, коноктор сайттын көчүрмөсүн HAX'та ача алат.",
+  "plugin.enableOptions.region.title": "Баскыч жайгашуучу жер",
+  "plugin.enableOptions.region.description": "Сайт темасынын астыңкы бөлүк аймагы. Көпчүлүк темаларда негизги астыңкы бөлүк бар; кээ биринде экинчиси да болот.",
+  "plugin.enableOptions.region.options.footerPrimary": "Астыңкы бөлүк",
+  "plugin.enableOptions.region.options.footerSecondary": "Экинчи астыңкы бөлүк"
+}

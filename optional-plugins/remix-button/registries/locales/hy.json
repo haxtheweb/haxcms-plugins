@@ -1,0 +1,8 @@
+{
+  "plugin.title": "«Ռեմիքս HAX-ով» կոճակ",
+  "plugin.description": "Յուրաքանչյուր էջի ստորագրում ավելացնում է «Ռեմիքս HAX-ով» կոճակը, որպեսզի այցելուները կարողանան բացել կայքի պատճենը HAX-ում, երբ դրա լիցենզիան թույլ է տալիս։",
+  "plugin.enableOptions.region.title": "Որտեղ տեղադրել կոճակը",
+  "plugin.enableOptions.region.description": "Կայքի թեմայի ստորագրի հատվածը։ Թեմաների մեծ մասն ունի հիմնական ստորագիր, որոշները՝ նաև երկրորդը։",
+  "plugin.enableOptions.region.options.footerPrimary": "Ստորագիր",
+  "plugin.enableOptions.region.options.footerSecondary": "Երկրորդ ստորագիր"
+}

@@ -1,0 +1,52 @@
+{
+  "gizmo": {
+    "title": "ክስተቶች",
+    "description": "የዚህ ድረ-ገጽ ክስተቶች፦ በቅርቡ የሚመጡ፣ አጀንዳ፣ ወር ወይም አንድ ክስተት፣ ሁልጊዜ ወቅታዊ።"
+  },
+  "settings": {
+    "configure": [
+      {
+        "property": "heading",
+        "title": "አርዕስት",
+        "description": "ይህ የጊዜ ሰሌዳ ምን እንደሚባል።"
+      },
+      {
+        "property": "layout",
+        "title": "አቀማመጥ",
+        "description": "«በቅርቡ የሚመጡ» አጭር ዝርዝር ነው፤ አጀንዳ ክስተቶችን በቀን ይመድባል፤ ወር የቀን መቁጠሪያ ነው።",
+        "options": {
+          "upcoming": "በቅርቡ የሚመጡ",
+          "agenda": "አጀንዳ",
+          "month": "ወር",
+          "event": "አንድ ክስተት"
+        }
+      },
+      {
+        "property": "group",
+        "title": "ቡድን",
+        "description": "በክስተቶች ማያ ገጽ ላይ እንደተጻፈው ይህ ቡድን፣ ክፍል ወይም ዘርፍ ብቻ። ባዶ ከሆነ ሁሉንም ያሳያል።"
+      },
+      {
+        "property": "category",
+        "title": "ምድብ",
+        "description": "ይህ ምድብ ብቻ። ባዶ ከሆነ ሁሉንም ያሳያል።"
+      },
+      {
+        "property": "limit",
+        "title": "ስንት",
+        "description": "በአንድ ጊዜ የሚዘረዘሩ ከፍተኛ የክስተቶች ብዛት።"
+      }
+    ],
+    "advanced": [
+      {
+        "property": "event",
+        "title": "ክስተት",
+        "description": "ለ«አንድ ክስተት»፦ መታወቂያው (id)። ባዶ ከሆነ ቀጣዩን ያሳያል።"
+      },
+      {
+        "property": "hideSubscribe",
+        "title": "የደንበኝነት ምዝገባ አገናኙን ደብቅ"
+      }
+    ]
+  }
+}

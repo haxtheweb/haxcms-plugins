@@ -1,0 +1,52 @@
+{
+  "gizmo": {
+    "title": "Händelser",
+    "description": "Webbplatsens händelser: det som är på gång, en agenda, en månad eller en enskild händelse, alltid aktuellt."
+  },
+  "settings": {
+    "configure": [
+      {
+        "property": "heading",
+        "title": "Rubrik",
+        "description": "Vad det här schemat kallas."
+      },
+      {
+        "property": "layout",
+        "title": "Layout",
+        "description": "På gång är en kort lista; en agenda grupperar händelser per dag; en månad är en kalender.",
+        "options": {
+          "upcoming": "På gång",
+          "agenda": "Agenda",
+          "month": "Månad",
+          "event": "En händelse"
+        }
+      },
+      {
+        "property": "group",
+        "title": "Grupp",
+        "description": "Bara det här laget, den här sektionen eller det här spåret, skrivet som på skärmen Händelser. Lämna tomt för att visa alla."
+      },
+      {
+        "property": "category",
+        "title": "Kategori",
+        "description": "Bara den här kategorin. Lämna tomt för att visa alla."
+      },
+      {
+        "property": "limit",
+        "title": "Antal",
+        "description": "Det högsta antalet händelser som listas samtidigt."
+      }
+    ],
+    "advanced": [
+      {
+        "property": "event",
+        "title": "Händelse",
+        "description": "För En händelse: dess id. Lämna tomt för att visa nästa."
+      },
+      {
+        "property": "hideSubscribe",
+        "title": "Dölj prenumerationslänken"
+      }
+    ]
+  }
+}

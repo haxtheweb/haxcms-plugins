@@ -1,0 +1,52 @@
+{
+  "gizmo": {
+    "title": "Hendingar",
+    "description": "Hendingarnar á hesi heimasíðuni: tað, sum kemur, ein skrá, ein mánaður ella ein einstøk hending, altíð dagført."
+  },
+  "settings": {
+    "configure": [
+      {
+        "property": "heading",
+        "title": "Yvirskrift",
+        "description": "Hvat henda tíðarætlanin eitur."
+      },
+      {
+        "property": "layout",
+        "title": "Uppseting",
+        "description": "Komandi er ein stuttur listi; ein skrá bólkar hendingar eftir døgum; ein mánaður er ein álmanakki.",
+        "options": {
+          "upcoming": "Komandi",
+          "agenda": "Skrá",
+          "month": "Mánaður",
+          "event": "Ein hending"
+        }
+      },
+      {
+        "property": "group",
+        "title": "Bólkur",
+        "description": "Bert hetta liðið, henda deildin ella hetta sporið, skrivað eins og á skíggjanum Hendingar. Tómt vísir øll."
+      },
+      {
+        "property": "category",
+        "title": "Flokkur",
+        "description": "Bert hesin flokkurin. Tómt vísir allar."
+      },
+      {
+        "property": "limit",
+        "title": "Hvussu nógvar",
+        "description": "Tað mesta talið av hendingum á listanum í senn."
+      }
+    ],
+    "advanced": [
+      {
+        "property": "event",
+        "title": "Hending",
+        "description": "Fyri Ein hending: eyðkenni hennara. Tómt vísir ta næstu."
+      },
+      {
+        "property": "hideSubscribe",
+        "title": "Fjal haldaraleinkið"
+      }
+    ]
+  }
+}

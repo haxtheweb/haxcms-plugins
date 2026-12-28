@@ -550,6 +550,11 @@ export class ScormPlayer extends DDDSuper(I18NMixin(LitElement)) {
     </div>`;
   }
 
+  /** Where the editor finds this block's settings labels in other languages. */
+  static get haxPropertiesLocales() {
+    return { localesPath: new URL("./locales", import.meta.url).href, locales: LOCALES };
+  }
+
   static get haxProperties() {
     return new URL("./scorm-player.haxProperties.json", import.meta.url).href;
   }

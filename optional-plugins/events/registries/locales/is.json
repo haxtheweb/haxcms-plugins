@@ -1,0 +1,9 @@
+{
+  "plugin.title": "Atburðir",
+  "plugin.description": "Heldur utan um atburði og staði vefsins á einum stað, sýnir þá á hvaða síðu sem er og leyfir fólki að gerast áskrifendur í eigin dagatali.",
+  "plugin.staticFallback": "Kyrrstæð afrit sýna atburðina og innihalda dagatalsskrárnar eins og þær voru við síðustu birtingu; til að breyta atburðum þarf þjóninn.",
+  "settings.timeZone.title": "Tímabelti",
+  "settings.timeZone.description": "Tímabeltið sem tímar eru slegnir inn og sýndir í, t.d. America/New_York",
+  "admin.panel.title": "Atburðir",
+  "admin.panel.group": "Efni"
+}

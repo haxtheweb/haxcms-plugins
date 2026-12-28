@@ -1,0 +1,52 @@
+{
+  "gizmo": {
+    "title": "Peristiwa",
+    "description": "Peristiwa laman ini: yang akan datang, agenda, sebulan atau satu peristiwa, sentiasa terkini."
+  },
+  "settings": {
+    "configure": [
+      {
+        "property": "heading",
+        "title": "Tajuk",
+        "description": "Nama panggilan jadual ini."
+      },
+      {
+        "property": "layout",
+        "title": "Susun atur",
+        "description": "“Akan datang” ialah senarai pendek; “Agenda” mengumpulkan peristiwa mengikut hari; “Bulan” ialah kalendar.",
+        "options": {
+          "upcoming": "Akan datang",
+          "agenda": "Agenda",
+          "month": "Bulan",
+          "event": "Satu peristiwa"
+        }
+      },
+      {
+        "property": "group",
+        "title": "Kumpulan",
+        "description": "Hanya pasukan, seksyen atau trek ini, ditulis seperti pada skrin Peristiwa. Jika kosong, semuanya dipaparkan."
+      },
+      {
+        "property": "category",
+        "title": "Kategori",
+        "description": "Hanya kategori ini. Jika kosong, semuanya dipaparkan."
+      },
+      {
+        "property": "limit",
+        "title": "Berapa banyak",
+        "description": "Bilangan peristiwa paling banyak untuk disenaraikan serentak."
+      }
+    ],
+    "advanced": [
+      {
+        "property": "event",
+        "title": "Peristiwa",
+        "description": "Untuk Satu peristiwa: idnya. Jika kosong, peristiwa seterusnya dipaparkan."
+      },
+      {
+        "property": "hideSubscribe",
+        "title": "Sembunyikan pautan langganan"
+      }
+    ]
+  }
+}

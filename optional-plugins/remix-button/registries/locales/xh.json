@@ -1,0 +1,8 @@
+{
+  "plugin.title": "Iqhosha elithi \"Xuba ngokutsha nge-HAX\"",
+  "plugin.description": "Yongeza iqhosha elithi \"Xuba ngokutsha nge-HAX\" kunyawo lwephepha ngalinye, ukuze abatyeleli bakwazi ukuvula ikopi yesayithi kwi-HAX xa ilayisensi yayo ivuma.",
+  "plugin.enableOptions.region.title": "Apho iqhosha liya khona",
+  "plugin.enableOptions.region.description": "Ummandla wonyawo lwephepha womxholo wesayithi. Imixholo emininzi inonyawo oluphambili; eminye ikwanalo nolwesibini.",
+  "plugin.enableOptions.region.options.footerPrimary": "Unyawo lwephepha",
+  "plugin.enableOptions.region.options.footerSecondary": "Unyawo lwephepha lwesibini"
+}

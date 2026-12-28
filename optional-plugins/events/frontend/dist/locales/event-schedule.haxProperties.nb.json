@@ -1,0 +1,52 @@
+{
+  "gizmo": {
+    "title": "Hendelser",
+    "description": "Hendelsene på dette nettstedet: det som kommer, en agenda, en måned eller én hendelse, alltid oppdatert."
+  },
+  "settings": {
+    "configure": [
+      {
+        "property": "heading",
+        "title": "Overskrift",
+        "description": "Hva denne timeplanen heter."
+      },
+      {
+        "property": "layout",
+        "title": "Oppsett",
+        "description": "Kommende er en kort liste; en agenda grupperer hendelser etter dag; en måned er en kalender.",
+        "options": {
+          "upcoming": "Kommende",
+          "agenda": "Agenda",
+          "month": "Måned",
+          "event": "Én hendelse"
+        }
+      },
+      {
+        "property": "group",
+        "title": "Gruppe",
+        "description": "Bare dette laget, denne seksjonen eller dette sporet, skrevet slik det står på skjermen Hendelser. Tomt felt viser alle."
+      },
+      {
+        "property": "category",
+        "title": "Kategori",
+        "description": "Bare denne kategorien. Tomt felt viser alle."
+      },
+      {
+        "property": "limit",
+        "title": "Antall",
+        "description": "Det største antallet hendelser som vises samtidig."
+      }
+    ],
+    "advanced": [
+      {
+        "property": "event",
+        "title": "Hendelse",
+        "description": "For Én hendelse: id-en til hendelsen. Tomt felt viser den neste."
+      },
+      {
+        "property": "hideSubscribe",
+        "title": "Skjul abonnementslenken"
+      }
+    ]
+  }
+}

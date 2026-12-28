@@ -603,6 +603,11 @@ export class EventSchedule extends DDDSuper(I18NMixin(LitElement)) {
     </div>`;
   }
 
+  /** Where the editor finds this block's settings labels in other languages. */
+  static get haxPropertiesLocales() {
+    return { localesPath: new URL("./locales", import.meta.url).href, locales: LOCALES };
+  }
+
   static get haxProperties() {
     return new URL(`./${this.tag}.haxProperties.json`, import.meta.url).href;
   }
