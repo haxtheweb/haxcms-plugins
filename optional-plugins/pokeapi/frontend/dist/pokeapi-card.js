@@ -4,6 +4,7 @@
 // any HAX site, published or static. Data comes from PokeAPI in the reader's browser and is shaped by the same module
 // the plugin's server uses (pokeapi-data.js).
 import { toCard, STAT_MAX } from "./pokeapi-data.js";
+import { words } from "./words.js";
 
 const DEFAULT_BASE = "https://pokeapi.co/api/v2";
 // a name or number PokeAPI can answer: it refuses paths with . , * % ; : ' ! @ + [
@@ -261,6 +262,12 @@ class PokeapiCard extends HTMLElement {
     const token = ++this._token;
     const name = normalizeName(this.pokemon);
     this.card = null;
+    // the language the card's own words are asked for in
+    const t = words("pokeapi-card", LABELS, this.getAttribute("lang") || document.documentElement.lang || "en");
+    if (t !== LABELS) {
+      this.t = await t;
+      if (token !== this._token) return;
+    } else this.t = { ...LABELS };
     if (name === "") return this._status(this.t.empty);
     if (!NAME.test(name)) return this._status(fill(this.t.error, { name: this.pokemon }), true);
     this._status(fill(this.t.loading, { name: this.pokemon }));

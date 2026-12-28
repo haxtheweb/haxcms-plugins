@@ -2,6 +2,8 @@
  * Copyright 2026 The Pennsylvania State University
  * @license Apache-2.0, see LICENSE for full text.
  */
+import { LOCALES } from "./words.js";
+
 // The site's own copies of these modules, so the block shares one Lit and one design system with the page. A site has no
 // import map for a plugin's file, so they are loaded from where the site loads its elements: its CDN setting
 // (__appCDN, "./" for a site that carries its own build), or WCGlobalBasePath where a page sets that.
@@ -95,7 +97,7 @@ export class EventSchedule extends DDDSuper(I18NMixin(LitElement)) {
       more: "{count} more later",
       then: "Then {dates}",
     };
-    this.registerLocalization({ context: this, localesPath: new URL("./locales/", import.meta.url).href });
+    this.registerLocalization({ context: this, localesPath: new URL("./locales", import.meta.url).href, locales: LOCALES });
   }
 
   static get properties() {
