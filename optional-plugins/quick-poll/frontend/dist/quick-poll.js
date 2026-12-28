@@ -1488,6 +1488,11 @@ export class QuickPoll extends DDDSuper(I18NMixin(LitElement)) {
     return detail;
   }
 
+  /** Where the editor finds this block's settings labels in other languages. */
+  static get haxPropertiesLocales() {
+    return { localesPath: new URL("./locales", import.meta.url).href, locales: LOCALES };
+  }
+
   /**
    * haxProperties integration via file reference
    */

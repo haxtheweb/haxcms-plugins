@@ -1,0 +1,9 @@
+{
+  "plugin.title": "Gertaerak",
+  "plugin.description": "Gune baten gertaerak eta egoitzak leku bakarrean gordetzen ditu, edozein orritan erakusten ditu eta jendeari bere egutegian harpidetzeko aukera ematen dio.",
+  "plugin.staticFallback": "Kopia estatikoek gertaerak erakusten dituzte eta egutegi-fitxategiak azken argitalpenean zeuden bezala dakartzate; gertaerak editatzeko zerbitzaria behar da.",
+  "settings.timeZone.title": "Ordu-zona",
+  "settings.timeZone.description": "Orduak idazteko eta erakusteko zona, adibidez America/New_York",
+  "admin.panel.title": "Gertaerak",
+  "admin.panel.group": "Edukia"
+}

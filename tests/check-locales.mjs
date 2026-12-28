@@ -1,3 +1,6 @@
+// The translations of what plugins say about themselves (registries/locales/ and blocks' <tag>.haxProperties files,
+// spec/07; scripts/plugin-text.mjs reads the English), then those of their front ends.
+//
 // The translations of plugins' front ends (optional-plugins/*/frontend/dist/words.js and locales/). Every plugin that has
 // them carries the same words.js; an element's English is in its own code, locales/<element>.en.json lists it for
 // translators, and every language in LOCALES has a file with the same keys and the same {placeholders}.
@@ -6,6 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { blockText, pluginText } from "../scripts/plugin-text.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "../optional-plugins");
 const failures = [];
@@ -15,7 +19,16 @@ const MOST_FILES = 200;
 
 const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const placeholders = (text) => (text.match(/\{\w+\}/g) || []).sort().join(" ");
-const count = (folder) => fs.readdirSync(folder, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).length;
+// a block's settings labels (<tag>.haxProperties.<language>.json) are for the editor: a static copy leaves them out
+const editorOnly = (name) => /\.haxProperties\.[A-Za-z-]+\.json$/.test(name);
+const count = (folder) => fs.readdirSync(folder, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !editorOnly(f.name)).length;
+// every text in a file, by where it is; the names that say which field it belongs to are part of where
+const ID = ["property", "attribute", "slot"];
+function flat(value, at = "", out = {}) {
+  if (typeof value === "string") out[at] = value;
+  else for (const [k, v] of Object.entries(value || {})) flat(v, `${at}/${k}`, out);
+  return out;
+}
 
 // an element's English: `const ENGLISH = {…}`, `const LABELS = {…}`, or the words set on `this.t` before it registers
 function english(source) {
@@ -30,6 +43,41 @@ function english(source) {
 
 let shared = null;
 let files = 0;
+
+// what each plugin says about itself: an English list per file set, and the same texts in every language
+const { LOCALES: LANGUAGES } = await import(pathToFileURL(path.join(root, "comments/frontend/dist/words.js")).href);
+for (const plugin of fs.readdirSync(root).sort()) {
+  const dir = path.join(root, plugin);
+  const sets = [["registries/locales/", pluginText(dir)]];
+  for (const [tag, text] of Object.entries(blockText(dir))) sets.push([`frontend/dist/locales/${tag}.haxProperties.`, text]);
+  for (const [start, text] of sets) {
+    const file = (code) => path.join(dir, `${start}${code}.json`);
+    if (process.argv.includes("--write")) fs.writeFileSync(file("en"), `${JSON.stringify(text, null, 2)}\n`);
+    if (!fs.existsSync(file("en")) || JSON.stringify(read(file("en"))) !== JSON.stringify(text)) {
+      fail(`${plugin}: ${start}en.json is not what the plugin says; run node tests/check-locales.mjs --write, and translate what changed`);
+      continue;
+    }
+    const words = flat(text);
+    for (const code of LANGUAGES) {
+      if (!fs.existsSync(file(code))) {
+        fail(`${plugin}: no ${start}${code}.json`);
+        continue;
+      }
+      files++;
+      const theirs = flat(read(file(code)));
+      const bad = [...new Set([...Object.keys(words), ...Object.keys(theirs)])].filter((k) => {
+        const text = theirs[k];
+        if (!(k in words) || typeof text !== "string" || text.trim() === "") return true;
+        return ID.includes(k.split("/").pop()) ? text !== words[k] : placeholders(text) !== placeholders(words[k]);
+      });
+      if (bad.length) fail(`${plugin}: ${start}${code}.json does not match the English at ${bad.join(", ")}`);
+    }
+  }
+  const used = new Set(["en", ...LANGUAGES].map((code) => `${code}.json`));
+  const extra = fs.readdirSync(path.join(dir, "registries/locales")).filter((n) => !used.has(n));
+  if (extra.length) fail(`${plugin}: registries/locales/ has files no language uses: ${extra.join(", ")}`);
+}
+
 for (const plugin of fs.readdirSync(root).sort()) {
   const dist = path.join(root, plugin, "frontend/dist");
   const helper = path.join(dist, "words.js");
@@ -44,7 +92,7 @@ for (const plugin of fs.readdirSync(root).sort()) {
     Object.assign(words, english(fs.readFileSync(path.join(dist, name), "utf8")));
   }
   const locales = path.join(dist, "locales");
-  const lists = fs.readdirSync(locales).filter((n) => n.endsWith(".en.json"));
+  const lists = fs.readdirSync(locales).filter((n) => n.endsWith(".en.json") && !editorOnly(n));
   if (lists.length !== 1) {
     fail(`${plugin}: one list of English words is expected in locales/, there are ${lists.length}`);
     continue;
@@ -73,7 +121,7 @@ for (const plugin of fs.readdirSync(root).sort()) {
     if (unknown.length) fail(`${plugin}: ${path.basename(file)} has keys the code does not: ${unknown.join(", ")}`);
     if (changed.length) fail(`${plugin}: ${path.basename(file)} changes the {placeholders} of ${changed.join(", ")}`);
   }
-  const extra = fs.readdirSync(locales).filter((n) => n !== lists[0] && !LOCALES.some((c) => n === `${element}.${c}.json`));
+  const extra = fs.readdirSync(locales).filter((n) => !editorOnly(n) && n !== lists[0] && !LOCALES.some((c) => n === `${element}.${c}.json`));
   if (extra.length) fail(`${plugin}: locales/ has files no language uses: ${extra.join(", ")}`);
   const total = count(dist);
   if (total > MOST_FILES) fail(`${plugin}: ${total} files in frontend/dist; a static copy carries ${MOST_FILES}`);
@@ -83,4 +131,4 @@ if (failures.length) {
   failures.forEach((f) => console.error(`FAIL ${f}`));
   process.exit(1);
 }
-console.log(`ok   locales: ${files} translation files match their elements' English`);
+console.log(`ok   locales: ${files} translation files match their English`);

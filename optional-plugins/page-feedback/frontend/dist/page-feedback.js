@@ -16,7 +16,7 @@
 //   page-id, named (the site stores who sent it, so the thank-you does not promise anonymity), repeat (allow more
 //   than one answer per page in a browser session).
 
-import { words, fill } from "./words.js";
+import { LOCALES, words, fill } from "./words.js";
 
 const ENGLISH = {
   question: "Was this page helpful?",
@@ -201,6 +201,11 @@ function cleanReasons(list) {
 }
 
 export class PageFeedback extends HTMLElement {
+  /** Where the editor finds this block's settings labels in other languages. */
+  static get haxPropertiesLocales() {
+    return { localesPath: new URL("./locales", import.meta.url).href, locales: LOCALES };
+  }
+
   static get tag() { return "page-feedback"; }
   static get observedAttributes() {
     return ["data-config", "question", "yes-label", "no-label", "reasons", "no-comments", "comment-max-length", "endpoint", "page-id", "named", "repeat"];

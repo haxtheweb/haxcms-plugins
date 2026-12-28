@@ -1,0 +1,52 @@
+{
+  "gizmo": {
+    "title": "Iziganeko",
+    "description": "Iziganeko zale sayithi: ezizayo, i-ajenda, inyanga okanye isiganeko esinye, zihlala zihlaziyiwe."
+  },
+  "settings": {
+    "configure": [
+      {
+        "property": "heading",
+        "title": "Intloko",
+        "description": "Igama elinikwa le shedyuli."
+      },
+      {
+        "property": "layout",
+        "title": "Ubeko",
+        "description": "Ezizayo luluhlu olufutshane; i-ajenda iqokelela iziganeko ngosuku; inyanga yikhalenda.",
+        "options": {
+          "upcoming": "Ezizayo",
+          "agenda": "I-ajenda",
+          "month": "Inyanga",
+          "event": "Isiganeko esinye"
+        }
+      },
+      {
+        "property": "group",
+        "title": "Iqela",
+        "description": "Kuphela eli qela, icandelo okanye umkhondo, ubhale njengoko kunjalo kwiscreen seZiganeko. Xa kungenanto kubonisa zonke."
+      },
+      {
+        "property": "category",
+        "title": "Udidi",
+        "description": "Olu didi kuphela. Xa kungenanto kubonisa zonke."
+      },
+      {
+        "property": "limit",
+        "title": "Zingaphi",
+        "description": "Elona nani leziganeko liza kudweliswa ngaxeshanye."
+      }
+    ],
+    "advanced": [
+      {
+        "property": "event",
+        "title": "Isiganeko",
+        "description": "Kwisiganeko esinye: i-id yaso. Xa kungenanto kubonisa esilandelayo."
+      },
+      {
+        "property": "hideSubscribe",
+        "title": "Fihla ikhonkco lokubhalisa"
+      }
+    ]
+  }
+}

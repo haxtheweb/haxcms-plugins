@@ -1,0 +1,52 @@
+{
+  "gizmo": {
+    "title": "Atburðir",
+    "description": "Atburðir þessa vefs: það sem er fram undan, dagskrá, mánuður eða stakur atburður, alltaf uppfært."
+  },
+  "settings": {
+    "configure": [
+      {
+        "property": "heading",
+        "title": "Fyrirsögn",
+        "description": "Hvað þessi dagskrá heitir."
+      },
+      {
+        "property": "layout",
+        "title": "Útlit",
+        "description": "Fram undan er stuttur listi; dagskrá flokkar atburði eftir dögum; mánuður er dagatal.",
+        "options": {
+          "upcoming": "Fram undan",
+          "agenda": "Dagskrá",
+          "month": "Mánuður",
+          "event": "Einn atburður"
+        }
+      },
+      {
+        "property": "group",
+        "title": "Hópur",
+        "description": "Aðeins þetta lið, þessi deild eða braut, skrifað eins og á skjánum Atburðir. Autt sýnir öll."
+      },
+      {
+        "property": "category",
+        "title": "Flokkur",
+        "description": "Aðeins þessi flokkur. Autt sýnir alla."
+      },
+      {
+        "property": "limit",
+        "title": "Hve margir",
+        "description": "Hámarksfjöldi atburða á listanum í einu."
+      }
+    ],
+    "advanced": [
+      {
+        "property": "event",
+        "title": "Atburður",
+        "description": "Fyrir Einn atburður: auðkenni hans. Autt sýnir þann næsta."
+      },
+      {
+        "property": "hideSubscribe",
+        "title": "Fela áskriftartengilinn"
+      }
+    ]
+  }
+}

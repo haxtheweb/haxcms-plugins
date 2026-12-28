@@ -1,0 +1,9 @@
+{
+  "plugin.title": "Įvykiai",
+  "plugin.description": "Vienoje vietoje saugo svetainės įvykius ir jų vietas, rodo juos bet kuriame puslapyje ir leidžia žmonėms prenumeruoti juos savo kalendoriuose.",
+  "plugin.staticFallback": "Statinėse kopijose rodomi įvykiai ir pateikiami kalendoriaus failai, kokie jie buvo paskutinio paskelbimo metu; įvykiams redaguoti reikia serverio.",
+  "settings.timeZone.title": "Laiko juosta",
+  "settings.timeZone.description": "Juosta, pagal kurią įvedami ir rodomi laikai, pvz., America/New_York",
+  "admin.panel.title": "Įvykiai",
+  "admin.panel.group": "Turinys"
+}

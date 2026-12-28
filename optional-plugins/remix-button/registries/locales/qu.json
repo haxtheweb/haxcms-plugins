@@ -1,0 +1,8 @@
+{
+  "plugin.title": "«HAX-wan remix ruway» butón",
+  "plugin.description": "Sapa p'anqapa chaki suyunman «HAX-wan remix ruway» butonta yapan, licencian saqiptin watukuqkuna kitipa copianta HAX nisqapi kichanankupaq.",
+  "plugin.enableOptions.region.title": "Butón maypi churakun",
+  "plugin.enableOptions.region.description": "Kitipa temanpa chaki suyun. Achka temakunaqa umalli chaki suyuyuq; wakinqa iskay kaqniyuqpas.",
+  "plugin.enableOptions.region.options.footerPrimary": "Chaki suyu",
+  "plugin.enableOptions.region.options.footerSecondary": "Iskay kaq chaki suyu"
+}

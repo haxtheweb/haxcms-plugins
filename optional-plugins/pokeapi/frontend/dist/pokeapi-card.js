@@ -4,7 +4,7 @@
 // any HAX site, published or static. Data comes from PokeAPI in the reader's browser and is shaped by the same module
 // the plugin's server uses (pokeapi-data.js).
 import { toCard, STAT_MAX } from "./pokeapi-data.js";
-import { words } from "./words.js";
+import { LOCALES, words } from "./words.js";
 
 const DEFAULT_BASE = "https://pokeapi.co/api/v2";
 // a name or number PokeAPI can answer: it refuses paths with . , * % ; : ' ! @ + [
@@ -201,6 +201,11 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 `;
 
 class PokeapiCard extends HTMLElement {
+  /** Where the editor finds this block's settings labels in other languages. */
+  static get haxPropertiesLocales() {
+    return { localesPath: new URL("./locales", import.meta.url).href, locales: LOCALES };
+  }
+
   static get tag() { return "pokeapi-card"; }
   static get observedAttributes() { return ["pokemon", "lang", "api-base", "flipped"]; }
 

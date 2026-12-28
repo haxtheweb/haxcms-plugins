@@ -1,0 +1,9 @@
+{
+  "plugin.title": "Händelser",
+  "plugin.description": "Håller en webbplats händelser och platser samlade, visar dem på valfri sida och låter folk prenumerera i sin egen kalender.",
+  "plugin.staticFallback": "Statiska kopior visar händelserna och har med kalenderfilerna som de var vid senaste publiceringen; att redigera händelser kräver servern.",
+  "settings.timeZone.title": "Tidszon",
+  "settings.timeZone.description": "Tidszonen som tider skrivs in och visas i, till exempel America/New_York",
+  "admin.panel.title": "Händelser",
+  "admin.panel.group": "Innehåll"
+}

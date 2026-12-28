@@ -1,0 +1,8 @@
+{
+  "plugin.title": "ღილაკი „რემიქსი HAX-ით“",
+  "plugin.description": "ყოველი გვერდის ქვედა ნაწილში ამატებს ღილაკს „რემიქსი HAX-ით“, რათა სტუმრებმა საიტის ასლი HAX-ში გახსნან, როცა ლიცენზია ამას უშვებს.",
+  "plugin.enableOptions.region.title": "ღილაკის ადგილი",
+  "plugin.enableOptions.region.description": "საიტის თემის ქვედა ნაწილის არე. თემების უმეტესობას აქვს მთავარი ქვედა ნაწილი; ზოგს მეორეც აქვს.",
+  "plugin.enableOptions.region.options.footerPrimary": "ქვედა ნაწილი",
+  "plugin.enableOptions.region.options.footerSecondary": "მეორე ქვედა ნაწილი"
+}

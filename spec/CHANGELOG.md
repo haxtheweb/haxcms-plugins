@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### What a plugin says about itself in the reader's language (0.1.0 draft)
+- Change: spec/07 (Plugin text in other languages) says how `registries/locales/` works, and backends now read it. The keys also cover the manifest (`plugin.`), the settings form (`settings.`) and the admin panel (`admin.`); Merlin entries go by `machineName`. The registry, contributions, settings, enable and disable routes take `?lang=`. A block's settings labels are `<tag>.haxProperties.<language>.json` files, named by the element's `haxPropertiesLocales`. Every optional plugin ships every language HAX does.
+- Upgrade recipe: `node scripts/plugin-text.mjs <folder> --write`, translate the `en.json` lists into `<language>.json` beside them, and give each block a static `haxPropertiesLocales`. A plugin without them stays in English. A backend localizes those five answers and leaves `*.haxProperties.*.json` out of static copies.
+- Fixture: `tests/check-locales.mjs`; `plugin-locales` in haxcms-nodejs and haxcms-php (`PLC-01` to `PLC-06`).
+
 ### A plugin's front end in the page's language (0.1.0 draft)
 - Change: spec/07 (section 8) says how a plugin's element is translated: files in `frontend/dist/locales/`, and `locales` passed when an `I18NMixin` element registers. Without that list the site never asked a plugin for its files, so quick-poll, events and scorm showed English everywhere. The eight optional plugins with front-end text now ship every language HAX does.
 - Upgrade recipe: move the element's text into one object of keys, copy `words.js` from `optional-plugins/comments/frontend/dist/`, pass `locales: LOCALES` (an `I18NMixin` element) or `await words("<element>", ENGLISH)` (a plain one), and add the files.

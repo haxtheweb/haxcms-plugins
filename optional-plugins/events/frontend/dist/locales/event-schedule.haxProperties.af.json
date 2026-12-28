@@ -1,0 +1,52 @@
+{
+  "gizmo": {
+    "title": "Gebeurtenisse",
+    "description": "Hierdie webwerf se gebeurtenisse: wat voorlê, 'n agenda, 'n maand of een gebeurtenis, altyd op datum."
+  },
+  "settings": {
+    "configure": [
+      {
+        "property": "heading",
+        "title": "Opskrif",
+        "description": "Wat hierdie program genoem word."
+      },
+      {
+        "property": "layout",
+        "title": "Uitleg",
+        "description": "Binnekort is 'n kort lys; 'n agenda groepeer gebeurtenisse volgens dag; 'n maand is 'n kalender.",
+        "options": {
+          "upcoming": "Binnekort",
+          "agenda": "Agenda",
+          "month": "Maand",
+          "event": "Een gebeurtenis"
+        }
+      },
+      {
+        "property": "group",
+        "title": "Groep",
+        "description": "Slegs hierdie span, afdeling of stroom, geskryf soos op die Gebeurtenisse-skerm. Leeg wys almal."
+      },
+      {
+        "property": "category",
+        "title": "Kategorie",
+        "description": "Slegs hierdie kategorie. Leeg wys almal."
+      },
+      {
+        "property": "limit",
+        "title": "Hoeveel",
+        "description": "Die meeste gebeurtenisse om op een slag te lys."
+      }
+    ],
+    "advanced": [
+      {
+        "property": "event",
+        "title": "Gebeurtenis",
+        "description": "Vir Een gebeurtenis: die ID daarvan. Leeg wys die volgende een."
+      },
+      {
+        "property": "hideSubscribe",
+        "title": "Versteek die intekenskakel"
+      }
+    ]
+  }
+}

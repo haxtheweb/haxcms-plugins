@@ -1,0 +1,8 @@
+{
+  "plugin.title": "Batani la \"Sinthani ndi HAX\"",
+  "plugin.description": "Imawonjezera batani la \"Sinthani ndi HAX\" ku phazi la tsamba lililonse, kuti alendo athe kutsegula kope la webusayiti mu HAX chilolezo chake chikalola.",
+  "plugin.enableOptions.region.title": "Komwe batani limapita",
+  "plugin.enableOptions.region.description": "Dera la phazi la mawonekedwe a webusayiti. Mawonekedwe ambiri ali ndi phazi lalikulu; ena ali ndi lachiwiri.",
+  "plugin.enableOptions.region.options.footerPrimary": "Phazi",
+  "plugin.enableOptions.region.options.footerSecondary": "Phazi lachiwiri"
+}
