@@ -124,7 +124,7 @@ describe("forms-builder", () => {
     await press(el, "Delete");
     await waitUntil(() => el._sent.items.length === 0);
     expect(last("formsSubmissionsDelete").body).to.deep.equal({ email: "ada@example.com" });
-    expect(el.shadowRoot.textContent).to.contain("No submissions yet.");
+    expect(el.shadowRoot.textContent).to.contain("No results found.");
     el._look("zebra");
     await waitUntil(() => last("formsSubmissions").query.q === "zebra");
   });

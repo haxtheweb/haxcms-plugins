@@ -6,7 +6,7 @@
   "designSystem": { "accent": true, "primary": false },
   "gizmo": {
     "title": "Form",
-    "description": "A form made on the Forms screen, for people to fill in.",
+    "description": "Shows a form that people fill in. Make forms in Site Settings, Forms.",
     "icon": "icons:assignment",
     "color": "blue",
     "tags": ["Content", "form", "contact", "survey", "questions", "sign up"],
@@ -15,7 +15,7 @@
   },
   "settings": {
     "configure": [
-      { "property": "form", "title": "Form", "description": "Make forms in Site Settings, Forms.", "inputMethod": "select", "options": { "": "None" } }
+      { "property": "form", "title": "Form", "description": "Shows a form that people fill in. Make forms in Site Settings, Forms.", "inputMethod": "select", "options": { "": "None" } }
     ],
     "advanced": [],
     "developer": []

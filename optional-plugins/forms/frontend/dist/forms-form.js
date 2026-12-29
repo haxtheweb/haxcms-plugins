@@ -2,7 +2,7 @@
  * Copyright 2026 The Pennsylvania State University
  * @license Apache-2.0, see LICENSE for full text.
  */
-import { LOCALES, fill } from "./words.js";
+import { LOCALES } from "./words.js";
 import { solve } from "./check.js";
 
 // The site's own copies of these modules, so the block shares one Lit and one design system with the page (spec/07, Authoring).
@@ -27,7 +27,7 @@ const ROUTE = "x/api/v1/plugins/forms/";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // what each type of question is on the page; what a browser helps to fill in
 const INPUT = { text: "text", email: "email", textarea: "textarea", select: "select", radio: "radio", checkbox: "checkbox", number: "number", date: "date" };
-const PROBLEMS = { required: "needed", invalid: "notValid", long: "tooLong", email: "notEmail", date: "notDate", number: "notNumber", range: "outOfRange" };
+const PROBLEMS = { required: "needed", invalid: "choose", long: "tooLong", email: "notEmail", date: "notDate", number: "notNumber" };
 
 /**
  * `forms-form`
@@ -70,27 +70,25 @@ export class FormsForm extends DDDSuper(I18NMixin(LitElement)) {
       sending: "Sending…",
       thanks: "Thank you. We received your answers.",
       another: "Send another",
-      required: "Questions with * need an answer.",
+      starred: "Questions with * need an answer.",
       anonymous: "This form is anonymous. Your name is not kept.",
       choose: "Choose one",
-      closed: "This form is closed.",
-      gone: "The form shown here was deleted. Choose another one. Visitors see nothing here.",
+      closedNow: "This form is closed.",
+      gone: "This form was deleted. Visitors see nothing here.",
       pick: "Choose a form in this block's settings.",
       checkAnswers: "Some answers need another look:",
-      needed: "This needs an answer.",
-      notValid: "Choose one of the answers.",
-      tooLong: "This is too long.",
+      needed: "Required",
+      tooLong: "Too long",
       notEmail: "Write an email address, like name@example.com.",
       notDate: "Choose a date.",
       notNumber: "Write a number.",
-      outOfRange: "Write a number from {min} to {max}.",
-      tooLow: "Write a number of {min} or more.",
-      tooHigh: "Write a number up to {max}.",
+      lowest: "Lowest",
+      highest: "Highest",
       failed: "This could not be sent. Your answers are still here; please try again.",
       leaveEmpty: "Leave this empty",
       noForm: "None",
     };
-    this.registerLocalization({ context: this, localesPath: new URL("./locales", import.meta.url).href, locales: LOCALES });
+    this.registerLocalization({ context: this, namespace: "forms", localesPath: new URL("./locales", import.meta.url).href, locales: LOCALES });
   }
 
   static get properties() {
@@ -261,8 +259,10 @@ export class FormsForm extends DDDSuper(I18NMixin(LitElement)) {
   _problem(q) {
     const what = this._problems[q.name];
     if (!what) return "";
-    if (what === "range") return fill(q.min === undefined ? this.t.tooHigh : q.max === undefined ? this.t.tooLow : this.t.outOfRange, { min: q.min, max: q.max });
-    return this.t[PROBLEMS[what]] || this.t.notValid;
+    if (what === "range" && q.min === undefined) return `${this.t.notNumber} ${this.t.highest}: ${q.max}`;
+    if (what === "range" && q.max === undefined) return `${this.t.notNumber} ${this.t.lowest}: ${q.min}`;
+    if (what === "range") return `${this.t.notNumber} ${q.min}–${q.max}`;
+    return this.t[PROBLEMS[what]] || this.t.choose;
   }
 
   _toProblems() {
@@ -525,11 +525,11 @@ export class FormsForm extends DDDSuper(I18NMixin(LitElement)) {
       return html`<div class="sent" role="status" tabindex="-1"><p class="text">${form.confirmation || this.t.thanks}</p></div>
         <button type="button" class="plain" @click="${this._again}"><simple-icon-lite icon="icons:refresh" aria-hidden="true"></simple-icon-lite>${this.t.another}</button>`;
     }
-    if (form.open === false && !this.preview) return html`<p>${this.t.closed}</p>`;
+    if (form.open === false && !this.preview) return html`<p>${this.t.closedNow}</p>`;
     const sending = this._state === "sending";
     const asked = this._questions;
     return html`${form.description ? html`<p class="text">${form.description}</p>` : nothing}
-      ${asked.some((q) => q.required) ? html`<p class="muted">${this.t.required}</p>` : nothing}
+      ${asked.some((q) => q.required) ? html`<p class="muted">${this.t.starred}</p>` : nothing}
       <form novalidate tabindex="-1" aria-labelledby="hdr" ?inert="${this._editing}" @submit="${this._send}">
         ${this._renderProblems()} ${asked.map((q) => this._renderQuestion(q))}
         <div class="trap" aria-hidden="true"><label>${this.t.leaveEmpty}<input type="text" name="website" tabindex="-1" autocomplete="off" /></label></div>

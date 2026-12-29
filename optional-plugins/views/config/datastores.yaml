@@ -1,8 +1,8 @@
 stores:
-  - id: privateViews   # views only people who can edit the site may see; their filters can name people
+  - id: private-views   # views only people who can edit the site may see; their filters can name people
     scope: siteData
     file: private-views.json
-  - id: views          # travels with the site and is published; a private view is kept in privateViews instead
+  - id: views          # travels with the site and is published; a private view is kept in private-views instead
     scope: site
     file: views.json
   - id: files          # which views have a file, so one no page shows any more is emptied, not left stale

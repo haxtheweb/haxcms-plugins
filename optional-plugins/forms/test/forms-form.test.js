@@ -69,7 +69,7 @@ describe("forms-form", () => {
     const box = el.shadowRoot.querySelector(".problems");
     expect(el.shadowRoot.activeElement === box).to.equal(true);
     expect(box.querySelectorAll("li").length).to.equal(4);
-    expect(box.textContent).to.contain("Write a number from 1 to 4.");
+    expect(box.textContent).to.contain("Write a number. 1–4");
     await expect(el).shadowDom.to.be.accessible();
     fill(el, GOOD);
     await el.updateComplete;

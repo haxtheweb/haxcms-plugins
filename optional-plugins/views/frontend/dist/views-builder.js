@@ -96,8 +96,7 @@ export class ViewsBuilder extends I18NMixin(LitElement) {
       readOnly: "This view comes with {title} and is read-only. Make a copy to change it.",
       sourceOff: "The plugin this view reads from is off.",
       private: "Private",
-      onlyEditors: "Only people who can edit this site see it",
-      alwaysPrivate: "What this view reads is private, so the view is too.",
+      onlyEditors: "Only people who can edit this site see this",
       discardAsk: "Discard your unsaved changes?",
       discard: "Discard",
       keepEditing: "Keep editing",
@@ -717,7 +716,7 @@ export class ViewsBuilder extends I18NMixin(LitElement) {
             ${this._field("select", this.t.displayAs, view.display, (display) => display && this._set({ display }), { options: this._displays.map((d) => ({ value: d, text: this._word(DISPLAY_WORDS, d) })) })}
             ${this._field("number", this.t.howMany, view.limit, (limit) => limit && this._set({ limit: Number(limit) }), { min: 1, max: 200 })}
             ${this._field("checkbox", this.t.letSearch, view.search, (search) => this._set({ search: search === true }))}
-            ${source && source.private ? html`<p class="muted">${this.t.alwaysPrivate}</p>` : this._field("checkbox", this.t.onlyEditors, view.private === true, (on) => this._set({ private: on === true }))}
+            ${source && source.private ? html`<p class="muted">${this.t.onlyEditors}</p>` : this._field("checkbox", this.t.onlyEditors, view.private === true, (on) => this._set({ private: on === true }))}
             <div role="group" aria-label="${this.t.fields}">
               <p class="muted">${this.t.fields}</p>
               <div class="checks">

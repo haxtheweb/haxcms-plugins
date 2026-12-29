@@ -23,7 +23,7 @@ entities:
     description: A view only people who can edit the site see results from; the same fields as view
     primaryKey: uuid
     scope: site
-    store: privateViews
+    store: private-views
     requiredFields: [uuid, title, source]
     fields:
       uuid: { type: string }

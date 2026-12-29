@@ -97,22 +97,22 @@ export class FormsBuilder extends I18NMixin(LitElement) {
       discardAsk: "Discard your unsaved changes?",
       discard: "Discard",
       keepEditing: "Keep editing",
-      name: "Title",
+      title: "Title",
       description: "Description",
       questions: "Questions",
       question: "Question",
       type: "Type",
-      help: "Help text",
+      help: "Hint",
       required: "Required",
       choices: "Choices, one on each line",
-      lowest: "Minimum",
-      highest: "Maximum",
+      lowest: "Lowest",
+      highest: "Highest",
       add: "Add",
       remove: "Remove",
       moveUp: "Move up",
       moveDown: "Move down",
-      typeText: "Short text",
-      typeTextarea: "Long text",
+      typeText: "Short answer",
+      typeTextarea: "Long answer",
       typeEmail: "Email",
       typeNumber: "Number",
       typeDate: "Date",
@@ -125,25 +125,22 @@ export class FormsBuilder extends I18NMixin(LitElement) {
       fromAnonymous: "Anonymous",
       submitLabel: "Button text",
       confirmation: "Message after sending",
-      takesAnswers: "Open for answers",
       keepDays: "Delete submissions after (days)",
       keepHint: "Leave empty to keep submissions until you delete them.",
       closed: "Closed",
       preview: "Preview",
       submissions: "Submissions",
-      noneSent: "No submissions yet.",
       noneFound: "No results found.",
-      privateNote: "Only people who can edit this site see submissions.",
-      full: "The site keeps no more submissions. Delete some so forms can take new ones.",
+      privateNote: "Only people who can edit this site see this",
+      full: "There is no room for more submissions. Delete some to make room.",
       search: "Search",
-      sentOn: "Sent {when}",
-      onPage: "Page: {title}",
       selectOne: "Select {title}",
       deletePicked: "Delete selected ({count})",
       deletePerson: "Delete all from this person",
       confirmPicked: "Delete the selected submissions? This cannot be undone.",
       confirmPerson: "Delete everything {email} sent, with every form? This cannot be undone.",
-      deletedCount: "Deleted: {count}",
+      deletedCount: "Deleted {count} items",
+      deletedOne: "Deleted 1 item",
       exportCsv: "Export CSV",
       exportJson: "Export JSON",
       previous: "Previous",
@@ -154,6 +151,8 @@ export class FormsBuilder extends I18NMixin(LitElement) {
     };
     this.registerLocalization({
       context: this,
+      // both elements read one list of words
+      namespace: "forms",
       localesPath: new URL("./locales", import.meta.url).href,
       locales: LOCALES,
     });
@@ -619,7 +618,7 @@ export class FormsBuilder extends I18NMixin(LitElement) {
       const { deleted } = await this.pluginHost.call("formsSubmissionsDelete", { body });
       this._confirm = "";
       this._picked = [];
-      this.pluginHost.notify(fill(this.t.deletedCount, { count: deleted }), "success");
+      this.pluginHost.notify(deleted === 1 ? this.t.deletedOne : fill(this.t.deletedCount, { count: deleted }), "success");
       await this._read(this._sent.page);
       await this._load();
       this._focus("h4");
@@ -783,7 +782,7 @@ export class FormsBuilder extends I18NMixin(LitElement) {
       ${form.shipped ? html`<p class="notice">${fill(this.t.readOnly, { title: form.shipped.title })}</p>` : nothing}
       <div class="work">
         <div class="form">
-          ${this._field("text", this.t.name, form.title, (title) => this._set({ title: title || "" }), { required: true })}
+          ${this._field("text", this.t.title, form.title, (title) => this._set({ title: title || "" }), { required: true })}
           ${this._field("textarea", this.t.description, form.description, (description) => this._set({ description: description || "" }))}
           ${this._field("select", this.t.from, form.from, (from) => from && this._set({ from }), { options: [{ value: "contact", text: this.t.fromContact }, { value: "anonymous", text: this.t.fromAnonymous }] })}
           <div class="group" role="group" aria-labelledby="questions">
@@ -795,7 +794,7 @@ export class FormsBuilder extends I18NMixin(LitElement) {
             <h5 id="settings">${this.t.settings}</h5>
             ${this._field("text", this.t.submitLabel, form.submitLabel, (submitLabel) => this._set({ submitLabel: submitLabel || "" }))}
             ${this._field("textarea", this.t.confirmation, form.confirmation, (confirmation) => this._set({ confirmation: confirmation || "" }))}
-            ${this._field("checkbox", this.t.takesAnswers, form.open, (open) => this._set({ open: open === true }))}
+            ${this._field("checkbox", this.t.closed, form.open === false, (closed) => this._set({ open: closed !== true }))}
             ${this._field("number", this.t.keepDays, form.keepDays || "", (days) => this._set({ keepDays: Number(days) || 0 }), { min: 1, max: 3650 })}
             <p class="muted">${this.t.keepHint}</p>
           </div>
@@ -823,7 +822,7 @@ export class FormsBuilder extends I18NMixin(LitElement) {
       <div class="what">
         ${s.name ? html`<strong>${s.name}</strong>` : nothing}
         ${s.email ? html`<a href="mailto:${encodeURIComponent(s.email).replace("%40", "@")}">${s.email}</a>` : nothing}
-        <div class="muted"><time datetime="${s.at}">${fill(this.t.sentOn, { when: this._when(s.at) })}</time>${s.pageTitle ? ` · ${fill(this.t.onPage, { title: s.pageTitle })}` : ""}</div>
+        <div class="muted"><time datetime="${s.at}">${this._when(s.at)}</time>${s.pageTitle ? ` · ${s.pageTitle}` : ""}</div>
         <dl>${answered.map((q) => html`<dt>${q.label}</dt><dd>${said(s.values[q.name])}</dd>`)}</dl>
       </div>
       ${s.email ? html`<div class="actions">${this._button(HaxUiAdminIcons.delete, this.t.deletePerson, () => { this._confirm = `person ${s.id}`; }, { kind: "danger", name: s.name })}</div>` : nothing}
@@ -854,7 +853,7 @@ export class FormsBuilder extends I18NMixin(LitElement) {
         ? html`<p role="status">${this.t.loading}</p>`
         : items.length
           ? html`<ul class="cards">${items.map((s) => this._renderSubmission(s))}</ul>`
-          : html`<p role="status">${finding ? this.t.noneFound : this.t.noneSent}</p>`}
+          : html`<p role="status">${this.t.noneFound}</p>`}
       ${pages > 1
         ? html`<div class="bar" style="margin-top: var(--ddd-spacing-4)">
             ${this._button("icons:chevron-left", this.t.previous, () => this._read(page - 1), { disabled: page <= 1 })}
