@@ -25,6 +25,8 @@ class FormsPlugin {
   const AGAIN = 'This form was open for a while. Please send it again.';
 
   private function bad($status, $error, $more = []) { return ['status' => $status, 'body' => ['error' => $error] + $more]; }
+  // Security (kept nowhere else): what is private, or good once, is not stored by a browser or anything in between
+  private function fresh200($body) { return ['status' => 200, 'headers' => ['cache-control' => 'private, no-store'], 'body' => $body]; }
   // as JavaScript writes and trims it
   private function text($v) {
     if (is_float($v)) { $v = json_encode($v); }
@@ -376,7 +378,7 @@ class FormsPlugin {
     if (!$form || !$form['open']) { return $this->bad(404, 'Nothing to show'); }
     $expires = $ctx->now() + self::LASTS;
     $nonce = bin2hex(random_bytes(16));
-    return ['check' => "$expires.$nonce." . $this->signed($this->keyOf($ctx), $form['uuid'], $expires, $nonce), 'bits' => self::BITS, 'lasts' => self::LASTS];
+    return $this->fresh200(['check' => "$expires.$nonce." . $this->signed($this->keyOf($ctx), $form['uuid'], $expires, $nonce), 'bits' => self::BITS, 'lasts' => self::LASTS]);
   }
   /**
    * Implements operation formsSubmit.
@@ -464,7 +466,7 @@ class FormsPlugin {
       return true;
     })));
     $items = array_map(function ($s) { $s['values'] = $s['values'] ?: (object) []; return $s; }, array_slice($found, ($page - 1) * self::PAGE, self::PAGE));
-    return ['form' => ['uuid' => $form['uuid'], 'title' => $form['title'], 'from' => $form['from']], 'questions' => $asked, 'items' => $items, 'total' => count($found), 'page' => $page, 'pageSize' => self::PAGE];
+    return $this->fresh200(['form' => ['uuid' => $form['uuid'], 'title' => $form['title'], 'from' => $form['from']], 'questions' => $asked, 'items' => $items, 'total' => count($found), 'page' => $page, 'pageSize' => self::PAGE]);
   }
   /**
    * Implements operation formsSubmissionsDelete.
@@ -520,12 +522,12 @@ class FormsPlugin {
         foreach ($asked as $f) { if (isset($s['values'][$f['name']])) { $answers[] = ['question' => $f['label'], 'answer' => $s['values'][$f['name']]]; } }
         return ['id' => $s['id'], 'sent' => $s['at'], 'page' => $s['pageTitle'] ?? ''] + ($form['from'] === 'contact' || ($s['email'] ?? '') !== '' ? ['name' => $s['name'] ?? '', 'email' => $s['email'] ?? ''] : []) + ['answers' => $answers];
       }, $items);
-      return ['name' => "$file.json", 'type' => 'application/json', 'content' => json_encode(['form' => $form['title'], 'submissions' => $all], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS | JSON_INVALID_UTF8_SUBSTITUTE) . "\n"];
+      return $this->fresh200(['name' => "$file.json", 'type' => 'application/json', 'content' => json_encode(['form' => $form['title'], 'submissions' => $all], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS | JSON_INVALID_UTF8_SUBSTITUTE) . "\n"]);
     }
     $who = $form['from'] === 'contact' || array_filter(array_column($items, 'email'));
     $content = $this->row(array_merge(['Sent', 'Page'], $who ? ['Name', 'Email'] : [], array_column($asked, 'label')));
     foreach ($items as $s) { $content .= $this->row(array_merge([$s['at'], $s['pageTitle'] ?? ''], $who ? [$s['name'] ?? '', $s['email'] ?? ''] : [], array_map(function ($f) use ($s) { return $s['values'][$f['name']] ?? null; }, $asked))); }
-    return ['name' => "$file.csv", 'type' => 'text/csv', 'content' => $content];
+    return $this->fresh200(['name' => "$file.csv", 'type' => 'text/csv', 'content' => $content]);
   }
 
   /**

@@ -489,7 +489,9 @@ class ViewsPlugin {
     $view = !$ctx->user && $this->isPrivate($ctx) ? null : $this->find($ctx, $req['params']['id'] ?? '');
     $source = $view ? $this->sourceOf($ctx, $view['source']) : null;
     if (!$source || ($this->isHidden($view, $source) && !$this->isEditor($ctx->user))) { return $this->bad(404, 'Nothing to show'); }
-    return $this->run($ctx, $view, $source, $this->text($req['query']['q'] ?? null));
+    $results = $this->run($ctx, $view, $source, $this->text($req['query']['q'] ?? null));
+    // Security (private views): a browser, or anything in between, keeps no copy
+    return $this->isHidden($view, $source) ? ['status' => 200, 'headers' => ['cache-control' => 'private, no-store'], 'body' => $results] : $results;
   }
   /**
    * Implements operation viewsMissing.

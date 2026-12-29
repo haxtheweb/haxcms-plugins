@@ -408,7 +408,9 @@ export default {
       const view = !ctx.user && (await isPrivate(ctx)) ? null : await find(ctx, req.params.id);
       const source = view && (await sourcesOf(ctx)).find((s) => s.id === view.source);
       if (!source || (isHidden(view, source) && !isEditor(ctx.user))) return bad(404, "Nothing to show");
-      return run(ctx, view, source, { q: text(req.query && req.query.q) });
+      const results = await run(ctx, view, source, { q: text(req.query && req.query.q) });
+      // Security (private views): a browser, or anything in between, keeps no copy
+      return isHidden(view, source) ? { status: 200, headers: { "cache-control": "private, no-store" }, body: results } : results;
     },
     /**
      * Implements operation viewsMissing.

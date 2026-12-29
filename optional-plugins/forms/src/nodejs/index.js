@@ -26,6 +26,8 @@ const LASTS = 2 * HOUR;     // how long someone has to send after the check was 
 const PAGE = 25;
 
 const bad = (status, error, more = {}) => ({ status, body: { error, ...more } });
+// Security (kept nowhere else): what is private, or good once, is not stored by a browser or anything in between
+const fresh200 = (body) => ({ status: 200, headers: { "cache-control": "private, no-store" }, body });
 const isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const text = (v) => (typeof v === "string" || typeof v === "number" ? String(v).trim() : "");
 const lower = (v) => String(v).toLowerCase();
@@ -331,7 +333,7 @@ export default {
       if (!form || !form.open) return bad(404, "Nothing to show");
       const expires = ctx.now() + LASTS;
       const nonce = randomBytes(16).toString("hex");
-      return { check: `${expires}.${nonce}.${signed(await keyOf(ctx), form.uuid, expires, nonce)}`, bits: BITS, lasts: LASTS };
+      return fresh200({ check: `${expires}.${nonce}.${signed(await keyOf(ctx), form.uuid, expires, nonce)}`, bits: BITS, lasts: LASTS });
     },
     /**
      * Implements operation formsSubmit.
@@ -413,7 +415,7 @@ export default {
         const hay = lower([s.name, s.email, s.pageTitle, ...asked.map((f) => shown((s.values || {})[f.name]))].map(text).join(" "));
         return words.every((w) => hay.includes(w));
       }));
-      return { form: { uuid: form.uuid, title: form.title, from: form.from }, questions: asked, items: found.slice((page - 1) * PAGE, page * PAGE), total: found.length, page, pageSize: PAGE };
+      return fresh200({ form: { uuid: form.uuid, title: form.title, from: form.from }, questions: asked, items: found.slice((page - 1) * PAGE, page * PAGE), total: found.length, page, pageSize: PAGE });
     },
     /**
      * Implements operation formsSubmissionsDelete.
@@ -459,10 +461,10 @@ export default {
       const file = lower(form.title).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "form";
       if (text(req.query && req.query.format) === "json") {
         const all = items.map((s) => ({ id: s.id, sent: s.at, page: s.pageTitle || "", ...(form.from === "contact" || s.email ? { name: s.name || "", email: s.email || "" } : {}), answers: asked.filter((f) => (s.values || {})[f.name] !== undefined).map((f) => ({ question: f.label, answer: s.values[f.name] })) }));
-        return { name: `${file}.json`, type: "application/json", content: `${JSON.stringify({ form: form.title, submissions: all })}\n` };
+        return fresh200({ name: `${file}.json`, type: "application/json", content: `${JSON.stringify({ form: form.title, submissions: all })}\n` });
       }
       const who = form.from === "contact" || items.some((s) => s.email);
-      return { name: `${file}.csv`, type: "text/csv", content: row(["Sent", "Page", ...(who ? ["Name", "Email"] : []), ...asked.map((f) => f.label)]) + items.map((s) => row([s.at, s.pageTitle || "", ...(who ? [s.name || "", s.email || ""] : []), ...asked.map((f) => (s.values || {})[f.name])])).join("") };
+      return fresh200({ name: `${file}.csv`, type: "text/csv", content: row(["Sent", "Page", ...(who ? ["Name", "Email"] : []), ...asked.map((f) => f.label)]) + items.map((s) => row([s.at, s.pageTitle || "", ...(who ? [s.name || "", s.email || ""] : []), ...asked.map((f) => (s.values || {})[f.name])])).join("") });
     },
   },
   contracts: {
