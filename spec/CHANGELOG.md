@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### Views, and the first view shipped by another plugin (0.1.0 draft)
+- Change: `optional-plugins/views` and `optional-plugins/feed-remix` (https://github.com/haxtheweb/issues/issues/2958, https://github.com/haxtheweb/issues/issues/2208). Views is the first plugin whose entity others ship records of, and defines `views.source` (offer records a view can list) and `views.snapshots` (write the files static copies read). There is no `views.display`: core's `site-view` has the displays. In the PHP test bridge, a store a case seeds is no longer read again after the plugin wrote to it in the same call.
+- Upgrade recipe: nothing for a plugin. One that has records worth listing implements `views.source`; one with a list worth having ready ships it in `registries/records/view/` and depends on or suggests `views`.
+- Fixture: `optional-plugins/views/tests/cases/views.yaml` (views-001 to views-008), `optional-plugins/feed-remix/tests/cases/feed-remix.yaml` (feed-remix-001 to feed-remix-006).
+
 ### A system plugin can read across sites, and screens can compare two pages (0.1.0 draft)
 - Change: spec/13 section 4a (new `ctx.sites`), spec/08 (`sites:read`, derived tag `reads-all-sites`), spec/07 7.1a and `schema/admin-screen.schema.json` (a `select` filter with `multiple`, a `compare` block), `run.sites` in `schema/test-case.schema.json`. The system engine could not read any site, so nothing could compare several (https://github.com/haxtheweb/issues/issues/1210). `compare-sites` is the first to use all three.
 - Upgrade recipe: nothing for a plugin. A backend replaces the engine's `openableSites(name)` and `siteContent(site, item)` with its own access check and page read. The workbench draws `multiple` with a multiple select and `compare` with the page history's comparison; its adapter sets `otherSites` from `run.sites`.
