@@ -21,6 +21,6 @@
   "loading": "Kurs yuklanmoqda",
   "unavailable": "Bu kurs mavjud emas.",
   "cannotRun": "Bu veb-server kurslarni ishga tushirishga ruxsat bermaydi. Kursni bu sayt HAXcms xostingida joylashgan joyda oʻtish mumkin.",
-  "noCourse": "Hali kurs tanlanmagan. Merlin ni oching va «Add SCORM course»ni tanlang.",
+  "noCourse": "Hali kurs tanlanmagan. Merlin ni oching va «SCORM kursi qoʻshish»ni tanlang.",
   "editing": "Kurs tahrirlashni tugatganingizdan keyin ishga tushadi."
 }

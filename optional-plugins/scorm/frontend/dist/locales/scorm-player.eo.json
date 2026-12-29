@@ -21,6 +21,6 @@
   "loading": "Ŝargante la kurson",
   "unavailable": "Ĉi tiu kurso ne disponeblas.",
   "cannotRun": "Ĉi tiu retservilo ne permesas ruli kursojn. La kurson eblas ludi tie, kie ĉi tiu retejo estas gastigata de HAXcms.",
-  "noCourse": "Ankoraŭ neniu kurso elektita. Malfermu Merlin kaj elektu aldoni SCORM-kurson.",
+  "noCourse": "Ankoraŭ neniu kurso elektita. Malfermu Merlin kaj elektu «Aldoni SCORM-kurson».",
   "editing": "La kurso ludiĝos kiam vi finos redakti."
 }

@@ -21,6 +21,6 @@
   "loading": "Chargement du cours",
   "unavailable": "Ce cours n’est pas disponible.",
   "cannotRun": "Ce serveur web ne permet pas d’exécuter des cours. Le cours peut être suivi là où ce site est hébergé par HAXcms.",
-  "noCourse": "Aucun cours choisi pour le moment. Ouvrez Merlin et choisissez Add SCORM course.",
+  "noCourse": "Aucun cours choisi pour le moment. Ouvrez Merlin et choisissez « Ajouter un cours SCORM ».",
   "editing": "Le cours se lance quand vous avez fini de modifier."
 }

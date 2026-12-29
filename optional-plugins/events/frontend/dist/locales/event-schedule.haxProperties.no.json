@@ -1,7 +1,7 @@
 {
   "gizmo": {
-    "title": "Hendelser",
-    "description": "Hendelsene på dette nettstedet: det som kommer, en agenda, en måned eller én hendelse, alltid oppdatert."
+    "title": "Arrangementer",
+    "description": "Arrangementene på dette nettstedet: det som kommer, en agenda, en måned eller ett arrangement, alltid oppdatert."
   },
   "settings": {
     "configure": [
@@ -13,18 +13,18 @@
       {
         "property": "layout",
         "title": "Oppsett",
-        "description": "Kommende er en kort liste; en agenda grupperer hendelser etter dag; en måned er en kalender.",
+        "description": "Kommende er en kort liste; en agenda grupperer arrangementer etter dag; en måned er en kalender.",
         "options": {
           "upcoming": "Kommende",
           "agenda": "Agenda",
           "month": "Måned",
-          "event": "Én hendelse"
+          "event": "Ett arrangement"
         }
       },
       {
         "property": "group",
         "title": "Gruppe",
-        "description": "Bare dette laget, denne seksjonen eller dette sporet, skrevet slik det står på skjermen Hendelser. Tomt felt viser alle."
+        "description": "Bare dette laget, denne seksjonen eller dette sporet, skrevet slik det står på skjermen Arrangementer. Tomt felt viser alle."
       },
       {
         "property": "category",
@@ -34,14 +34,14 @@
       {
         "property": "limit",
         "title": "Antall",
-        "description": "Det største antallet hendelser som vises samtidig."
+        "description": "Det største antallet arrangementer som vises samtidig."
       }
     ],
     "advanced": [
       {
         "property": "event",
-        "title": "Hendelse",
-        "description": "For Én hendelse: id-en til hendelsen. Tomt felt viser den neste."
+        "title": "Arrangement",
+        "description": "For Ett arrangement: id-en til arrangementet. Tomt felt viser det neste."
       },
       {
         "property": "hideSubscribe",

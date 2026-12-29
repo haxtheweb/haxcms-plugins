@@ -21,6 +21,6 @@
   "loading": "Ikastaroa kargatzen",
   "unavailable": "Ikastaro hau ez dago eskuragarri.",
   "cannotRun": "Web-zerbitzari honek ez du ikastaroak exekutatzen uzten. Ikastaroa gune hau HAXcms-ek ostatatzen duen lekuan erreproduzi daiteke.",
-  "noCourse": "Oraindik ez da ikastarorik aukeratu. Ireki Merlin eta aukeratu “Add SCORM course”.",
+  "noCourse": "Oraindik ez da ikastarorik aukeratu. Ireki Merlin eta aukeratu «Gehitu SCORM ikastaroa».",
   "editing": "Ikastaroa editatzen amaitzen duzunean erreproduzituko da."
 }

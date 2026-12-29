@@ -42,7 +42,7 @@
   "settings.maxPerHour.description": "पूरी साइट के लिए बाढ़ जैसे संदेशों से सुरक्षा, यह दर्ज किए बिना गिनती होती है कि किसने क्या भेजा। 0 से यह बंद हो जाती है",
   "admin.panel.title": "पेज पर प्रतिक्रिया",
   "admin.panel.group": "सामग्री",
-  "dashboard.page-feedback-insights.label": "प्रतिक्रिया",
+  "dashboard.page-feedback-insights.label": "फ़ीडबैक",
   "dashboard.page-feedback-insights.action.title": "पेज पर प्रतिक्रिया",
   "dashboard.page-feedback-insights.action.sections.0.title": "नवीनतम टिप्पणियाँ",
   "dashboard.page-feedback-insights.action.sections.1.title": "पेज"

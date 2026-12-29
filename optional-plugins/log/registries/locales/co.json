@@ -9,7 +9,7 @@
   "settings.level.options.warn": "Avertimenti",
   "settings.level.options.error": "Errori",
   "settings.traces.title": "Arregistrà e tracce",
-  "settings.traces.description": "Cunservà a traccia d'ogni transazzione: ogni hook, u spaziu d'almacenamentu, u chjavistellu di u situ è ogni schedariu lettu o scrittu. Per una installazione lucale o un spiegamentu di prova mentre travagliate; disattivatu per difettu",
+  "settings.traces.description": "Cunservà a traccia d'ogni transazzione: ogni hook, u spaziu d'almacenamentu, u chjavistellu di u situ è ogni schedariu lettu o scrittu. Per una installazione lucale o un dispiegamentu di prova mentre travagliate; disattivatu per difettu",
   "settings.maxTraces.title": "Tracce da cunservà",
   "settings.maxTraces.description": "Al di là di stu numeru, e tracce più vechje sò sguassate",
   "admin.panel.title": "Ghjurnale",

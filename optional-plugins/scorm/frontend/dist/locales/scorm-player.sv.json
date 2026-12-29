@@ -21,6 +21,6 @@
   "loading": "Läser in kursen",
   "unavailable": "Den här kursen är inte tillgänglig.",
   "cannotRun": "Den här webbservern tillåter inte att kurser körs. Kursen kan spelas upp där webbplatsen har HAXcms som värd.",
-  "noCourse": "Ingen kurs har valts än. Öppna Merlin och välj Add SCORM course.",
+  "noCourse": "Ingen kurs har valts än. Öppna Merlin och välj Lägg till SCORM-kurs.",
   "editing": "Kursen spelas upp när du har redigerat klart."
 }

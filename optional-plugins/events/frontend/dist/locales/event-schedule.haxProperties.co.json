@@ -1,7 +1,7 @@
 {
   "gizmo": {
-    "title": "Eventi",
-    "description": "L'eventi di stu situ: ciò chì vene, un'agenda, un mese o un solu evenimentu, sempre aghjurnati."
+    "title": "Avvenimenti",
+    "description": "L'avvenimenti di stu situ: ciò chì vene, un'agenda, un mese o un solu avvenimentu, sempre aghjurnati."
   },
   "settings": {
     "configure": [
@@ -13,18 +13,18 @@
       {
         "property": "layout",
         "title": "Dispusizione",
-        "description": "« Prossimamente » hè una lista corta; l'agenda aggruppa l'eventi per ghjornu; u mese hè un calendariu.",
+        "description": "« Prossimamente » hè una lista corta; l'agenda aggruppa l'avvenimenti per ghjornu; u mese hè un calendariu.",
         "options": {
           "upcoming": "Prossimamente",
           "agenda": "Agenda",
           "month": "Mese",
-          "event": "Un evenimentu"
+          "event": "Un avvenimentu"
         }
       },
       {
         "property": "group",
         "title": "Gruppu",
-        "description": "Solu sta squadra, sezzione o percorsu, scrittu cum'è nant'à u screnu Eventi. Viotu mostra tuttu."
+        "description": "Solu sta squadra, sezzione o percorsu, scrittu cum'è nant'à u screnu Avvenimenti. Viotu mostra tuttu."
       },
       {
         "property": "category",
@@ -34,14 +34,14 @@
       {
         "property": "limit",
         "title": "Quanti",
-        "description": "U numeru massimu d'eventi da mustrà in una volta."
+        "description": "U numeru massimu d'avvenimenti da mustrà in una volta."
       }
     ],
     "advanced": [
       {
         "property": "event",
-        "title": "Evenimentu",
-        "description": "Per « Un evenimentu »: u so identificatore. Viotu mostra u prossimu."
+        "title": "Avvenimentu",
+        "description": "Per « Un avvenimentu »: u so identificatore. Viotu mostra u prossimu."
       },
       {
         "property": "hideSubscribe",

@@ -1,7 +1,7 @@
 {
   "gizmo": {
-    "title": "Iziganeko",
-    "description": "Iziganeko zale sayithi: ezizayo, i-ajenda, inyanga okanye isiganeko esinye, zihlala zihlaziyiwe."
+    "title": "Imisitho",
+    "description": "Imisitho yale sayithi: ezizayo, i-ajenda, inyanga okanye umsitho omnye, zihlala zihlaziyiwe."
   },
   "settings": {
     "configure": [
@@ -13,18 +13,18 @@
       {
         "property": "layout",
         "title": "Ubeko",
-        "description": "Ezizayo luluhlu olufutshane; i-ajenda iqokelela iziganeko ngosuku; inyanga yikhalenda.",
+        "description": "Ezizayo luluhlu olufutshane; i-ajenda iqokelela imisitho ngosuku; inyanga yikhalenda.",
         "options": {
           "upcoming": "Ezizayo",
           "agenda": "I-ajenda",
           "month": "Inyanga",
-          "event": "Isiganeko esinye"
+          "event": "Umsitho omnye"
         }
       },
       {
         "property": "group",
         "title": "Iqela",
-        "description": "Kuphela eli qela, icandelo okanye umkhondo, ubhale njengoko kunjalo kwiscreen seZiganeko. Xa kungenanto kubonisa zonke."
+        "description": "Kuphela eli qela, icandelo okanye umkhondo, ubhale njengoko kunjalo kwiscreen seMisitho. Xa kungenanto kubonisa zonke."
       },
       {
         "property": "category",
@@ -34,14 +34,14 @@
       {
         "property": "limit",
         "title": "Zingaphi",
-        "description": "Elona nani leziganeko liza kudweliswa ngaxeshanye."
+        "description": "Elona nani lemisitho liza kudweliswa ngaxeshanye."
       }
     ],
     "advanced": [
       {
         "property": "event",
-        "title": "Isiganeko",
-        "description": "Kwisiganeko esinye: i-id yaso. Xa kungenanto kubonisa esilandelayo."
+        "title": "Umsitho",
+        "description": "Kumsitho omnye: i-id yawo. Xa kungenanto kubonisa olandelayo."
       },
       {
         "property": "hideSubscribe",
