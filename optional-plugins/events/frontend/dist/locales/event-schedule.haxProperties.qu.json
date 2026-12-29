@@ -1,7 +1,7 @@
 {
   "gizmo": {
-    "title": "Ruwaykuna",
-    "description": "Kay kitipa ruwayninkuna: hamuqkuna, agenda, huk killa utaq huk ruway, sapa kuti musuqchasqa."
+    "title": "Ruwakuykuna",
+    "description": "Kay kitipa ruwakuyninkuna: hamuqkuna, agenda, huk killa utaq huk ruwakuy, sapa kuti musuqchasqa."
   },
   "settings": {
     "configure": [
@@ -13,18 +13,18 @@
       {
         "property": "layout",
         "title": "Churapay",
-        "description": "«Hamuqkuna» huk pisi sinrim; agendaqa ruwaykunata p'unchawman hina huñun; killaqa huk calendariom.",
+        "description": "«Hamuqkuna» huk pisi sinrim; agendaqa ruwakuykunata p'unchawman hina huñun; killaqa huk calendariom.",
         "options": {
           "upcoming": "Hamuqkuna",
           "agenda": "Agenda",
           "month": "Killa",
-          "event": "Huk ruway"
+          "event": "Huk ruwakuy"
         }
       },
       {
         "property": "group",
         "title": "Huñu",
-        "description": "Kay equipo, sección utaq ñanllata, Ruwaykuna pantallapi qillqasqa hina. Ch'usaq kaptinqa llapanta qhawachin."
+        "description": "Kay equipo, sección utaq ñanllata, Ruwakuykuna pantallapi qillqasqa hina. Ch'usaq kaptinqa llapanta qhawachin."
       },
       {
         "property": "category",
@@ -34,14 +34,14 @@
       {
         "property": "limit",
         "title": "Hayk'a",
-        "description": "Huk kutillapi sinrichinapaq aswan achka ruwaykuna."
+        "description": "Huk kutillapi sinrichinapaq aswan achka ruwakuykuna."
       }
     ],
     "advanced": [
       {
         "property": "event",
-        "title": "Ruway",
-        "description": "«Huk ruway» nisqapaq: chaypa id nisqan. Ch'usaq kaptinqa qatiqninta qhawachin."
+        "title": "Ruwakuy",
+        "description": "«Huk ruwakuy» nisqapaq: chaypa id nisqan. Ch'usaq kaptinqa qatiqninta qhawachin."
       },
       {
         "property": "hideSubscribe",

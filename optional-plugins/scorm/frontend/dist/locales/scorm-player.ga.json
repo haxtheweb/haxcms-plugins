@@ -21,6 +21,6 @@
   "loading": "An cúrsa á lódáil",
   "unavailable": "Níl an cúrsa seo ar fáil.",
   "cannotRun": "Ní ligeann an freastalaí gréasáin seo do chúrsaí rith. Is féidir an cúrsa a sheinm san áit a bhfuil an suíomh seo á óstáil ag HAXcms.",
-  "noCourse": "Níor roghnaíodh aon chúrsa fós. Oscail Merlin agus roghnaigh Add SCORM course.",
+  "noCourse": "Níor roghnaíodh aon chúrsa fós. Oscail Merlin agus roghnaigh “Cuir cúrsa SCORM leis”.",
   "editing": "Seinnfear an cúrsa nuair a bheidh tú réidh leis an eagarthóireacht."
 }

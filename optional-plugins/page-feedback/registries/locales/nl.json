@@ -1,7 +1,7 @@
 {
   "plugin.title": "Feedback over de pagina",
   "plugin.description": "Vraagt lezers of een pagina heeft geholpen en stuurt de beoordeling, redenen en een optionele opmerking naar het siteteam.",
-  "plugin.staticFallback": "Statische kopieën tonen de vraag nog steeds, bedanken de lezer en geven de events door aan de hostpagina; voor het versturen van feedback naar het siteteam is de server nodig.",
+  "plugin.staticFallback": "Statische kopieën tonen de vraag nog steeds, bedanken de lezer en geven de gebeurtenissen door aan de hostpagina; voor het versturen van feedback naar het siteteam is de server nodig.",
   "settings.question.title": "Vraag",
   "settings.question.description": "Wordt boven de twee knoppen getoond",
   "settings.yesLabel.title": "Ja-knop",

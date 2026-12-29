@@ -1,9 +1,9 @@
 {
-  "plugin.title": "Event",
-  "plugin.description": "Nyimpen event lan papan event situs ing sak panggonan, nuduhake ing kaca endi wae, lan ngidini wong langganan ing kalendere dhewe.",
-  "plugin.staticFallback": "Salinan statis nuduhake event lan nggawa berkas kalender kaya nalika terbitan pungkasan; nyunting event butuh server.",
+  "plugin.title": "Acara",
+  "plugin.description": "Nyimpen acara lan papan acara situs ing sak panggonan, nuduhake ing kaca endi wae, lan ngidini wong langganan ing kalendere dhewe.",
+  "plugin.staticFallback": "Salinan statis nuduhake acara lan nggawa berkas kalender kaya nalika terbitan pungkasan; nyunting acara butuh server.",
   "settings.timeZone.title": "Zona wektu",
   "settings.timeZone.description": "Zona sing dienggo ngetik lan nuduhake wektu, contone America/New_York",
-  "admin.panel.title": "Event",
+  "admin.panel.title": "Acara",
   "admin.panel.group": "Isi"
 }

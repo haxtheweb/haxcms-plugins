@@ -21,6 +21,6 @@
   "loading": "Kurs yüklənir",
   "unavailable": "Bu kurs əlçatan deyil.",
   "cannotRun": "Bu veb server kursların işləməsinə imkan vermir. Kursu bu saytın HAXcms ilə yerləşdirildiyi yerdə oynatmaq olar.",
-  "noCourse": "Hələ kurs seçilməyib. Merlin-i açın və Add SCORM course seçin.",
+  "noCourse": "Hələ kurs seçilməyib. Merlin-i açın və “SCORM kursu əlavə et” seçin.",
   "editing": "Kurs redaktəni bitirdikdən sonra işləyəcək."
 }

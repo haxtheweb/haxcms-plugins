@@ -1,7 +1,7 @@
 {
   "gizmo": {
-    "title": "Atburðir",
-    "description": "Atburðir þessa vefs: það sem er fram undan, dagskrá, mánuður eða stakur atburður, alltaf uppfært."
+    "title": "Viðburðir",
+    "description": "Viðburðir þessa vefs: það sem er fram undan, dagskrá, mánuður eða stakur viðburður, alltaf uppfært."
   },
   "settings": {
     "configure": [
@@ -13,18 +13,18 @@
       {
         "property": "layout",
         "title": "Útlit",
-        "description": "Fram undan er stuttur listi; dagskrá flokkar atburði eftir dögum; mánuður er dagatal.",
+        "description": "Fram undan er stuttur listi; dagskrá flokkar viðburði eftir dögum; mánuður er dagatal.",
         "options": {
           "upcoming": "Fram undan",
           "agenda": "Dagskrá",
           "month": "Mánuður",
-          "event": "Einn atburður"
+          "event": "Einn viðburður"
         }
       },
       {
         "property": "group",
         "title": "Hópur",
-        "description": "Aðeins þetta lið, þessi deild eða braut, skrifað eins og á skjánum Atburðir. Autt sýnir öll."
+        "description": "Aðeins þetta lið, þessi deild eða braut, skrifað eins og á skjánum Viðburðir. Autt sýnir öll."
       },
       {
         "property": "category",
@@ -34,14 +34,14 @@
       {
         "property": "limit",
         "title": "Hve margir",
-        "description": "Hámarksfjöldi atburða á listanum í einu."
+        "description": "Hámarksfjöldi viðburða á listanum í einu."
       }
     ],
     "advanced": [
       {
         "property": "event",
-        "title": "Atburður",
-        "description": "Fyrir Einn atburður: auðkenni hans. Autt sýnir þann næsta."
+        "title": "Viðburður",
+        "description": "Fyrir Einn viðburður: auðkenni hans. Autt sýnir þann næsta."
       },
       {
         "property": "hideSubscribe",

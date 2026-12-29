@@ -1,7 +1,7 @@
 {
   "gizmo": {
-    "title": "Events",
-    "description": "De events van deze site: wat eraan komt, een agenda, een maand of één event, altijd actueel."
+    "title": "Evenementen",
+    "description": "De evenementen van deze site: wat eraan komt, een agenda, een maand of één evenement, altijd actueel."
   },
   "settings": {
     "configure": [
@@ -13,18 +13,18 @@
       {
         "property": "layout",
         "title": "Indeling",
-        "description": "Binnenkort is een korte lijst; een agenda groepeert events per dag; een maand is een kalender.",
+        "description": "Binnenkort is een korte lijst; een agenda groepeert evenementen per dag; een maand is een kalender.",
         "options": {
           "upcoming": "Binnenkort",
           "agenda": "Agenda",
           "month": "Maand",
-          "event": "Eén event"
+          "event": "Eén evenement"
         }
       },
       {
         "property": "group",
         "title": "Groep",
-        "description": "Alleen dit team, deze sectie of deze track, geschreven zoals op het scherm Events. Leeg toont alles."
+        "description": "Alleen dit team, deze sectie of deze track, geschreven zoals op het scherm Evenementen. Leeg toont alles."
       },
       {
         "property": "category",
@@ -34,14 +34,14 @@
       {
         "property": "limit",
         "title": "Hoeveel",
-        "description": "Het maximale aantal events dat tegelijk wordt getoond."
+        "description": "Het maximale aantal evenementen dat tegelijk wordt getoond."
       }
     ],
     "advanced": [
       {
         "property": "event",
-        "title": "Event",
-        "description": "Voor Eén event: de id ervan. Leeg toont het eerstvolgende."
+        "title": "Evenement",
+        "description": "Voor Eén evenement: de id ervan. Leeg toont het eerstvolgende."
       },
       {
         "property": "hideSubscribe",

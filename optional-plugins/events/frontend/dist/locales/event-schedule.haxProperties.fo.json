@@ -1,7 +1,7 @@
 {
   "gizmo": {
-    "title": "Hendingar",
-    "description": "Hendingarnar á hesi heimasíðuni: tað, sum kemur, ein skrá, ein mánaður ella ein einstøk hending, altíð dagført."
+    "title": "Tiltøk",
+    "description": "Tiltøkini á hesi heimasíðuni: tað, sum kemur, ein skrá, ein mánaður ella eitt einstakt tiltak, altíð dagført."
   },
   "settings": {
     "configure": [
@@ -13,18 +13,18 @@
       {
         "property": "layout",
         "title": "Uppseting",
-        "description": "Komandi er ein stuttur listi; ein skrá bólkar hendingar eftir døgum; ein mánaður er ein álmanakki.",
+        "description": "Komandi er ein stuttur listi; ein skrá bólkar tiltøk eftir døgum; ein mánaður er ein álmanakki.",
         "options": {
           "upcoming": "Komandi",
           "agenda": "Skrá",
           "month": "Mánaður",
-          "event": "Ein hending"
+          "event": "Eitt tiltak"
         }
       },
       {
         "property": "group",
         "title": "Bólkur",
-        "description": "Bert hetta liðið, henda deildin ella hetta sporið, skrivað eins og á skíggjanum Hendingar. Tómt vísir øll."
+        "description": "Bert hetta liðið, henda deildin ella hetta sporið, skrivað eins og á skíggjanum Tiltøk. Tómt vísir øll."
       },
       {
         "property": "category",
@@ -34,14 +34,14 @@
       {
         "property": "limit",
         "title": "Hvussu nógvar",
-        "description": "Tað mesta talið av hendingum á listanum í senn."
+        "description": "Tað mesta talið av tiltøkum á listanum í senn."
       }
     ],
     "advanced": [
       {
         "property": "event",
-        "title": "Hending",
-        "description": "Fyri Ein hending: eyðkenni hennara. Tómt vísir ta næstu."
+        "title": "Tiltak",
+        "description": "Fyri Eitt tiltak: eyðkenni tess. Tómt vísir tað næsta."
       },
       {
         "property": "hideSubscribe",

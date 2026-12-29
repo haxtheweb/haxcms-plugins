@@ -1,7 +1,7 @@
 {
   "gizmo": {
-    "title": "Įvykiai",
-    "description": "Šios svetainės įvykiai: artimiausi, darbotvarkė, mėnuo arba vienas įvykis, visada aktualūs."
+    "title": "Renginiai",
+    "description": "Šios svetainės renginiai: artimiausi, darbotvarkė, mėnuo arba vienas renginys, visada aktualūs."
   },
   "settings": {
     "configure": [
@@ -13,18 +13,18 @@
       {
         "property": "layout",
         "title": "Išdėstymas",
-        "description": "Artimiausi – trumpas sąrašas; darbotvarkėje įvykiai sugrupuoti pagal dienas; mėnuo – kalendorius.",
+        "description": "Artimiausi – trumpas sąrašas; darbotvarkėje renginiai sugrupuoti pagal dienas; mėnuo – kalendorius.",
         "options": {
           "upcoming": "Artimiausi",
           "agenda": "Darbotvarkė",
           "month": "Mėnuo",
-          "event": "Vienas įvykis"
+          "event": "Vienas renginys"
         }
       },
       {
         "property": "group",
         "title": "Grupė",
-        "description": "Tik ši komanda, sekcija ar srautas, įrašyta taip, kaip ekrane „Įvykiai“. Jei tuščia, rodomi visi."
+        "description": "Tik ši komanda, sekcija ar srautas, įrašyta taip, kaip ekrane „Renginiai“. Jei tuščia, rodomi visi."
       },
       {
         "property": "category",
@@ -34,14 +34,14 @@
       {
         "property": "limit",
         "title": "Kiek",
-        "description": "Daugiausia, kiek įvykių rodyti vienu metu."
+        "description": "Daugiausia, kiek renginių rodyti vienu metu."
       }
     ],
     "advanced": [
       {
         "property": "event",
-        "title": "Įvykis",
-        "description": "Skirta „Vienam įvykiui“: jo id. Jei tuščia, rodomas artimiausias."
+        "title": "Renginys",
+        "description": "Skirta „Vienam renginiui“: jo id. Jei tuščia, rodomas artimiausias."
       },
       {
         "property": "hideSubscribe",

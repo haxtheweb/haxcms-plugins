@@ -21,6 +21,6 @@
   "loading": "Ladataan kurssia",
   "unavailable": "Tämä kurssi ei ole saatavilla.",
   "cannotRun": "Tämä verkkopalvelin ei salli kurssien suorittamista. Kurssin voi toistaa siellä, missä HAXcms isännöi tätä sivustoa.",
-  "noCourse": "Kurssia ei ole vielä valittu. Avaa Merlin ja valitse ”Add SCORM course”.",
+  "noCourse": "Kurssia ei ole vielä valittu. Avaa Merlin ja valitse ”Lisää SCORM-kurssi”.",
   "editing": "Kurssi toistetaan, kun olet lopettanut muokkaamisen."
 }

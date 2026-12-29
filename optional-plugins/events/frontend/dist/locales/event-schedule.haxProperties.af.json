@@ -1,7 +1,7 @@
 {
   "gizmo": {
-    "title": "Gebeurtenisse",
-    "description": "Hierdie webwerf se gebeurtenisse: wat voorlê, 'n agenda, 'n maand of een gebeurtenis, altyd op datum."
+    "title": "Geleenthede",
+    "description": "Hierdie webwerf se geleenthede: wat voorlê, 'n agenda, 'n maand of een geleentheid, altyd op datum."
   },
   "settings": {
     "configure": [
@@ -13,18 +13,18 @@
       {
         "property": "layout",
         "title": "Uitleg",
-        "description": "Binnekort is 'n kort lys; 'n agenda groepeer gebeurtenisse volgens dag; 'n maand is 'n kalender.",
+        "description": "Binnekort is 'n kort lys; 'n agenda groepeer geleenthede volgens dag; 'n maand is 'n kalender.",
         "options": {
           "upcoming": "Binnekort",
           "agenda": "Agenda",
           "month": "Maand",
-          "event": "Een gebeurtenis"
+          "event": "Een geleentheid"
         }
       },
       {
         "property": "group",
         "title": "Groep",
-        "description": "Slegs hierdie span, afdeling of stroom, geskryf soos op die Gebeurtenisse-skerm. Leeg wys almal."
+        "description": "Slegs hierdie span, afdeling of stroom, geskryf soos op die Geleenthede-skerm. Leeg wys almal."
       },
       {
         "property": "category",
@@ -34,14 +34,14 @@
       {
         "property": "limit",
         "title": "Hoeveel",
-        "description": "Die meeste gebeurtenisse om op een slag te lys."
+        "description": "Die meeste geleenthede om op een slag te lys."
       }
     ],
     "advanced": [
       {
         "property": "event",
-        "title": "Gebeurtenis",
-        "description": "Vir Een gebeurtenis: die ID daarvan. Leeg wys die volgende een."
+        "title": "Geleentheid",
+        "description": "Vir Een geleentheid: die ID daarvan. Leeg wys die volgende een."
       },
       {
         "property": "hideSubscribe",

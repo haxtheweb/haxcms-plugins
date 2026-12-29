@@ -1,7 +1,7 @@
 {
   "gizmo": {
-    "title": "Notikumi",
-    "description": "Šīs vietnes notikumi: gaidāmie, darba kārtība, mēnesis vai viens notikums, vienmēr aktuāli."
+    "title": "Pasākumi",
+    "description": "Šīs vietnes pasākumi: gaidāmie, darba kārtība, mēnesis vai viens pasākums, vienmēr aktuāli."
   },
   "settings": {
     "configure": [
@@ -13,18 +13,18 @@
       {
         "property": "layout",
         "title": "Izkārtojums",
-        "description": "Gaidāmie ir īss saraksts; darba kārtība grupē notikumus pa dienām; mēnesis ir kalendārs.",
+        "description": "Gaidāmie ir īss saraksts; darba kārtība grupē pasākumus pa dienām; mēnesis ir kalendārs.",
         "options": {
           "upcoming": "Gaidāmie",
           "agenda": "Darba kārtība",
           "month": "Mēnesis",
-          "event": "Viens notikums"
+          "event": "Viens pasākums"
         }
       },
       {
         "property": "group",
         "title": "Grupa",
-        "description": "Tikai šī komanda, sekcija vai plūsma, rakstīta tā, kā ekrānā „Notikumi”. Ja tukšs, tiek rādīti visi."
+        "description": "Tikai šī komanda, sekcija vai plūsma, rakstīta tā, kā ekrānā „Pasākumi”. Ja tukšs, tiek rādīti visi."
       },
       {
         "property": "category",
@@ -34,14 +34,14 @@
       {
         "property": "limit",
         "title": "Cik",
-        "description": "Lielākais vienlaikus uzskaitāmo notikumu skaits."
+        "description": "Lielākais vienlaikus uzskaitāmo pasākumu skaits."
       }
     ],
     "advanced": [
       {
         "property": "event",
-        "title": "Notikums",
-        "description": "Izvēlei „Viens notikums”: tā id. Ja tukšs, tiek rādīts nākamais."
+        "title": "Pasākums",
+        "description": "Izvēlei „Viens pasākums”: tā id. Ja tukšs, tiek rādīts nākamais."
       },
       {
         "property": "hideSubscribe",

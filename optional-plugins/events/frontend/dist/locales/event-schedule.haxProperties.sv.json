@@ -1,7 +1,7 @@
 {
   "gizmo": {
-    "title": "Händelser",
-    "description": "Webbplatsens händelser: det som är på gång, en agenda, en månad eller en enskild händelse, alltid aktuellt."
+    "title": "Evenemang",
+    "description": "Webbplatsens evenemang: det som är på gång, en agenda, en månad eller ett enskilt evenemang, alltid aktuellt."
   },
   "settings": {
     "configure": [
@@ -13,18 +13,18 @@
       {
         "property": "layout",
         "title": "Layout",
-        "description": "På gång är en kort lista; en agenda grupperar händelser per dag; en månad är en kalender.",
+        "description": "På gång är en kort lista; en agenda grupperar evenemang per dag; en månad är en kalender.",
         "options": {
           "upcoming": "På gång",
           "agenda": "Agenda",
           "month": "Månad",
-          "event": "En händelse"
+          "event": "Ett evenemang"
         }
       },
       {
         "property": "group",
         "title": "Grupp",
-        "description": "Bara det här laget, den här sektionen eller det här spåret, skrivet som på skärmen Händelser. Lämna tomt för att visa alla."
+        "description": "Bara det här laget, den här sektionen eller det här spåret, skrivet som på skärmen Evenemang. Lämna tomt för att visa alla."
       },
       {
         "property": "category",
@@ -34,14 +34,14 @@
       {
         "property": "limit",
         "title": "Antal",
-        "description": "Det högsta antalet händelser som listas samtidigt."
+        "description": "Det högsta antalet evenemang som listas samtidigt."
       }
     ],
     "advanced": [
       {
         "property": "event",
-        "title": "Händelse",
-        "description": "För En händelse: dess id. Lämna tomt för att visa nästa."
+        "title": "Evenemang",
+        "description": "För Ett evenemang: dess id. Lämna tomt för att visa nästa."
       },
       {
         "property": "hideSubscribe",

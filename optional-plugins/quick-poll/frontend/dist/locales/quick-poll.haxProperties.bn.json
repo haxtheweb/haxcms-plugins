@@ -12,12 +12,12 @@
       },
       {
         "property": "options",
-        "title": "অপশন",
+        "title": "বিকল্প",
         "description": "যেসব অপশনে ভোট দেওয়া হবে। অন্তত দুটি যোগ করুন।",
         "properties": [
           {
             "property": "label",
-            "title": "অপশন"
+            "title": "বিকল্প"
           }
         ]
       },
