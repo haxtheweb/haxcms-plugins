@@ -37,6 +37,12 @@ const writeTool = (d, change) => {
   writeFileSync(join(d, "registries/webmcp/ping.json"), JSON.stringify({ name: "example_ping", title: "Ping", description: "Pings.", operation: "examplePing", tier: 0, annotations: { readOnlyHint: true, untrustedContentHint: false }, ...change }));
 };
 
+// a record shipped in registries/records (spec/04, Shipped records)
+const writeRecord = (d, type, text) => {
+  mkdirSync(join(d, "registries/records", type), { recursive: true });
+  writeFileSync(join(d, "registries/records", type, "one.yaml"), text);
+};
+
 // 3. the validator rejects broken copies of the example
 const broken = [
   ["missing entry file", (d) => rmSync(join(d, "src/php/Plugin.php"))],
@@ -87,6 +93,13 @@ const broken = [
   ["admin screen naming an unknown operation", (d) => writeFileSync(join(d, "config/admin.yaml"), readFileSync(join(d, "config/admin.yaml"), "utf8") + "screen:\n  operation: exampleNope\n")],
   ["admin screen on a POST operation", (d) => writeFileSync(join(d, "config/admin.yaml"), readFileSync(join(d, "config/admin.yaml"), "utf8") + "screen:\n  operation: exampleExplode\n")],
   ["admin screen on a site-scope operation", (d) => writeFileSync(join(d, "config/admin.yaml"), readFileSync(join(d, "config/admin.yaml"), "utf8") + "screen:\n  operation: exampleListExplosions\n")],
+  ["admin screen naming both an operation and an element", (d) => writeFileSync(join(d, "config/admin.yaml"), readFileSync(join(d, "config/admin.yaml"), "utf8") + "screen:\n  operation: examplePing\n  element: awesome-counter\n")],
+  ["admin screen element that is not registered", (d) => writeFileSync(join(d, "config/admin.yaml"), readFileSync(join(d, "config/admin.yaml"), "utf8") + "screen:\n  element: awesome-nope\n")],
+  ["admin screen element that is not an admin element", (d) => writeFileSync(join(d, "config/admin.yaml"), readFileSync(join(d, "config/admin.yaml"), "utf8") + "screen:\n  element: awesome-counter\n")],
+  ["contribution opening a screen the plugin does not have", (d) => writeFileSync(join(d, "registries/dashboard/open.yaml"), "id: open\nplacement: userMenu\nicon: icons:build\nlabel: Open\naction: { kind: screen }\n")],
+  ["shipped record without a uuid", (d) => writeRecord(d, "awesomeFile", "title: X\n")],
+  ["shipped record of an entity that is not shippable", (d) => writeRecord(d, "awesomeFile", "uuid: 11111111-1111-4111-8111-111111111111\ntitle: X\n")],
+  ["shippable entity without a store", (d) => writeFileSync(join(d, "config/entities.yaml"), "entities:\n  awesomeFile: { extends: file, shippable: true }\n")],
   ["unknown key in admin.yaml", (d) => writeFileSync(join(d, "config/admin.yaml"), readFileSync(join(d, "config/admin.yaml"), "utf8") + "html: <div></div>\n")],
   ["bad theme entry", (d) => writeFileSync(join(d, "registries/themes/awesome-explosions-theme.json"), "{\"element\":\"awesome-explosions-theme\"}\n")],
 ];

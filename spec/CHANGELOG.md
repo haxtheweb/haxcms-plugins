@@ -16,8 +16,33 @@ Entry format:
 
 ### A system plugin can read across sites, and screens can compare two pages (0.1.0 draft)
 - Change: spec/13 section 4a (new `ctx.sites`), spec/08 (`sites:read`, derived tag `reads-all-sites`), spec/07 7.1a and `schema/admin-screen.schema.json` (a `select` filter with `multiple`, a `compare` block), `run.sites` in `schema/test-case.schema.json`. The system engine could not read any site, so nothing could compare several (https://github.com/haxtheweb/issues/issues/1210). `compare-sites` is the first to use all three.
-- Upgrade recipe: nothing for a plugin. A backend replaces the engine's `openableSites(name)` and `siteContent(name, pageId)` with its own access check and page read. The workbench draws `multiple` with a multiple select and `compare` with the page history's comparison; its adapter sets `otherSites` from `run.sites`.
-- Fixture: conformance/fixtures/fx-sites and fx-sites-undeclared (plat-022 to plat-024); `optional-plugins/compare-sites/tests/cases/compare-sites.yaml`.
+- Upgrade recipe: nothing for a plugin. A backend replaces the engine's `openableSites(name)` and `siteContent(site, item)` with its own access check and page read. The workbench draws `multiple` with a multiple select and `compare` with the page history's comparison; its adapter sets `otherSites` from `run.sites`.
+- Fixture: conformance/fixtures/fx-sites and fx-sites-undeclared (plat-023 to plat-025); `optional-plugins/compare-sites/tests/cases/compare-sites.yaml`.
+
+### What a plugin says about itself in the reader's language (0.1.0 draft)
+- Change: spec/07 (Plugin text in other languages) says how `registries/locales/` works, and backends now read it. The keys also cover the manifest (`plugin.`), the settings form (`settings.`) and the admin panel (`admin.`); Merlin entries go by `machineName`. The registry, contributions, settings, enable and disable routes take `?lang=`. A block's settings labels are `<tag>.haxProperties.<language>.json` files, named by the element's `haxPropertiesLocales`. Every optional plugin ships every language HAX does.
+- Upgrade recipe: `node scripts/plugin-text.mjs <folder> --write`, translate the `en.json` lists into `<language>.json` beside them, and give each block a static `haxPropertiesLocales`. A plugin without them stays in English. A backend localizes those five answers and leaves `*.haxProperties.*.json` out of static copies.
+- Fixture: `tests/check-locales.mjs`; `plugin-locales` in haxcms-nodejs and haxcms-php (`PLC-01` to `PLC-06`).
+
+### A plugin's front end in the page's language (0.1.0 draft)
+- Change: spec/07 (section 8) says how a plugin's element is translated: files in `frontend/dist/locales/`, and `locales` passed when an `I18NMixin` element registers. Without that list the site never asked a plugin for its files, so quick-poll, events and scorm showed English everywhere. The eight optional plugins with front-end text now ship every language HAX does.
+- Upgrade recipe: move the element's text into one object of keys, copy `words.js` from `optional-plugins/comments/frontend/dist/`, pass `locales: LOCALES` (an `I18NMixin` element) or `await words("<element>", ENGLISH)` (a plain one), and add the files.
+- Fixture: `tests/check-locales.mjs`.
+
+### Choosing what an import brings over (0.1.0 draft)
+- Change: `schema/core-contracts.yaml` (`import.platform`). `importer-cartridge` took `input.include`, and nothing said so to the screen, the CLI or an agent, so nobody could use it (https://github.com/haxtheweb/issues/issues/3585). `inspect` may answer `selectable`, the counted kinds a person can leave out; core offers the choice only then, and passes what they kept as `input.include`. An `include` that names none of the importer's kinds is an error; it used to bring everything over.
+- Upgrade recipe: nothing for an importer that brings everything over. One that can leave kinds out adds `selectable` to its `inspect` answer and honors `input.include` in `convert`.
+- Fixture: `optional-plugins/importer-cartridge/tests/cases/cartridge.yaml` (importer-cartridge-003, 007 and 011).
+
+### Packages run in an origin of their own (0.1.0 draft)
+- Change: manifest key `unpacksPackages`, the site route `GET /x/api/v1/plugins/<id>/unpacked/<path>` and the reserved sub-path `unpacked` (spec/02, spec/07 8.4). `ctx.archive.extract` could put a SCORM course in a site, and nothing could show it: `files/` sends every page as a download with scripts off, and a plugin's own operation answers JSON. Core now serves a plugin's package folder with a sandbox it alone decides. Merlin module programs get `upload(file)` (spec/07 7.2), and `.zip` joins the types a site accepts. Test cases get an `upload: { file, to }` step that puts a fixture in the site's files.
+- Upgrade recipe: a plugin that unpacks packages extracts to `files/haxcms-managed/packages/<id>/...`, sets `unpacksPackages: true` and points its frame at the route. An operation whose path starts with `/unpacked` needs another name; the validator refuses it.
+- Fixture: `optional-plugins/scorm`; scorm-001 to scorm-005.
+
+### Shipped records, and screens a plugin draws itself (0.1.0 draft)
+- Change: two things the views plugin needs (https://github.com/haxtheweb/issues/issues/2958). (1) spec/04 Shipped records, spec/13 `entities.shippedBy`: an entity marked `shippable` takes read-only records from other plugins in `registries/records/<entity>/`. (2) spec/07 7.1a A screen of its own: `admin.yaml` `screen.element` names an `admin`-role element, which reaches the plugin's operations through `pluginHost`; `action: { kind: screen }` gives a screen a menu entry. spec/10 no longer says views becomes required.
+- Upgrade recipe: nothing for a plugin; both are opt-in. A backend answers shipped records in `entities.get` and `entities.list`, refuses to save or delete one (409), adds `entities.shippedBy`, passes `screen.element` through in the plugin registry and marks that element `screen: true` in the contributions. One that runs the reference engine gets all of it with the next copy. A front end mounts the element on the plugin's page and stops loading `screen` elements at startup.
+- Fixture: conformance/fixtures/fx-records, fx-ships, fx-ships-soft, fx-ships-unrelated and fx-screen; `tests/check-shipped-records.mjs` on the reference engine in both runtimes. Cases entities-014 to entities-016 and plat-022 run on every backend; entities-017 (what a page shows) is prose.
 
 ### Outside audits put their scores on core's cards (0.1.0 draft)
 - Change: `schema/core-contracts.yaml` (`insights.check`) and spec/13 (`fetch`). The SEO settings link to outside audits (https://github.com/haxtheweb/issues/issues/3575); a plugin can now fill in a service's score. `insights.check` gains the `url` input, `reason`, the names `audit.<service>` and one summary for scores, and says that such a result goes to its service only when `fresh` is set. `ctx.fetch` takes `timeoutMs`, because PageSpeed and ora work while the request waits. `ora` and `pagespeed` are the first two.

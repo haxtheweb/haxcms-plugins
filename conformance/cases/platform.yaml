@@ -320,6 +320,17 @@
       - siteFile: files/notes.v2.txt
         expect: { body: { exists: true } }
 - id: plat-022
+  title: "a screen the plugin draws itself is named in the registry"
+  spec: spec/07-registries-settings-assets.md
+  given: "fx-screen, a site-only pack whose admin.yaml names its own element as the screen"
+  when: "read the plugin registry"
+  then: "its admin entry carries the panel and screen.element"
+  run:
+    plugins: [fx-screen]
+    steps:
+      - registry: true
+        expect: { status: 200, body: { fx-screen: { admin: { panel: { title: Builder, group: Conformance }, screen: { element: fx-screen-builder } } } } }
+- id: plat-023
   title: "ctx.sites tells a system plugin about the sites the person asking can open, and nothing else"
   spec: spec/13-backend-platform-contract.md
   given: "fx-sites has sites:read; two sites anyone can open share an id (one was copied by hand), a third opens only for u2; site.json holds settings and an author"
@@ -348,7 +359,7 @@
       - asUser: { id: u2, name: second, roles: [author] }
       - call: { operation: fxSitesList }
         expect: { body: { sites: [{ name: biology }, { name: biology-old }, { name: private }] } }
-- id: plat-023
+- id: plat-024
   title: "ctx.sites is refused in a site's engine"
   spec: spec/13-backend-platform-contract.md
   given: "fx-sites loaded in the engine of one site"
@@ -360,7 +371,7 @@
     steps:
       - call: { operation: fxSitesList }
         expect: { status: 500, log: { contains: ["only the system engine reads across sites"] } }
-- id: plat-024
+- id: plat-025
   title: "ctx.sites needs the sites:read capability"
   spec: spec/08-capabilities-privacy.md
   given: "fx-sites-undeclared calls ctx.sites and does not declare sites:read"
