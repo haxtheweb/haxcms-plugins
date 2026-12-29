@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### Views, and the first view shipped by another plugin (0.1.0 draft)
+- Change: `optional-plugins/views` and `optional-plugins/feed-remix` (https://github.com/haxtheweb/issues/issues/2958, https://github.com/haxtheweb/issues/issues/2208). Views is the first plugin whose entity others ship records of, and defines `views.source` (offer records a view can list) and `views.snapshots` (write the files static copies read). There is no `views.display`: core's `site-view` has the displays. In the PHP test bridge, a store a case seeds is no longer read again after the plugin wrote to it in the same call.
+- Upgrade recipe: nothing for a plugin. One that has records worth listing implements `views.source`; one with a list worth having ready ships it in `registries/records/view/` and depends on or suggests `views`.
+- Fixture: `optional-plugins/views/tests/cases/views.yaml` (views-001 to views-008), `optional-plugins/feed-remix/tests/cases/feed-remix.yaml` (feed-remix-001 to feed-remix-006).
+
 ### What a plugin says about itself in the reader's language (0.1.0 draft)
 - Change: spec/07 (Plugin text in other languages) says how `registries/locales/` works, and backends now read it. The keys also cover the manifest (`plugin.`), the settings form (`settings.`) and the admin panel (`admin.`); Merlin entries go by `machineName`. The registry, contributions, settings, enable and disable routes take `?lang=`. A block's settings labels are `<tag>.haxProperties.<language>.json` files, named by the element's `haxPropertiesLocales`. Every optional plugin ships every language HAX does.
 - Upgrade recipe: `node scripts/plugin-text.mjs <folder> --write`, translate the `en.json` lists into `<language>.json` beside them, and give each block a static `haxPropertiesLocales`. A plugin without them stays in English. A backend localizes those five answers and leaves `*.haxProperties.*.json` out of static copies.
