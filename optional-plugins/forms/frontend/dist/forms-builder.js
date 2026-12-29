@@ -821,7 +821,7 @@ export class FormsBuilder extends I18NMixin(LitElement) {
       <simple-fields-field class="hax-ui-simple-field" type="checkbox" label="${fill(this.t.selectOne, { title })}" .value="${this._picked.includes(s.id)}" @value-changed="${(e) => this._pick(s.id, e.detail.value === true)}"></simple-fields-field>
       <div class="what">
         ${s.name ? html`<strong>${s.name}</strong>` : nothing}
-        ${s.email ? html`<a href="mailto:${encodeURIComponent(s.email).replace("%40", "@")}">${s.email}</a>` : nothing}
+        ${s.email ? html`<a href="mailto:${s.email.split("@").map(encodeURIComponent).join("@")}">${s.email}</a>` : nothing}
         <div class="muted"><time datetime="${s.at}">${this._when(s.at)}</time>${s.pageTitle ? ` · ${s.pageTitle}` : ""}</div>
         <dl>${answered.map((q) => html`<dt>${q.label}</dt><dd>${said(s.values[q.name])}</dd>`)}</dl>
       </div>

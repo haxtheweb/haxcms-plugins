@@ -194,7 +194,7 @@ export class FormsForm extends DDDSuper(I18NMixin(LitElement)) {
     this._problems = this._look();
     if (Object.keys(this._problems).length) return this._toProblems();
     this._state = "sending";
-    let result = { status: 0, said: {} };
+    let result;
     try {
       result = await this._post(await this._prepare().done);
       // the check ran out or was used: people should not have to know
