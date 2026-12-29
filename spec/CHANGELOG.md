@@ -19,6 +19,11 @@ Entry format:
 - Upgrade recipe: nothing for a plugin. One that has records worth listing implements `views.source`; one with a list worth having ready ships it in `registries/records/view/` and depends on or suggests `views`.
 - Fixture: `optional-plugins/views/tests/cases/views.yaml` (views-001 to views-008), `optional-plugins/feed-remix/tests/cases/feed-remix.yaml` (feed-remix-001 to feed-remix-006).
 
+### A system plugin can read across sites, and screens can compare two pages (0.1.0 draft)
+- Change: spec/13 section 4a (new `ctx.sites`), spec/08 (`sites:read`, derived tag `reads-all-sites`), spec/07 7.1a and `schema/admin-screen.schema.json` (a `select` filter with `multiple`, a `compare` block), `run.sites` in `schema/test-case.schema.json`. The system engine could not read any site, so nothing could compare several (https://github.com/haxtheweb/issues/issues/1210). `compare-sites` is the first to use all three.
+- Upgrade recipe: nothing for a plugin. A backend replaces the engine's `openableSites(name)` and `siteContent(site, item)` with its own access check and page read. The workbench draws `multiple` with a multiple select and `compare` with the page history's comparison; its adapter sets `otherSites` from `run.sites`.
+- Fixture: conformance/fixtures/fx-sites and fx-sites-undeclared (plat-023 to plat-025); `optional-plugins/compare-sites/tests/cases/compare-sites.yaml`.
+
 ### What a plugin says about itself in the reader's language (0.1.0 draft)
 - Change: spec/07 (Plugin text in other languages) says how `registries/locales/` works, and backends now read it. The keys also cover the manifest (`plugin.`), the settings form (`settings.`) and the admin panel (`admin.`); Merlin entries go by `machineName`. The registry, contributions, settings, enable and disable routes take `?lang=`. A block's settings labels are `<tag>.haxProperties.<language>.json` files, named by the element's `haxPropertiesLocales`. Every optional plugin ships every language HAX does.
 - Upgrade recipe: `node scripts/plugin-text.mjs <folder> --write`, translate the `en.json` lists into `<language>.json` beside them, and give each block a static `haxPropertiesLocales`. A plugin without them stays in English. A backend localizes those five answers and leaves `*.haxProperties.*.json` out of static copies.
