@@ -102,6 +102,10 @@
                 ],
                 "default": "both",
                 "description": "none, JWT only, or JWT plus X-HAXCMS-User-Token."
+              },
+              "reauth": {
+                "type": "string",
+                "description": "The scope of the fresh sign-in check the caller has just passed (spec/05), as a backend's route layer tells the engine: <plugin id>.<action>. Left out, the caller has passed none."
               }
             }
           },

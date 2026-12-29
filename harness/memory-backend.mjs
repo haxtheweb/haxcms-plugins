@@ -386,7 +386,19 @@ export const REGISTRY_REFUSALS = Object.freeze({
   notOffered: "not offered to sites by this deployment",
   // an enable where the target lacks what the plugin cannot do without (spec/14)
   cannotRunHere: "this plugin cannot run here",
+  // an operation or an enable that asks for a fresh sign-in check, from a caller who has not just given one (spec/05)
+  reauthRequired: "A fresh sign-in check is required",
 });
+
+// A fresh sign-in check (spec/05): the scope of one of a plugin's actions, and what refuses a caller without it.
+export const REAUTH_ENABLE = "enable";
+export const reauthScope = (id, action) => `${id}.${action}`;
+/** The scope turning this plugin on asks for, or null (spec/03). */
+export function enableReauthOf(m) {
+  const declared = m && m.reauthentication;
+  return declared && typeof declared === "object" && declared[REAUTH_ENABLE] ? reauthScope(m.id, REAUTH_ENABLE) : null;
+}
+const reauthRefusal = (scope) => ({ status: 403, body: { error: REGISTRY_REFUSALS.reauthRequired, code: "REAUTH_REQUIRED", scope } });
 
 // where a plugin can be turned on (spec/03): the manifest's enableScopes, both scopes when it says nothing
 export function enableScopesOf(m) {
@@ -484,7 +496,7 @@ export class MemoryBackend {
   // is not on it, not required and not locked is `available` (installed, off) and none of its code is loaded. Left out,
   // every plugin found is enabled, which is what test cases over a handful of fixtures want.
   // `sitePlugins`, when given, is the deployment's sitePlugins enabled list (spec/03, Plugins offered to sites).
-  async load(dirs, { settings = {}, stores = {}, enabled, disabled = [], blocked = [], required = [], records, sitePlugins = null } = {}) {
+  async load(dirs, { settings = {}, stores = {}, enabled, disabled = [], blocked = [], required = [], records, sitePlugins = null, lacks = [] } = {}) {
     // what this engine was loaded with, so restart() can load a fresh engine the same way
     this.loadedWith = { dirs, options: { settings, enabled, disabled, blocked, required, sitePlugins } };
     this.sitePlugins = sitePlugins;
@@ -522,12 +534,18 @@ export class MemoryBackend {
       const fit = targetFit(m, p.needs, this.target);
       p.targetUnmet = fit.unmet;
       p.limited = fit.limited;
+      // `lacks`: what this deployment does not have though its target provides it (spec/14): a HAXiam deployment has
+      // no fresh sign-in check. Counted like a need the target itself lacks.
+      for (const n of p.needs) {
+        if (!lacks.includes(n) || !TARGETS.needs[n] || [...p.targetUnmet, ...p.limited].some((u) => u.key === `backend.${n}`)) continue;
+        (TARGETS.needs[n].hard ? p.targetUnmet : p.limited).push({ key: `backend.${n}`, message: `Needs ${TARGETS.needs[n].title}, which this deployment does not have` });
+      }
       // traces are for core and system plugins (spec/06, Traces): a site plugin that asks runs without one
       if (p.tier === "site" && (m.hooks || []).some((h) => h && h.trace === true)) p.limited = [...p.limited, { key: "hook.trace", message: "Traces are for core and system plugins; this site plugin gets no trace." }];
       if (api) {
         for (const [path, verbs] of Object.entries(api.paths || {})) for (const [verb, op] of Object.entries(verbs)) {
           if (!op || !op.operationId) continue;
-          p.ops[op.operationId] = { operationId: op.operationId, path, verb, scope: op["x-hax-scope"] || api["x-hax-scope"] || "site", public: op["x-hax-public"] === true, atomic: (op["x-hax-transaction"] || api["x-hax-transaction"]) === "atomic", security: op.security || api.security || [], proxy: op["x-hax-proxy"] || null, rateLimit: op["x-hax-rate-limit"] || null };
+          p.ops[op.operationId] = { operationId: op.operationId, path, verb, scope: op["x-hax-scope"] || api["x-hax-scope"] || "site", public: op["x-hax-public"] === true, atomic: (op["x-hax-transaction"] || api["x-hax-transaction"]) === "atomic", security: op.security || api.security || [], proxy: op["x-hax-proxy"] || null, rateLimit: op["x-hax-rate-limit"] || null, reauth: typeof op["x-hax-reauth"] === "string" && op["x-hax-reauth"] ? reauthScope(m.id, op["x-hax-reauth"]) : null };
         }
       }
       if (m.datastores) for (const s of readAny(join(p.dir, m.datastores)).stores) p.stores[s.id] = s;
@@ -615,6 +633,8 @@ export class MemoryBackend {
         // where it can be turned on, and whether site owners are offered it (spec/03)
         enableScopes: enableScopesOf(m),
         offered: enableScopesOf(m).includes("site") && (p.tier === "site" || offeredBySitePlugins(this.sitePlugins, p.id)),
+        // the fresh sign-in check turning it on asks for (spec/03), so a screen asks before it sends the enable
+        enableReauth: enableReauthOf(m),
         // what the workbench offers under Configure (spec/07 7.1a): a settings form, and admin.yaml's panel and screen
         settingsForm: (p.form || []).length > 0,
         admin: p.admin || null,
@@ -1066,6 +1086,10 @@ export class MemoryBackend {
     // it could never do its job on this target (spec/14), so it is not turned on; one already on (a site that moved
     // here) stays on, inactive, and can be turned off
     if ((p.targetUnmet || []).length) return { status: 409, body: { error: `${REGISTRY_REFUSALS.cannotRunHere}: ${p.targetUnmet.map((u) => u.message).join("; ")}`, unmet: p.targetUnmet } };
+    // Security: a plugin whose manifest says reauthentication.enable is turned on only by a caller who has just passed
+    // the fresh sign-in check for <id>.enable (spec/03); a Kit, an import or a script carries none, so it stays off
+    const enableScope = enableReauthOf(p.manifest);
+    if (enableScope && opts.reauth !== enableScope) return reauthRefusal(enableScope);
     const choices = this.enableChoices(p, opts.options);
     if (choices.error) return { status: 400, body: { error: choices.error } };
     const subject = this.lifecycleSubject(p, choices.options);
@@ -2162,7 +2186,9 @@ export class MemoryBackend {
 
   // ---- operations (spec/13 section 5) ----
   // `client` is who is calling when nobody is signed in: the request's address, as the backend's own limiter sees it
-  async call(operationId, request = {}, { credentials = "both", client = null } = {}) {
+  // `reauth`: the scope of the fresh sign-in check the backend's route layer has just accepted for this caller (it
+  // checked the nonce and used it up), or null
+  async call(operationId, request = {}, { credentials = "both", client = null, reauth = null } = {}) {
     const p = this.plugins.find((x) => x.ops[operationId]);
     if (!p || p.status !== "active") return { status: 404, body: { error: "not found" } };
     const op = p.ops[operationId];
@@ -2179,6 +2205,9 @@ export class MemoryBackend {
       if (needsJwt && credentials === "none") return { status: 401, body: { error: "unauthorized" } };
       if (needsUser && credentials !== "both") return { status: 401, body: { error: op.security.some((req) => "siteTokenHeader" in req) ? "X-HAXCMS-Site-Token header is required for this endpoint" : USER_TOKEN_REQUIRED } };
     }
+    // Security: an operation that names a fresh sign-in check (x-hax-reauth, spec/05) runs only when the backend
+    // says this caller has just passed it for exactly that scope; before any hook or plugin code
+    if (op.reauth && reauth !== op.reauth) return reauthRefusal(op.reauth);
     // anonymous calls are limited per operation and client (spec/05): 60 a minute unless x-hax-rate-limit says otherwise
     if (credentials === "none" && (op.public || optional)) {
       const lim = op.rateLimit && Number(op.rateLimit.requests) > 0 ? op.rateLimit : RATE_DEFAULT;
