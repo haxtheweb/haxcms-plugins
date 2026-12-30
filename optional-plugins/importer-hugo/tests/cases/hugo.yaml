@@ -307,6 +307,7 @@
             kinds:
               pages: 9
               files: 3
+# ugly.zip: a site with uglyURLs on: pages are at posts/a.html, sections stay at their folder
 # old.zip: content/_index.md, content/posts/_index.md, content/posts/a.md, content/posts/b.md, hugo.toml
 - id: importer-hugo-008
   title: "front matter url and aliases, and an address of another slug, are the page's old addresses"
@@ -325,3 +326,12 @@
                   - { title: Posts }
                   - { title: A, oldAddresses: [special/a.html, 2019/a, posts/old-a, old-a] }
                   - { title: B }
+      - contract: { name: import.platform, op: convert, plugin: importer-hugo, input: { files: [{ name: ugly.zip, data: "UEsDBBQAAAAIAAAAIVzd2aR6GQAAABcAAAATAAAAdS9jb250ZW50L19pbmRleC5tZNPV1eUqySzJSbVS8MjPTeXS1dXl8sjkAgBQSwMEFAAAAAgAAAAhXKM87YEbAAAAGQAAABkAAAB1L2NvbnRlbnQvcG9zdHMvX2luZGV4Lm1k09XV5SrJLMlJtVIIyC8uKebS1dXlcszJ4QIAUEsDBBQAAAAIAAAAIVxBJKUdFQAAABMAAAAUAAAAdS9jb250ZW50L3Bvc3RzL2EubWTT1dXlKsksyUm1UnDk0tXV5XLkAgBQSwMEFAAAAAgAAAAhXDBzbrEeAAAAHAAAAAsAAAB1L2h1Z28udG9tbCvJLMlJVbBVUApV4ipNz6kMDfIpVrBVKCkqTeUCAFBLAQIUAxQAAAAIAAAAIVzd2aR6GQAAABcAAAATAAAAAAAAAAAAAACAAQAAAAB1L2NvbnRlbnQvX2luZGV4Lm1kUEsBAhQDFAAAAAgAAAAhXKM87YEbAAAAGQAAABkAAAAAAAAAAAAAAIABSgAAAHUvY29udGVudC9wb3N0cy9faW5kZXgubWRQSwECFAMUAAAACAAAACFcQSSlHRUAAAATAAAAFAAAAAAAAAAAAAAAgAGcAAAAdS9jb250ZW50L3Bvc3RzL2EubWRQSwECFAMUAAAACAAAACFcMHNusR4AAAAcAAAACwAAAAAAAAAAAAAAgAHjAAAAdS9odWdvLnRvbWxQSwUGAAAAAAQABAADAQAAKgEAAAAA" }] } }
+        expect:
+          body:
+            - result:
+                items:
+                  - { title: Home }
+                  - { title: Posts }
+                  - { title: A, oldAddresses: [posts/a.html] }
+          notContains: [posts.html, index.html]

@@ -624,7 +624,7 @@ async function importSite(ctx, src, inspecting = false) {
     const keys = [n.key, n.url, stringOf(n.data.url), ...stringList(n.data.aliases)];
     for (const k of keys) if (k !== "" || n.key === "") { const nk = normKey(k); if (!st.slugByKey.has(nk)) st.slugByKey.set(nk, slug); }
     // an address of its own in front matter; an alias with no leading slash is beside the page, or from the root in older sites
-    const address = stringOf(n.data.url) || (n.url !== "" && isTrue(config.uglyURLs) ? `${n.url}.html` : n.url);
+    const address = stringOf(n.data.url) || (n.kind === "page" && isTrue(config.uglyURLs) ? `${n.url}.html` : n.url);
     const aliases = stringList(n.data.aliases).flatMap((a) => (a[0] === "/" ? [a] : [normalizePath(`${parentUrl}/${a}`), a]));
     const old = oldAddresses([address, ...aliases], slug);
     if (old.length) item.oldAddresses = old;

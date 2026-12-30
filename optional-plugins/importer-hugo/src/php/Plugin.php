@@ -651,7 +651,7 @@ class ImporterHugoPlugin {
     ];
     $items = []; $outline = []; $used = [];
     $languageFiles = $otherLanguageFiles;
-    $add = function ($key, $parentIndex, $order, $depth, $parentUrl) use (&$nodes, &$items, &$outline, &$used, &$st, &$languageFiles, $contentRoot) {
+    $add = function ($key, $parentIndex, $order, $depth, $parentUrl) use ($config, &$nodes, &$items, &$outline, &$used, &$st, &$languageFiles, $contentRoot) {
       $n = $nodes[$key];
       $seg = self::stringOf($n['data']['slug'] ?? null);
       if ($seg === '') { $seg = $n['name']; }
@@ -676,7 +676,7 @@ class ImporterHugoPlugin {
       foreach ($keys as $k) { if ($k !== '' || $key === '') { $nk = self::normKey($k); if (!isset($st['slugByKey'][$nk])) { $st['slugByKey'][$nk] = $slug; } } }
       // an address of its own in front matter; an alias with no leading slash is beside the page, or from the root in older sites
       $address = self::stringOf($n['data']['url'] ?? null);
-      if ($address === '') { $address = $url !== '' && self::isTrue($config['uglyURLs'] ?? null) ? $url . '.html' : $url; }
+      if ($address === '') { $address = $n['kind'] === 'page' && self::isTrue($config['uglyURLs'] ?? null) ? $url . '.html' : $url; }
       $old = [$address];
       foreach (self::stringList($n['data']['aliases'] ?? null) as $a) {
         if ($a[0] !== '/') { $old[] = self::normalizePath($parentUrl . '/' . $a); }
