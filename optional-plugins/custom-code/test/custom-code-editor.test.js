@@ -38,8 +38,8 @@ describe("cssProblem", () => {
   it("names what would swallow the rest of the file", () => {
     expect(cssProblem("a{color:red")).to.equal("cssOpen");
     expect(cssProblem("a{color:red}}")).to.equal("cssClose");
-    expect(cssProblem("/* a{b:c}")).to.equal("cssComment");
-    expect(cssProblem('a{content:"x}')).to.equal("cssQuote");
+    expect(cssProblem("/* a{b:c}")).to.equal("cssOpen");
+    expect(cssProblem('a{content:"x}')).to.equal("cssOpen");
   });
 });
 
@@ -123,14 +123,14 @@ describe("custom-code-editor", () => {
     expect(globalThis.__customCodeRan).to.equal(false);
   });
 
-  it("a password check that was not completed says so and keeps the draft", async () => {
+  it("a check that was not completed says so and keeps the draft", async () => {
     const el = await open();
     refuse = Object.assign(new Error("A fresh sign-in check is required"), { status: 403, body: { code: "REAUTH_REQUIRED", scope: "custom-code.save" } });
     el._set("css", { code: "c{}" });
     el.shadowRoot.querySelector('[data-testid="custom-code-editor-save"]').click();
     await settled(el);
     await el.updateComplete;
-    expect(el.shadowRoot.querySelector(".problem").textContent).to.contain("password check was not completed");
+    expect(el.shadowRoot.querySelector(".problem").textContent).to.contain("confirm it's you");
     expect(host.unsaved).to.equal(true);
     expect(el._code.css.code).to.equal("c{}");
   });

@@ -5,7 +5,7 @@ Lets a site owner add the site's own **CSS and JavaScript** to every page, writt
 This is code that runs for every visitor, so the plugin is careful about who can change it:
 
 - It is turned on **site by site** only. One site's code never reaches another.
-- Turning it on, and every save, asks for a **fresh sign-in check**: your password, again, at that moment.
+- Turning it on, and every save, asks for a **fresh sign-in check**: you confirm it's you at that moment. Today that is your password; a passkey will count too once HAXcms supports them.
 - A HAXcms that cannot run that check (HAXiam, where many people share one address) cannot run this plugin. It shows there as unable to run.
 - A Kit, an import or a script cannot turn it on. A person has to.
 
@@ -13,13 +13,13 @@ Built from the prototype by Brandon Park and cjh6976-prog ([haxtheweb/haxcms-nod
 
 ## Turning it on
 
-Turn it on in the site's plugin list (Site Settings, Plugins). You are asked for your password. Then open **Custom CSS and JavaScript** in the site menu.
+Turn it on in the site's plugin list (Site Settings, Plugins). You are asked to confirm it's you. Then open **Custom CSS and JavaScript** in the site menu.
 
 ## Using it
 
-- Write CSS and JavaScript in the two editors. Each has a switch, **Load on every page**; code that is switched off is kept but not loaded.
+- Write CSS and JavaScript in the two editors. Each has a switch, **On every page**; code that is switched off is kept but not loaded.
 - The **preview** shows your CSS on sample content as you type. **Run JavaScript in preview** runs the script there. The preview is a sandbox: it cannot reach your site, your sign-in or the network. It shows sample content, not your pages.
-- **Save** checks the code first. CSS with a comment, quote or block that never ends, and JavaScript with a syntax error, are marked and not saved while that part is switched on. Then you are asked for your password.
+- **Save** checks the code first. CSS with a comment, quote or block that never ends, and JavaScript with a syntax error, are marked and not saved while that part is switched on. Then you are asked to confirm it's you.
 - Each part can hold up to 256 KB.
 
 ## Getting back in after bad code

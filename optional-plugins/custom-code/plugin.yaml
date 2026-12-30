@@ -7,7 +7,7 @@ specVersion: "0.1.0"
 id: custom-code
 uuid: 7b820db3-ddbb-45f3-8483-eac6d75f6222
 title: Custom CSS and JavaScript
-description: Adds a site's own CSS and JavaScript to every page, written in a screen with a safe preview. Turning it on and saving both ask for your password.
+description: Adds a site's own CSS and JavaScript to every page. Turning it on and saving both ask you to confirm it's you.
 version: 0.1.0
 enableScopes: [site]   # turned on site by site only (spec/03): one site's code never reaches another
 lifecycle: experimental
@@ -25,7 +25,7 @@ openapi: config/openapi.yaml
 admin: config/admin.yaml
 tagPrefix: custom-code-
 staticCapable: true                # the two files and the loader are in a published copy
-staticFallback: A static copy carries the code as it was at the last publish. Changing it needs the server.
+staticFallback: Static copies show what was there at the last publish.
 capabilities: ["output:inject", "output:managedFiles"]
 managedFiles: ["custom-code/*"]   # the site's code as two files; gone when the plugin is turned off
 reauthentication:                  # a fresh sign-in check (spec/05): this is code that runs for every visitor

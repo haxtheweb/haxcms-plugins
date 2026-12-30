@@ -39,12 +39,12 @@ export function cssProblem(code) {
     const c = text[i];
     if (c === "/" && text[i + 1] === "*") {
       const end = text.indexOf("*/", i + 2);
-      if (end === -1) return "cssComment";
+      if (end === -1) return "cssOpen";
       i = end + 1;
     } else if (c === '"' || c === "'") {
       let j = i + 1;
       while (j < text.length && text[j] !== c && text[j] !== "\n") j += text[j] === "\\" ? 2 : 1;
-      if (text[j] !== c) return "cssQuote";
+      if (text[j] !== c) return "cssOpen";
       i = j;
     } else if (c === "{") depth++;
     else if (c === "}" && --depth < 0) return "cssClose";
@@ -151,30 +151,27 @@ export class CustomCodeEditor extends I18NMixin(LitElement) {
     this.t = this.t || {};
     this.t = {
       ...this.t,
-      intro: "This code is added to every page of this site, for every visitor. Saving asks for your password.",
+      intro: "This code runs on every page of this site, for every visitor. Saving asks you to confirm it's you.",
       css: "CSS",
       js: "JavaScript",
-      loadCss: "Load this CSS on every page",
-      loadJs: "Load this JavaScript on every page",
+      load: "On every page",
       preview: "Preview",
-      previewNote: "The preview shows sample content, not this site's pages. It runs in a sandbox that cannot reach the site or the network.",
+      previewNote: "The preview is a sandbox with sample content. It can't reach this site or the network.",
       runJs: "Run JavaScript in preview",
       save: "Save",
-      saved: "Saved. Pages load it from the next visit.",
+      saved: "Saved",
       loading: "Loading…",
-      loadFailed: "The saved code could not be loaded.",
-      saveFailed: "The code could not be saved.",
-      notConfirmed: "Not saved: the password check was not completed.",
+      loadFailed: "This screen could not be loaded.",
+      saveFailed: "These settings could not be saved.",
+      notConfirmed: "Not saved: you didn't confirm it's you.",
       offLink: "Open the site without this code",
-      offNote: "If code here breaks the site, add ?custom-code=off to any page's address to open it without this code.",
-      cssComment: "A comment is never closed, so everything after it is ignored.",
-      cssQuote: "A quote is never closed.",
-      cssOpen: "A { is never closed, so everything after it is ignored.",
+      offNote: "If this code breaks the site, add ?custom-code=off to any page address to open it without the code.",
+      cssOpen: "A comment, quote or { is never closed, so what follows is ignored.",
       cssClose: "There is a } with no { before it.",
-      jsSyntax: "JavaScript has a mistake and would not run:",
-      jsError: "The JavaScript stopped with an error in the preview:",
-      jsRan: "The JavaScript ran in the preview.",
-      jsUnread: "The JavaScript could not be checked here before saving.",
+      jsSyntax: "JavaScript has a mistake and won't run:",
+      jsError: "JavaScript stopped with an error:",
+      jsRan: "JavaScript ran in the preview.",
+      jsUnread: "JavaScript could not be checked before saving.",
       fixFirst: "Fix what is marked before saving, or turn that part off.",
     };
     this.registerLocalization({
@@ -439,7 +436,7 @@ export class CustomCodeEditor extends I18NMixin(LitElement) {
       this._code = { css: part("css"), js: part("js") };
       this._saved = this._shape();
       this.pluginHost.setUnsaved(false);
-      this._notice = unread ? `${this.t.saved} ${this.t.jsUnread}` : this.t.saved;
+      this._notice = unread ? `${this.t.saved}. ${this.t.jsUnread}` : this.t.saved;
       this.pluginHost.notify(this.t.saved, "success");
     } catch (e) {
       const code = e && e.body && typeof e.body === "object" ? e.body.code : "";
@@ -448,16 +445,16 @@ export class CustomCodeEditor extends I18NMixin(LitElement) {
     this._busy = false;
   }
 
-  _part(part, label, loadLabel) {
+  _part(part, label) {
     const value = this._code[part];
     return html`<section>
       <h3 id="${part}-title">${label}</h3>
       <div class="check">
-        <span class="label" aria-hidden="true" @click="${() => this._set(part, { enabled: !value.enabled })}">${loadLabel}</span>
+        <span class="label" aria-hidden="true" @click="${() => this._set(part, { enabled: !value.enabled })}">${this.t.load}</span>
         <simple-fields-field
           class="hax-ui-simple-field"
           type="checkbox"
-          label="${loadLabel}"
+          label="${label}: ${this.t.load}"
           data-testid="custom-code-editor-load-${part}"
           .value="${value.enabled}"
           @value-changed="${(e) => this._set(part, { enabled: e.detail.value === true })}"
@@ -484,7 +481,7 @@ export class CustomCodeEditor extends I18NMixin(LitElement) {
       <p>${this.t.intro}</p>
       <div class="columns">
         <div>
-          ${this._part("css", this.t.css, this.t.loadCss)} ${this._part("js", this.t.js, this.t.loadJs)}
+          ${this._part("css", this.t.css)} ${this._part("js", this.t.js)}
           <div class="acts">
             <button type="button" class="hax-ui-btn primary" data-testid="custom-code-editor-save" ?disabled="${this._busy}" @click="${this._save}">
               <simple-icon-lite icon="${HaxUiAdminIcons.check}" aria-hidden="true"></simple-icon-lite>
