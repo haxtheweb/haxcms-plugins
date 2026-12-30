@@ -4,6 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { parse, stringify } from "yaml";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const validator = join(root, "scripts/validate.mjs");
@@ -35,6 +36,18 @@ for (const h of hooks) {
 const writeTool = (d, change) => {
   mkdirSync(join(d, "registries/webmcp"), { recursive: true });
   writeFileSync(join(d, "registries/webmcp/ping.json"), JSON.stringify({ name: "example_ping", title: "Ping", description: "Pings.", operation: "examplePing", tier: 0, annotations: { readOnlyHint: true, untrustedContentHint: false }, ...change }));
+};
+
+// the visitor fixture, but for the change (spec/05, Who is visiting)
+const visitorOp = (d, change, declared = true) => {
+  rmSync(d, { recursive: true });
+  cpSync(join(root, "conformance/fixtures/fx-visitor"), d, { recursive: true });
+  const m = parse(readFileSync(join(d, "plugin.yaml"), "utf8"));
+  const api = parse(readFileSync(join(d, "config/openapi.yaml"), "utf8"));
+  Object.assign(Object.values(Object.values(api.paths)[0])[0], change);
+  // the folder is named for the example the copies start from
+  writeFileSync(join(d, "plugin.yaml"), stringify({ ...m, capabilities: declared ? m.capabilities : [] }));
+  writeFileSync(join(d, "config/openapi.yaml"), stringify(api));
 };
 
 // a record shipped in registries/records (spec/04, Shipped records)
@@ -90,6 +103,10 @@ const broken = [
   ["public WebMCP tool on an operation that needs a sign-in", (d) => writeTool(d, { operation: "exampleListExplosions" })],
   ["WebMCP edit on a read", (d) => writeTool(d, { tier: 2 })],
   ["CLI alias that shadows a core command", (d) => writeFileSync(join(d, "registries/cli/explosions.yaml"), readFileSync(join(d, "registries/cli/explosions.yaml"), "utf8").replace("command: explosions\n", "command: explosions\nalias: site\n"))],
+  ["x-hax-visitor without its capability", (d) => visitorOp(d, {}, false)],
+  ["x-hax-visitor with another value", (d) => visitorOp(d, { "x-hax-visitor": "maybe" })],
+  ["x-hax-visitor on an operation for editors", (d) => visitorOp(d, { security: [{ bearerAuth: [] }] })],
+  ["x-hax-visitor on a system operation", (d) => visitorOp(d, { "x-hax-scope": "system" })],
   ["admin screen naming an unknown operation", (d) => writeFileSync(join(d, "config/admin.yaml"), readFileSync(join(d, "config/admin.yaml"), "utf8") + "screen:\n  operation: exampleNope\n")],
   ["admin screen on a POST operation", (d) => writeFileSync(join(d, "config/admin.yaml"), readFileSync(join(d, "config/admin.yaml"), "utf8") + "screen:\n  operation: exampleExplode\n")],
   ["admin screen on a site-scope operation", (d) => writeFileSync(join(d, "config/admin.yaml"), readFileSync(join(d, "config/admin.yaml"), "utf8") + "screen:\n  operation: exampleListExplosions\n")],
