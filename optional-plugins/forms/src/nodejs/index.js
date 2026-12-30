@@ -212,7 +212,7 @@ const AGAIN = "This form was open for a while. Please send it again.";
 /** One row of a spreadsheet. A cell that starts like a formula is kept from being one. */
 const row = (cells) => `${cells.map((c) => { let v = shown(c); if (/^[=+\-@\t]/.test(v) && !NUMBER.test(v)) v = `'${v}`; return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; }).join(",")}\r\n`;
 const guard = (ctx) => { const { form, message } = checked(ctx.subject); return form ? { ...ctx.subject, ...form } : ctx.veto(message, 422); };
-const notYours = bad(403, "Only people who can edit the site can read submissions");
+const notYours = bad(403, "Only site editors can read submissions");
 
 export default {
   operations: {
@@ -349,7 +349,7 @@ export default {
       const headers = req.headers || {};
       // Security (origin): another site can't post here from someone's browser
       const origin = hostOf(headers.origin || "");
-      if (text(headers.origin) !== "" && origin !== hostOf(ctx.site.url) && origin !== lower(headers.host || "")) return bad(403, "A form can only be sent from its own site");
+      if (text(headers.origin) !== "" && origin !== hostOf(ctx.site.url) && origin !== lower(headers.host || "")) return bad(403, "Cross-origin request denied");
       const form = await forPage(ctx, req.params.id);
       if (!form) return bad(404, "This form is no longer here");
       if (!form.open) return bad(409, "This form is closed");
