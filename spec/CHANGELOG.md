@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### A plugin can ask for a fresh sign-in check (0.1.0 draft)
+- Change: spec/05 (new section, A fresh sign-in check), spec/02 and `schema/plugin.schema.json` (`reauthentication`), spec/03 (registry `enableReauth`), spec/07 7.1a (`pluginHost.call` asks and sends again), spec/13 section 5 (`reauth` on `call` and `enable`, `lacks` on `load`), spec/14 and `schema/targets.json` (the `reauthentication` need). A plugin names the actions that need the person to prove again that it is them, with `x-hax-reauth` on an operation and the reserved action `enable` for turning it on; core checks the nonce and the engine refuses without it (https://github.com/haxtheweb/issues/issues/3505). The first plugin to use it is custom JS and CSS for a site (https://github.com/haxtheweb/issues/issues/2845).
+- Upgrade recipe: nothing for a plugin that does not use it. One that wants it adds `reauthentication` to `plugin.yaml` and `x-hax-reauth` to the operations, and handles nothing else. A backend checks `X-HAXCMS-Reauthentication` for the scope in its route layer and passes `reauth` to `call` and `enable`; passes `lacks: ["reauthentication"]` to `load` where it has no such check; and its registry entries gain `enableReauth`. A screen that turns plugins on asks for the check when an entry has `enableReauth`, and `pluginHost.call` asks when an answer is `REAUTH_REQUIRED`.
+- Fixture: `conformance/fixtures/fx-reauth` with routes-013, routes-014, target-010 and target-011.
+
 ### Private views, and forms (0.1.0 draft)
 - Change: `optional-plugins/views` 0.2.0 and `optional-plugins/forms` (https://github.com/haxtheweb/issues/issues/3556, https://github.com/haxtheweb/issues/issues/3595). A view can be private, for people who can edit the site: `views.source` `describe` may answer `private: true`, which makes every view of that source private, and a view has a `private` field of its own. Forms is the first plugin with a private source, and defines `forms.before.submit` and `forms.after.submit`.
 - Upgrade recipe: nothing for a plugin whose records anyone may see. One with records only editors may see answers `private: true` for that source, and may then ship a view of it. One that acts on what people send subscribes to `forms.after.submit`.

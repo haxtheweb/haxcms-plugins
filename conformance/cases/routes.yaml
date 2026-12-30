@@ -159,3 +159,42 @@
         expect: { status: 401, message: "X-HAXCMS-User-Token header is required" }
       - call: { operation: fxNoSecurityOpen, credentials: both }
         expect: { status: 200 }
+- id: routes-013
+  title: "an operation that names a fresh sign-in check runs only for a caller who has just passed it for that scope"
+  spec: spec/05-routes-and-security.md
+  given: "fx-reauth: fxReauthRead asks for both credentials; fxReauthSave also names x-hax-reauth: save, so its scope is fx-reauth.save"
+  when: "both are called signed in; the save is called with no check, with the check for another scope, with its own, and with no credentials"
+  then: "the read answers; the save answers 403 REAUTH_REQUIRED with its scope until the caller has passed the check for fx-reauth.save; who is calling is asked first"
+  run:
+    plugins: [fx-reauth]
+    steps:
+      - call: { operation: fxReauthRead }
+        expect: { status: 200, body: { ok: true } }
+      - call: { operation: fxReauthSave }
+        expect: { status: 403, body: { code: REAUTH_REQUIRED, scope: fx-reauth.save } }
+      - call: { operation: fxReauthSave, reauth: fx-reauth.enable }
+        expect: { status: 403, body: { code: REAUTH_REQUIRED, scope: fx-reauth.save } }
+      - call: { operation: fxReauthSave, reauth: fx-reauth.save }
+        expect: { status: 200, body: { saved: true } }
+      - call: { operation: fxReauthSave, credentials: none, reauth: fx-reauth.save }
+        expect: { status: 401 }
+- id: routes-014
+  title: "a plugin that asks for a fresh sign-in check before it is turned on stays off for a caller without one"
+  spec: spec/03-tiers-and-enablement.md
+  given: "fx-reauth (reauthentication.enable) installed and off"
+  when: "it is turned on with no check, with the check for one of its operations, and with the check for fx-reauth.enable"
+  then: "403 REAUTH_REQUIRED with the scope fx-reauth.enable twice, and it stays off; then it is on. The registry names the scope, so a screen asks first"
+  run:
+    plugins: [fx-reauth]
+    load: { enabled: [] }
+    steps:
+      - registry: true
+        expect: { body: { fx-reauth: { enabled: false, enableReauth: fx-reauth.enable, needs: [backend, reauthentication], unfit: [] } } }
+      - enable: fx-reauth
+        expect: { status: 403, body: { code: REAUTH_REQUIRED, scope: fx-reauth.enable }, status_of: { fx-reauth: available } }
+      - enable: { id: fx-reauth, reauth: fx-reauth.save }
+        expect: { status: 403, body: { code: REAUTH_REQUIRED, scope: fx-reauth.enable }, status_of: { fx-reauth: available } }
+      - enable: { id: fx-reauth, reauth: fx-reauth.enable }
+        expect: { status: 200, status_of: { fx-reauth: active } }
+      - disable: fx-reauth
+        expect: { status: 200 }
