@@ -3,10 +3,10 @@
 // bomb and an entry past its cap; archive.extract writes a package under a site folder and leaves out entries a site
 // file may not be. Run by npm test.
 import { deflateRawSync, crc32 } from "node:zlib";
-import { mkdtempSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, readdirSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readZip, listZip, extractZipEntry, zipSource, planZipExtract, MemoryBackend } from "../harness/memory-backend.mjs";
+import { extractArchiveEntries, readZip, listZip, extractZipEntry, zipSource, planZipExtract, MemoryBackend } from "../harness/memory-backend.mjs";
 
 let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} zip: ${what}`); if (!cond) failed++; };
@@ -117,5 +117,16 @@ await throws(() => extractZipEntry({ path: bombPath }, "bomb.bin", join(dir, "bo
 ok(Object.keys(listZip(bomb.toString("base64"))).length === 1, "listing it is harmless: nothing is decompressed");
 await throws(() => extractZipEntry({ path }, "site/img/photo.jpg", join(dir, "cap.jpg"), { maxEntryBytes: 1024 }), /expands beyond 1024 bytes/, "an entry past maxEntryBytes is refused");
 await throws(() => readZip(Buffer.from("not a zip").toString("base64")), /not a zip archive/, "something that is not a zip says so");
+
+// an archive in the archive: core copies files out of several at once, each inner one opened from a temporary copy
+const inTmp = () => readdirSync(tmpdir()).filter((n) => n.startsWith("hax-archive-")).length;
+const nested = join(dir, "nested.zip");
+writeFileSync(nested, zip([["Part-1.zip", zip([["a.jpg", photo], ["b.txt", Buffer.from("one")]])], ["Part-2.zip", zip([["b.txt", Buffer.from("two")]])], ["top.txt", Buffer.from("top")], ["bad.zip", Buffer.from("no")]]));
+const before = inTmp();
+const at = (n) => join(dir, `nested-${n}`);
+const copied = await extractArchiveEntries({ path: nested }, [{ entry: "b.txt", inside: "Part-2.zip", dest: at(0) }, { entry: "top.txt", dest: at(1) }, { entry: "a.jpg", inside: "Part-1.zip", dest: at(2) }, { entry: "b.txt", inside: "Part-1.zip", dest: at(3) }, { entry: "x", inside: "Part-1.zip", dest: at(4) }, { entry: "x", inside: "bad.zip", dest: at(5) }, { entry: "x", inside: "gone.zip", dest: at(6) }]);
+ok(readFileSync(at(0), "utf8") === "two" && readFileSync(at(1), "utf8") === "top" && readFileSync(at(2)).equals(photo) && readFileSync(at(3), "utf8") === "one", "entries of the archive and of two archives in it are copied in one call, each from its own");
+ok(copied.slice(0, 4).every((c) => c.problem === undefined) && copied[2].bytes === photo.length && /no entry x/.test(copied[4].problem) && /not a zip/.test(copied[5].problem) && /no entry gone.zip/.test(copied[6].problem), "answers come in the order asked for, and one that fails does not stop the others");
+ok(inTmp() === before, "no temporary copy is left behind");
 
 if (failed) { console.log(`FAIL zip: ${failed} check(s) failed`); process.exit(1); }
