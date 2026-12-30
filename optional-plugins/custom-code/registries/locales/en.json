@@ -1,0 +1,8 @@
+{
+  "plugin.title": "Custom CSS and JavaScript",
+  "plugin.description": "Adds a site's own CSS and JavaScript to every page, written in a screen with a safe preview. Turning it on and saving both ask for your password.",
+  "plugin.staticFallback": "A static copy carries the code as it was at the last publish. Changing it needs the server.",
+  "admin.panel.title": "Custom CSS and JavaScript",
+  "admin.panel.group": "Appearance",
+  "dashboard.custom-code-menu.label": "Custom CSS and JavaScript"
+}
