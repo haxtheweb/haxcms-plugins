@@ -257,7 +257,7 @@ class FormsPlugin {
     $c = $this->checked($ctx->subject);
     return $c['form'] ? array_merge($ctx->subject, $c['form']) : $ctx->veto($c['message'], 422);
   }
-  private function notYours() { return $this->bad(403, 'Only people who can edit the site can read submissions'); }
+  private function notYours() { return $this->bad(403, 'Only site editors can read submissions'); }
 
   /**
    * Implements operation formsList.
@@ -395,7 +395,7 @@ class FormsPlugin {
     // Security (origin): another site can't post here from someone's browser
     $sent = $this->text($headers['origin'] ?? null);
     $origin = $this->hostOf($sent);
-    if ($sent !== '' && $origin !== $this->hostOf($ctx->site->url ?? '') && $origin !== $this->lower($headers['host'] ?? '')) { return $this->bad(403, 'A form can only be sent from its own site'); }
+    if ($sent !== '' && $origin !== $this->hostOf($ctx->site->url ?? '') && $origin !== $this->lower($headers['host'] ?? '')) { return $this->bad(403, 'Cross-origin request denied'); }
     $form = $this->forPage($ctx, $req['params']['id'] ?? '');
     if (!$form) { return $this->bad(404, 'This form is no longer here'); }
     if (!$form['open']) { return $this->bad(409, 'This form is closed'); }
