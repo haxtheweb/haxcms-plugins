@@ -22,7 +22,7 @@ Entry format:
 ### A plugin can tell that the site has no public address (0.1.0 draft)
 - Change: spec/13 (`ctx.site.hasUrl`) and `run.hasUrl` in `schema/test-case.schema.json`. `ctx.site.url` always holds a URL, a placeholder when the site has no Domain, and plugins wrote that placeholder into feeds, calendars and webhook payloads. `hasUrl` is false then (https://github.com/haxtheweb/issues/issues/3596).
 - Upgrade recipe: a plugin that writes `ctx.site.url` where people or other sites will follow it checks `ctx.site.hasUrl` first and leaves the address out. A backend sets it from the site's Domain or its own configured public URL.
-- Fixture: `optional-plugins/feeds/tests/cases/feeds.yaml` (feeds-005).
+- Fixture: `optional-plugins/feeds/tests/cases/feeds.yaml` (feeds-006).
 
 ### Quizzes the server grades, and views that download (0.1.0 draft)
 - Change: `optional-plugins/quiz` 0.1.0 (https://github.com/haxtheweb/issues/issues/3584), `optional-plugins/forms` 0.3.0, `optional-plugins/views` 0.3.0. Quiz is the first plugin whose elements extend another plugin's; spec/07 (Front-end assets) says how one loads the other's file, and the front-end check answers that address. A view has `download`, which lets people who can edit the site get everything it matches as CSV (`viewsDownload`). Forms keeps a signed-in person's submissions under `account`, which is now the key core's export and erase look for.
