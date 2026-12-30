@@ -98,6 +98,24 @@
         expect: { status: 200 }
       - call: { operation: glossaryList }
         expect: { status: 200, contains: ["授業", "学生"] }
+- id: glossary-009
+  title: "adding a term never replaces another"
+  operation: glossarySave
+  given: "C++ in the glossary"
+  when: "it is added again, by the form and by the API, and then C# is added"
+  then: "the same name is refused and its definition stays; C# gets a record of its own, though both ids start alike"
+  run:
+    steps:
+      - call: { operation: glossarySave, body: { term: "C++", definition: "First" } }
+        expect: { status: 200 }
+      - call: { operation: glossarySave, body: { term: "c++", definition: "Second" } }
+        expect: { status: 409, contains: ["already in the glossary"] }
+      - call: { operation: glossaryCreate, body: { term: "C++", definition: "Third" } }
+        expect: { status: 409 }
+      - call: { operation: glossarySave, body: { term: "C#", definition: "Another language" } }
+        expect: { status: 200 }
+      - call: { operation: glossaryList }
+        expect: { status: 200, body: [{ term: "C#", definition: "Another language" }, { term: "C++", definition: "First" }] }
 - id: glossary-008
   title: "the terms travel with the page, for its front end to explain"
   hook: render.after.body

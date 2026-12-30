@@ -9,12 +9,16 @@ class GlossaryPlugin {
   private const MAX = ['term' => 200, 'aliases' => 1000, 'definition' => 2000];
 
   /**
-   * A new term's id. Letters outside a-z are written as their code points: two terms in another script would otherwise
-   * both be "term-" and the second would replace the first.
+   * An id no term has yet, so adding never replaces one: a name in use is then refused as a duplicate, and names that
+   * read the same in an id (C++ and C#) each get a record. Letters outside a-z are written as their code points.
    */
-  private static function idFor($term) {
+  private static function newId($ctx, $term) {
     $s = preg_replace_callback('/[^\x00-\x7F]/u', function ($m) { return 'u' . dechex(mb_ord($m[0], 'UTF-8')); }, self::norm($term));
-    return 'term-' . preg_replace('/[^a-z0-9]+/', '-', (string) $s);
+    $base = 'term-' . preg_replace('/[^a-z0-9]+/', '-', (string) $s);
+    $taken = array_column($ctx->entities->list('glossaryTerm'), 'uuid');
+    $id = $base;
+    for ($n = 2; in_array($id, $taken, true); $n++) { $id = "$base-$n"; }
+    return $id;
   }
 
   /** the names of a term: itself, then its aliases */
@@ -61,7 +65,7 @@ class GlossaryPlugin {
     $b = $req['body'] ?? [];
     $term = trim((string) ($b['term'] ?? ''));
     $r = $ctx->entities->save('glossaryTerm', [
-      'uuid' => self::idFor($b['term'] ?? ''),
+      'uuid' => self::newId($ctx, $b['term'] ?? ''),
       'term' => $term,
       'definition' => trim((string) ($b['definition'] ?? '')),
       'aliases' => array_map('strval', $b['aliases'] ?? []),
@@ -143,7 +147,7 @@ class GlossaryPlugin {
       if (mb_strlen(self::text($b[$key] ?? null), 'UTF-8') > $max) { return $bad(422, 'The ' . ($key === 'aliases' ? 'other names are' : "$key is") . " longer than $max characters"); }
     }
     $aliases = array_values(array_unique(array_filter(array_map('trim', explode(',', self::text($b['aliases'] ?? null))), function ($a) { return $a !== ''; })));
-    $r = $ctx->entities->save('glossaryTerm', ['uuid' => $uuid !== '' ? $uuid : self::idFor(self::text($b['term'] ?? null)), 'term' => self::text($b['term'] ?? null), 'definition' => self::text($b['definition'] ?? null), 'aliases' => $aliases] + ($saved ?: []));
+    $r = $ctx->entities->save('glossaryTerm', ['uuid' => $uuid !== '' ? $uuid : self::newId($ctx, self::text($b['term'] ?? null)), 'term' => self::text($b['term'] ?? null), 'definition' => self::text($b['definition'] ?? null), 'aliases' => $aliases] + ($saved ?: []));
     if (!empty($r['veto'])) { return $bad($r['veto']['status'] ?? 409, $r['veto']['message']); }
     return ['term' => $r['record'], 'message' => $uuid !== '' ? 'Term saved' : 'Term added'];
   }

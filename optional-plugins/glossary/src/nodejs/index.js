@@ -9,10 +9,16 @@ const PAGE_SIZE = 25;
 const MAX = { term: 200, aliases: 1000, definition: 2000 };
 
 /**
- * A new term's id. Letters outside a-z are written as their code points: two terms in another script would otherwise
- * both be "term-" and the second would replace the first.
+ * An id no term has yet, so adding never replaces one: a name in use is then refused as a duplicate, and names that
+ * read the same in an id (C++ and C#) each get a record. Letters outside a-z are written as their code points.
  */
-const idFor = (term) => `term-${[...norm(term)].map((c) => (c.codePointAt(0) > 127 ? `u${c.codePointAt(0).toString(16)}` : c)).join("").replace(/[^a-z0-9]+/g, "-")}`;
+async function newId(ctx, term) {
+  const base = `term-${[...norm(term)].map((c) => (c.codePointAt(0) > 127 ? `u${c.codePointAt(0).toString(16)}` : c)).join("").replace(/[^a-z0-9]+/g, "-")}`;
+  const taken = new Set((await ctx.entities.list("glossaryTerm")).map((t) => t.uuid));
+  let id = base;
+  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+  return id;
+}
 
 /** the names of a term: itself, then its aliases */
 const namesOf = (t) => [t.term, ...(t.aliases || [])];
@@ -48,7 +54,7 @@ export default {
      */
     async glossaryCreate(ctx, req) {
       const b = req.body || {};
-      const r = await ctx.entities.save("glossaryTerm", { uuid: idFor(b.term), term: String(b.term || "").trim(), definition: String(b.definition || "").trim(), aliases: (b.aliases || []).map(String) });
+      const r = await ctx.entities.save("glossaryTerm", { uuid: await newId(ctx, b.term), term: String(b.term || "").trim(), definition: String(b.definition || "").trim(), aliases: (b.aliases || []).map(String) });
       if (r.veto) return { status: r.veto.status || 409, body: { error: r.veto.message } };
       return r.record;
     },
@@ -120,7 +126,7 @@ export default {
       if (uuid && !saved) return bad(404, "That term is not in the glossary any more");
       for (const [key, max] of Object.entries(MAX)) if ([...text(b[key])].length > max) return bad(422, `The ${key === "aliases" ? "other names are" : `${key} is`} longer than ${max} characters`);
       const aliases = [...new Set(text(b.aliases).split(",").map((a) => a.trim()).filter((a) => a !== ""))];
-      const r = await ctx.entities.save("glossaryTerm", { ...(saved || {}), uuid: uuid || idFor(b.term), term: text(b.term), definition: text(b.definition), aliases });
+      const r = await ctx.entities.save("glossaryTerm", { ...(saved || {}), uuid: uuid || await newId(ctx, b.term), term: text(b.term), definition: text(b.definition), aliases });
       if (r.veto) return bad(r.veto.status || 409, r.veto.message);
       return { term: r.record, message: uuid ? "Term saved" : "Term added" };
     },
