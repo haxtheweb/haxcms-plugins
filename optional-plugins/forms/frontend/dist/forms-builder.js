@@ -198,7 +198,7 @@ export class FormsBuilder extends I18NMixin(LitElement) {
       localesPath: new URL("./locales", import.meta.url).href,
       locales: LOCALES,
     });
-    if (this.constructor.wordFiles) this.registerLocalization({ context: this, ...this.constructor.wordFiles });
+    if (this.constructor.wordFiles) this.registerLocalization({ context: this, ...this.constructor.wordFiles, keys: Object.keys(this.constructor.words) });
   }
 
   static get styles() {

@@ -112,4 +112,13 @@ describe("quiz-form", () => {
     const el = await make();
     expect(el._questions.map((q) => q.name).sort()).to.deep.equal(["f1", "f2", "f3", "f4"]);
   });
+
+  it("reads its own words and the ones forms has", async () => {
+    const el = document.createElement("quiz-form");
+    document.body.append(el);
+    const mine = globalThis.I18NManagerStore.requestAvailability().elements.filter((e) => e.context === el);
+    expect(mine.map((e) => e.namespace)).to.deep.equal(["forms", "quiz"]);
+    expect(mine[1].keys).to.include("passed");
+    el.remove();
+  });
 });

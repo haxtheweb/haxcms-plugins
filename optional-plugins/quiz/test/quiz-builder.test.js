@@ -89,4 +89,13 @@ describe("quiz-builder", () => {
     await press(el, "Delete");
     expect(last("quizResultsDelete").body).to.deep.equal({ account: "abc123" });
   });
+
+  it("reads its own words and the ones forms has", async () => {
+    const el = document.createElement("quiz-builder");
+    document.body.append(el);
+    const mine = globalThis.I18NManagerStore.requestAvailability().elements.filter((e) => e.context === el);
+    expect(mine.map((e) => e.namespace)).to.deep.equal(["forms", "quiz"]);
+    expect(mine[1].keys).to.include("passed");
+    el.remove();
+  });
 });

@@ -123,7 +123,7 @@ export class FormsForm extends DDDSuper(I18NMixin(LitElement)) {
       ...this.constructor.words,
     };
     this.registerLocalization({ context: this, namespace: "forms", localesPath: new URL("./locales", import.meta.url).href, locales: LOCALES });
-    if (this.constructor.wordFiles) this.registerLocalization({ context: this, ...this.constructor.wordFiles });
+    if (this.constructor.wordFiles) this.registerLocalization({ context: this, ...this.constructor.wordFiles, keys: Object.keys(this.constructor.words) });
   }
 
   static get properties() {
