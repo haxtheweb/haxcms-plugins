@@ -14,15 +14,15 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
-### Regions, templates and settings fire the entity hooks (0.1.0 draft)
-- Change: spec/06 (new section, Regions, templates and settings; two rows in What core takes from a before hook). Saving or deleting a region or a site's template, a theme's settings and the system settings now fires `entity.before.*` and `entity.after.*`, on types `region`, `template`, `theme-settings` and `config` (https://github.com/haxtheweb/issues/issues/3564). Core takes only `content` back, from regions and templates.
-- Upgrade recipe: nothing for a plugin that lists the types it wants in `entities`. One that subscribes to `entity.*` with no `entities` list now also hears these: check `ctx.entityType` before reading fields, since settings are `{ id, values }`. A backend calls the hooks where a route saves, never in its storage layer, which also writes the plugin system's own records.
-- Fixture: `conformance/fixtures/fx-core-saves` with `conformance/core-saves.json`, run by each backend against its own API.
-
 ### A plugin can know who is visiting (0.1.0 draft)
 - Change: spec/05 (new section, Who is visiting), spec/08 (`visitors:identity`, derived tag `knows-visitors`), spec/13 (`ctx.visitor`, `ctx.site.knowsVisitors`, `visitor` on `call`), and `visitor`, `run.knowsVisitors` and `expect.headers` in `schema/test-case.schema.json`. An operation with `x-hax-visitor` learns the id and name of the person the deployment signed in, apart from who may edit the site (https://github.com/haxtheweb/issues/issues/3556). `optional-plugins/forms` 0.2.0 is the first to use it: a form can be from the person signed in, and a private site's forms open for them.
 - Upgrade recipe: nothing for a plugin that does not need it. One that does adds `visitors:identity` to `capabilities` and `x-hax-visitor` to the operations, reads `ctx.visitor`, and offers what depends on it only when `ctx.site.knowsVisitors`. A backend passes `visitor` to `call` from its deployment's own sign-in and sets `knowsVisitors`; one that does neither keeps working, and nobody is known there.
 - Fixture: `conformance/fixtures/fx-visitor` and `fx-visitor-undeclared` with routes-015 to routes-017; `optional-plugins/forms/tests/cases/forms.yaml` (forms-011, forms-012).
+
+### Regions, templates and settings fire the entity hooks (0.1.0 draft)
+- Change: spec/06 (new section, Regions, templates and settings; two rows in What core takes from a before hook). Saving or deleting a region or a site's template, a theme's settings and the system settings now fires `entity.before.*` and `entity.after.*`, on types `region`, `template`, `theme-settings` and `config` (https://github.com/haxtheweb/issues/issues/3564). Core takes only `content` back, from regions and templates.
+- Upgrade recipe: nothing for a plugin that lists the types it wants in `entities`. One that subscribes to `entity.*` with no `entities` list now also hears these: check `ctx.entityType` before reading fields, since settings are `{ id, values }`. A backend calls the hooks where a route saves, never in its storage layer, which also writes the plugin system's own records.
+- Fixture: `conformance/fixtures/fx-core-saves` with `conformance/core-saves.json`, run by each backend against its own API.
 
 ### A plugin can ask for a fresh sign-in check (0.1.0 draft)
 - Change: spec/05 (new section, A fresh sign-in check), spec/02 and `schema/plugin.schema.json` (`reauthentication`), spec/03 (registry `enableReauth`), spec/07 7.1a (`pluginHost.call` asks and sends again), spec/13 section 5 (`reauth` on `call` and `enable`, `lacks` on `load`), spec/14 and `schema/targets.json` (the `reauthentication` need). A plugin names the actions that need the person to prove again that it is them, with `x-hax-reauth` on an operation and the reserved action `enable` for turning it on; core checks the nonce and the engine refuses without it (https://github.com/haxtheweb/issues/issues/3505). The first plugin to use it is custom JS and CSS for a site (https://github.com/haxtheweb/issues/issues/2845).
