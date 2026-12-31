@@ -266,8 +266,8 @@ async function pageLinks(ctx) {
 
 /** Write events.json and every calendar. Called after each change and on a rebuild, so they never lag behind. */
 async function writeFiles(ctx) {
-  // an import writes them once, after everything it adds
-  if (importing.has(String(ctx.site.id))) return;
+  // an import writes them once, after everything it adds. The transaction says so too, for a hook run in another process
+  if (importing.has(String(ctx.site.id)) || ctx.transaction.origin === "eventsImport") return;
   const since = ctx.now() - KEEP_PAST_DAYS * DAY;
   const written = await views(ctx);
   const events = between(written, since, 0, ctx.now());

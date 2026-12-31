@@ -339,8 +339,8 @@ class EventsPlugin {
 
   /** Write events.json and every calendar. Called after each change and on a rebuild, so they never lag behind. */
   private function writeFiles($ctx) {
-    // an import writes them once, after everything it adds
-    if (isset(self::$importing[(string) $ctx->site['id']])) { return; }
+    // an import writes them once, after everything it adds. The transaction says so too, for a hook run in another process
+    if (isset(self::$importing[(string) $ctx->site['id']]) || ($ctx->transaction['origin'] ?? '') === 'eventsImport') { return; }
     $since = self::now($ctx) - self::KEEP_PAST_DAYS * self::DAY;
     $written = $this->views($ctx);
     $events = self::between($written, $since, 0, self::now($ctx));
