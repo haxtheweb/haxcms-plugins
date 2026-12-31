@@ -67,7 +67,7 @@ function checked(record) {
   const display = text(r.display) || "collection";
   if (!DISPLAYS.includes(display) && !(display.includes(".") && SOURCE.test(display))) return { message: `"${cut(display, 40)}" is not a way to show a view` };
   const from = isObject(r.sourcePlugin) ? r.sourcePlugin : {};
-  const view = { uuid: text(r.uuid), title, description: cut(text(r.description), 500), source, filters: kept, sort, limit, fields: [...new Set(fields)], display, search: r.search === true, ...(r.private === true ? { private: true } : {}), ...(r.download === true ? { download: true } : {}) };
+  const view = { uuid: text(r.uuid), title, description: cut(text(r.description), 500), source, filters: kept, sort, limit, fields: [...new Set(fields)], display, search: r.search === true, ...(r.private === true ? { private: true } : {}), ...(r.download === true ? { download: true } : {}), ...(r.feed === true && r.private !== true ? { feed: true } : {}) };
   if (text(from.id) !== "") view.sourcePlugin = { id: cut(text(from.id), 80), title: cut(text(from.title), 200) || cut(text(from.id), 80) };
   return { view };
 }
@@ -382,7 +382,7 @@ async function misshown(ctx, view, source, before) {
 async function save(ctx, base, body) {
   const sent = isObject(body) ? body : {};
   const next = { ...base };
-  for (const k of ["title", "description", "source", "filters", "sort", "limit", "fields", "display", "search", "private", "download"]) if (sent[k] !== undefined) next[k] = sent[k];
+  for (const k of ["title", "description", "source", "filters", "sort", "limit", "fields", "display", "search", "private", "download", "feed"]) if (sent[k] !== undefined) next[k] = sent[k];
   const { view, message } = checked(next);
   if (!view) return bad(422, message);
   const source = (await sourcesOf(ctx)).find((s) => s.id === view.source);
@@ -392,6 +392,8 @@ async function save(ctx, base, body) {
   delete view.sourcePlugin;
   if (source.plugin) view.sourcePlugin = source.plugin;
   if (source.private) view.private = true;
+  // Security (feeds): nothing private has a public address
+  if (view.private) delete view.feed;
   const said = answer(await ctx.entities.save(kindOf(view), view));
   // it changed sides: the copy where it was goes, and with it the file a static copy reads
   const other = kindOf({ private: !view.private });
@@ -402,37 +404,91 @@ async function save(ctx, base, body) {
 /** The uuids a page's or region's content embeds. */
 const embedded = (content) => (String(content || "").includes("<site-view") ? [...String(content).matchAll(/\sview=["']?([0-9a-fA-F]{8}-[0-9a-fA-F-]{27})/g)].map((m) => lower(m[1])) : []);
 
+// ---- feeds: a view's records at an address anyone can read, the same on a live site and in a static copy ----
+/** What a feed can be read as. RSS is read away from the site, so it needs the site's own address for its links. */
+const feedTypes = (ctx) => (ctx.site.hasUrl === false ? ["csv", "json"] : ["rss", "csv", "json"]);
+const feedFile = (uuid, type) => `views-${uuid}.${type === "rss" ? "xml" : type}`;
+// XML has no way to write control characters
+const xml = (v) => String(v ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
+/** A link as a whole address, when the site's own is known. */
+const whole = (ctx, link) => (!link || /^(https?:)?\/\//i.test(link) || ctx.site.hasUrl === false ? link : ctx.site.url + link.replace(/^\/+/, ""));
+/** Records as a spreadsheet, its columns named the way people see them. */
+const sheet = (fields, records) => row(fields.map((f) => f.title)) + records.map((r) => row(fields.map((f) => r[f.name]))).join("");
+/** A date for reading: the day, and the hour when there is one. */
+const said = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v) || v.slice(11, 19) === "00:00:00" ? v.slice(0, 10) : `${v.slice(0, 10)} ${v.slice(11, 16)} UTC`);
+function rss(ctx, view, { fields, records }) {
+  const of = (type) => fields.filter((f) => f.type === type).map((f) => f.name);
+  // the date it is sorted by says when something is from; else its first
+  const date = of("date").find((n) => n === view.sort.replace(/^-/, "")) || of("date")[0];
+  const link = of("link")[0];
+  const facts = fields.filter((f) => ["text", "number", "date"].includes(f.type) && !["title", "description", date].includes(f.name));
+  const items = records.map((r) => {
+    const at = date ? Date.parse(r[date]) : NaN;
+    // readers hold back or drop what is dated ahead, such as an event to come: its date is said in words
+    const past = Number.isFinite(at) && at <= ctx.now();
+    const ahead = date && !past ? fields.filter((f) => f.name === date) : [];
+    const about = [r.description, ...[...ahead, ...facts].map((f) => { const v = r[f.name]; return v === null || v === undefined || v === "" ? "" : `${f.title}: ${f.type === "date" ? said(v) : v}`; })].filter(Boolean).join(" \u00b7 ");
+    const to = link ? whole(ctx, r[link]) : "";
+    return `    <item>\n      <title>${xml(r.title)}</title>\n${to ? `      <link>${xml(to)}</link>\n` : ""}      <description>${xml(about)}</description>\n${of("tags").flatMap((n) => r[n]).map((t) => `      <category>${xml(t)}</category>\n`).join("")}      <guid isPermaLink="false">${xml(`${view.uuid}/${r.id}`)}</guid>\n${past ? `      <pubDate>${new Date(at).toUTCString()}</pubDate>\n` : ""}    </item>\n`;
+  }).join("");
+  return `<?xml version="1.0" encoding="utf-8"?>\n<rss xmlns:atom="http://www.w3.org/2005/Atom" version="2.0">\n  <channel>\n    <title>${xml(view.title)}</title>\n    <link>${xml(ctx.site.url)}</link>\n    <description>${xml(view.description || view.title)}</description>\n    <generator>HAXcms</generator>\n    <atom:link href="${xml(ctx.site.url + feedFile(view.uuid, "rss"))}" rel="self" type="application/rss+xml"/>\n${items}  </channel>\n</rss>\n`;
+}
+// what is left at the address of a feed that is no more: still RSS, so a reader sees no error, and says nothing of what it was
+const NO_RSS = `<?xml version="1.0" encoding="utf-8"?>\n<rss version="2.0">\n  <channel>\n    <title/>\n    <link/>\n    <description/>\n  </channel>\n</rss>\n`;
+/** Write a view's feed from what it shows, as many records as it lists on a page. */
+async function putFeed(ctx, view, results) {
+  const shown = { fields: results.fields, records: results.records.slice(0, results.view.limit) };
+  const links = shown.fields.filter((f) => ["link", "image"].includes(f.type)).map((f) => f.name);
+  await write(ctx, feedFile(view.uuid, "csv"), sheet(shown.fields, shown.records.map((r) => ({ ...r, ...Object.fromEntries(links.map((n) => [n, whole(ctx, r[n])])) }))));
+  await write(ctx, feedFile(view.uuid, "rss"), feedTypes(ctx).includes("rss") ? rss(ctx, view, shown) : NO_RSS);
+}
+
 // ---- files a static copy reads ----
 const fileOf = (uuid) => `views-${uuid}.json`;
 /**
- * Write the results of every view a page or region shows, and empty the file of one nothing shows any more. `gone` is a
+ * Write the results of every view a page or region shows or that is a feed, and empty the files of one that is neither
+ * any more. `gone` is a
  * plugin being turned off: it still answers while its hooks run, and its views and sources are already left out.
  */
 async function writeFiles(ctx, gone = "") {
   const kept = await ctx.storage.read("files");
   const before = Array.isArray(kept) ? kept.filter((u) => UUID.test(String(u))) : [];
   const now = [];
+  const fed = [];
   // a private site's pages are not for everyone, so neither is a list of them
   if (!(await isPrivate(ctx))) {
     const places = [...(await ctx.entities.list("page")), ...(await ctx.entities.list("region"))];
-    const used = [...new Set(places.flatMap((p) => embedded(p.content)))].sort();
+    const feeds = (await ctx.entities.list("view")).filter((v) => v.feed === true).map((v) => lower(text(v.uuid)));
+    const used = [...new Set([...places.flatMap((p) => embedded(p.content)), ...feeds])].sort();
     const sources = used.length ? await sourcesOf(ctx) : [];
     for (const uuid of used) {
       const view = await find(ctx, uuid);
       const source = view && sources.find((s) => s.id === view.source);
       if (!source || isHidden(view, source) || (gone !== "" && [view.shipped && view.shipped.plugin, source.plugin && source.plugin.id].includes(gone))) continue;
-      await put(ctx, uuid, await run(ctx, view, source, { live: false, most: view.search ? MAX_SEARCHABLE : 0, gone }));
+      const results = await run(ctx, view, source, { live: false, most: view.search ? MAX_SEARCHABLE : 0, gone });
+      // whoever reads the data somewhere else is told what its links are relative to
+      await put(ctx, uuid, view.feed && ctx.site.hasUrl !== false ? { ...results, site: ctx.site.url } : results);
       now.push(uuid);
+      if (!view.feed) continue;
+      await putFeed(ctx, view, results);
+      fed.push(uuid);
     }
   }
   for (const uuid of before) if (!now.includes(uuid)) await put(ctx, uuid, {});
   const next = [...new Set([...now, ...before])].sort();
   if (JSON.stringify(next) !== JSON.stringify(before)) await ctx.storage.write("files", next);
+  const were = await ctx.storage.read("feeds");
+  const old = Array.isArray(were) ? were.filter((u) => UUID.test(String(u))) : [];
+  for (const uuid of old) if (!fed.includes(uuid)) { await write(ctx, feedFile(uuid, "csv"), ""); await write(ctx, feedFile(uuid, "rss"), NO_RSS); }
+  const all = [...new Set([...fed, ...old])].sort();
+  if (JSON.stringify(all) !== JSON.stringify(old)) await ctx.storage.write("feeds", all);
   return now.length;
 }
 async function put(ctx, uuid, results) {
-  const content = `${JSON.stringify(results)}\n`;
-  if ((await ctx.files.readManaged(fileOf(uuid))) !== content) await ctx.files.writeManaged(fileOf(uuid), content);
+  await write(ctx, fileOf(uuid), `${JSON.stringify(results)}\n`);
+}
+async function write(ctx, file, content) {
+  if ((await ctx.files.readManaged(file)) !== content) await ctx.files.writeManaged(file, content);
 }
 /** One row of a spreadsheet. A cell that starts like a formula is kept from being one. */
 const row = (cells) => `${cells.map((c) => { let v = Array.isArray(c) ? c.join(", ") : c === null || c === undefined ? "" : String(c); if (/^[=+\-@\t\r]/.test(v) && !/^-?\d{1,15}(\.\d{1,6})?$/.test(v)) v = `'${v}`; return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; }).join(",")}\r\n`;
@@ -457,7 +513,7 @@ export default {
      * Every view the site can show, by title: its own and those active plugins ship (marked shipped), each saying whether its source is there, and the sources with their fields for the builder.
      *
      * @param {object} ctx
-     * @returns {Promise<object>}  { views, sources, displays, pluginDisplays }
+     * @returns {Promise<object>}  { views, sources, displays, pluginDisplays, feeds }
      */
     async viewsList(ctx) {
       const sources = await sourcesOf(ctx);
@@ -471,7 +527,7 @@ export default {
       const key = (v) => lower(v.title);
       views.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : a.uuid < b.uuid ? -1 : 1));
       // how an entity's records are read is the server's business
-      return { views, sources: sources.map(({ entity, ...s }) => s), displays: DISPLAYS, pluginDisplays: (await displaysOf(ctx)).map(({ id, title, needs, whole, plugin }) => ({ id, title, needs, whole, plugin })) };
+      return { views, sources: sources.map(({ entity, ...s }) => s), displays: DISPLAYS, pluginDisplays: (await displaysOf(ctx)).map(({ id, title, needs, whole, plugin }) => ({ id, title, needs, whole, plugin })), feeds: feedTypes(ctx) };
     },
     /**
      * Implements operation viewsGet.
@@ -582,7 +638,7 @@ export default {
       if (!view.download) return bad(409, "This view is not set to be downloaded");
       const { fields, records } = await run(ctx, view, source, { most: Infinity });
       const name = lower(view.title).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "view";
-      return { status: 200, headers: { "cache-control": "private, no-store" }, body: { name: `${name}.csv`, type: "text/csv", content: row(fields.map((f) => f.title)) + records.map((r) => row(fields.map((f) => r[f.name]))).join("") } };
+      return { status: 200, headers: { "cache-control": "private, no-store" }, body: { name: `${name}.csv`, type: "text/csv", content: sheet(fields, records) } };
     },
     /**
      * Implements operation viewsMissing.

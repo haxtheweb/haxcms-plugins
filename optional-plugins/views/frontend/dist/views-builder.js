@@ -24,7 +24,9 @@ const OP_WORDS = { is: "opIs", isNot: "opIsNot", contains: "opContains", after: 
 const DISPLAY_WORDS = { collection: "rendererCollection", table: "rendererTable", grid: "rendererGrid", carousel: "rendererCarousel", "image-gallery": "rendererImageGallery", "media-playlist": "rendererMediaPlaylist", list: "rendererList", content: "rendererContent", accordion: "rendererAccordion", tabs: "rendererTabs", timeline: "rendererTimeline", chart: "rendererChart", tree: "rendererTree" };
 // the fields most sources have; a field with another name keeps the words its source gave it
 const FIELD_WORDS = { title: "fieldTitle", description: "description", tags: "fieldTags", created: "fieldCreated", updated: "fieldUpdated", image: "fieldImage", count: "fieldCount", parent: "fieldParent", author: "fieldAuthor" };
-const EDITED = ["title", "description", "source", "filters", "sort", "limit", "fields", "display", "search", "private", "download"];
+// the server leaves out what is off; the form says false, which is no change
+const whole = (view) => ({ private: false, download: false, feed: false, ...structuredClone(view) });
+const EDITED = ["title", "description", "source", "filters", "sort", "limit", "fields", "display", "search", "private", "download", "feed"];
 
 /**
  * `views-builder`
@@ -46,6 +48,7 @@ export class ViewsBuilder extends I18NMixin(LitElement) {
       _sources: { state: true },
       _displays: { state: true },
       _pluginDisplays: { state: true },
+      _feedTypes: { state: true },
       _view: { state: true },
       _pages: { state: true },
       _results: { state: true },
@@ -63,6 +66,7 @@ export class ViewsBuilder extends I18NMixin(LitElement) {
     this._sources = [];
     this._displays = [];
     this._pluginDisplays = [];
+    this._feedTypes = [];
     this._view = null;
     this._pages = [];
     this._results = null;
@@ -110,6 +114,7 @@ export class ViewsBuilder extends I18NMixin(LitElement) {
       howMany: "How many",
       letSearch: "Let visitors search",
       exportCsv: "Export CSV",
+      feed: "Public feed",
       fields: "Fields each record shows",
       filter: "Filter",
       add: "Add",
@@ -392,11 +397,12 @@ export class ViewsBuilder extends I18NMixin(LitElement) {
   async _load() {
     this._loading = true;
     try {
-      const { views, sources, displays, pluginDisplays } = await this.pluginHost.call("viewsList");
+      const { views, sources, displays, pluginDisplays, feeds } = await this.pluginHost.call("viewsList");
       this._views = views;
       this._sources = sources;
       this._displays = displays;
       this._pluginDisplays = pluginDisplays;
+      this._feedTypes = feeds;
       const wanted = (this.pluginHost.query || {}).view;
       const view = wanted && !this._view ? views.find((v) => v.uuid === wanted) : null;
       if (view) this._open(view, false);
@@ -428,7 +434,7 @@ export class ViewsBuilder extends I18NMixin(LitElement) {
     this._error = "";
     this._confirm = "";
     this._moved = moved;
-    this._view = structuredClone(view);
+    this._view = whole(view);
     this._pages = [];
     this._saved = this._shape();
     this._results = null;
@@ -543,7 +549,7 @@ export class ViewsBuilder extends I18NMixin(LitElement) {
 
   /** Turned public, a view lets go of what only a private one may use. */
   _setPrivate(on) {
-    if (on) return this._set({ private: true });
+    if (on) return this._set({ private: true, feed: false });
     const kept = this._source() ? this._source().fields.filter((f) => f.private).map((f) => f.name) : [];
     const { filters, fields, sort } = this._view;
     const next = fields.filter((f) => !kept.includes(f));
@@ -564,7 +570,7 @@ export class ViewsBuilder extends I18NMixin(LitElement) {
       const id = this._view.uuid;
       const body = Object.fromEntries(EDITED.map((k) => [k, this._view[k]]));
       const { view } = id ? await this.pluginHost.call("viewsUpdate", { params: { id }, body }) : await this.pluginHost.call("viewsCreate", { body });
-      this._view = view;
+      this._view = whole(view);
       this._saved = this._shape();
       this.pluginHost.setUnsaved(false);
       this.pluginHost.setQuery({ view: view.uuid });
@@ -774,6 +780,7 @@ export class ViewsBuilder extends I18NMixin(LitElement) {
             ${this._field("checkbox", this.t.letSearch, view.search, (search) => this._set({ search: search === true }))}
             ${this._field("checkbox", this.t.exportCsv, view.download === true, (on) => this._set({ download: on === true }))}
             ${source && source.private ? html`<p class="muted">${this.t.onlyEditors}</p>` : this._field("checkbox", this.t.onlyEditors, view.private === true, (on) => this._setPrivate(on === true))}
+            ${this._renderFeed(view, source)}
             <div role="group" aria-label="${this.t.fields}">
               <p class="muted">${this.t.fields}</p>
               <div class="checks">
@@ -803,6 +810,16 @@ export class ViewsBuilder extends I18NMixin(LitElement) {
         </section>
       </div>
     `;
+  }
+
+  /** Whether anyone can read the view as a feed, and where once that is saved. A private one can't be. */
+  _renderFeed(view, source) {
+    if (view.private || (source && source.private)) return nothing;
+    const types = this._feedTypes.map((type) => type.toUpperCase()).join(", ");
+    const at = (type) => new URL(`views-${view.uuid}.${type === "rss" ? "xml" : type}`, globalThis.document.baseURI).href;
+    const saved = view.feed === true && view.uuid && JSON.parse(this._saved)[EDITED.indexOf("feed")] === true;
+    return html`${this._field("checkbox", `${this.t.feed} (${types})`, view.feed === true, (on) => this._set({ feed: on === true }))}
+      ${saved ? html`<div class="actions" role="group" aria-label="${this.t.feed}">${this._feedTypes.map((type) => html`<a class="hax-ui-btn" href="${at(type)}" target="_blank" rel="noopener"><simple-icon-lite icon="icons:link" aria-hidden="true"></simple-icon-lite>${type.toUpperCase()}</a>`)}</div>` : nothing}`;
   }
 
   /** Back to the list; with something unsaved, only once the person says so. */
