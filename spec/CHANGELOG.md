@@ -24,6 +24,11 @@ Entry format:
 - Upgrade recipe: nothing for a plugin that answers with a finished page. One that stands in for the real page for a while passes 503. A backend sends the status and `Retry-After` from what `render.before` answers.
 - Fixture: `optional-plugins/maintenance-mode/tests/cases/` (maintenance-mode-001).
 
+### Mail that can't go out is tried again (0.1.0 draft)
+- Change: spec/13 section 4b. A plugin's message waits and is tried again for up to three days when the mail server is away, the limit is reached or a mailbox answers not now. It used to be logged and lost (https://github.com/haxtheweb/issues/issues/3579).
+- Upgrade recipe: nothing. `ctx.mail.send` answers as before. A message whose text only makes sense at once names the time it is about.
+- Fixture: haxcms-nodejs `test/unit/mail-and-email-sign-in.test.cjs` and haxcms-php `MailAndEmailSignInTest.php`.
+
 ### A scheduled job has a name people read (0.1.0 draft)
 - Change: spec/02, 06 and 07. A job in `schedules` can have a `title`, translated like the plugin's other text (`plugin.schedules.0.title`). System Settings lists every job by it, and an administrator can run one there. Without a title it goes by its id (https://github.com/haxtheweb/issues/issues/3581).
 - Upgrade recipe: give each job a `title` of a few words that start with a verb, run `node tests/check-locales.mjs --write` and translate the new key.
