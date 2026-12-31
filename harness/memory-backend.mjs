@@ -1048,6 +1048,22 @@ export class MemoryBackend {
     }
     return out;
   }
+  /**
+   * The fields active plugins keep on a core record (`metadata.<type>.fields`) that say what a view can use of them
+   * (spec/04, What a view can use), in load order. Each is named after its plugin, so two never clash.
+   */
+  entityViewFields(type) {
+    const out = [];
+    for (const p of this.plugins) {
+      if (p.status !== "active") continue;
+      for (const [field, def] of Object.entries(((p.entityMeta || {})[type] || {}).fields || {})) {
+        if (!def.view) continue;
+        const name = `${p.id}-${field}`.replace(/-([A-Za-z0-9])/g, (_, c) => c.toUpperCase());
+        out.push({ name, title: def.view.title, type: def.view.type, plugin: { id: p.id, title: p.manifest.title || p.id }, field, private: def.view.private === true });
+      }
+    }
+    return out;
+  }
   shippedVeto(type, id) {
     const r = this.shippedRecords(type)[id];
     return r ? { status: 409, message: `${type} ${id} comes with ${r.shipped.title} and is read-only; make a copy to change it` } : null;
@@ -1633,7 +1649,7 @@ export class MemoryBackend {
       entities: {
         get: async (type, id) => {
           backend.requireCap(p, type, "read");
-          if (["site", "region", "page", "file"].includes(type)) backend.requireSite(`${type} records`);
+          if (["site", "region", "template", "page", "file"].includes(type)) backend.requireSite(`${type} records`);
           const key = type === "site" ? id || backend.site.id : id;
           const r = backend.recordOf(type, key);
           readRevs.set(`${type}:${key}`, backend.rev(type, key));
@@ -1641,15 +1657,17 @@ export class MemoryBackend {
         },
         // query `listed: true` on pages: what an anonymous visitor can open (published, not hidden from the menu, not a
         // fragment such as region content); feeds, sitemaps, search and llms.txt all use the same rule (spec/13)
-        list: async (type, query = {}) => { backend.requireCap(p, type, "read"); if (["site", "region", "page", "file"].includes(type)) backend.requireSite(`${type} records`); return backend.listRecords(type, query).map((r) => structuredClone(r)); },
-        delete: async (type, id) => { backend.requireCap(p, type, "write"); if (["site", "region", "page", "file"].includes(type)) backend.requireSite(`${type} records`); return backend.deleteEntity(type, id); },
+        list: async (type, query = {}) => { backend.requireCap(p, type, "read"); if (["site", "region", "template", "page", "file"].includes(type)) backend.requireSite(`${type} records`); return backend.listRecords(type, query).map((r) => structuredClone(r)); },
+        delete: async (type, id) => { backend.requireCap(p, type, "write"); if (["site", "region", "template", "page", "file"].includes(type)) backend.requireSite(`${type} records`); return backend.deleteEntity(type, id); },
         // the installed plugin that ships a record, whether or not it is on (spec/04, Shipped records)
         shippedBy: async (type, id) => backend.shippedBy(type, id),
         // what active plugins' entities declare a view can use (spec/04, What a view can use)
         views: async () => backend.entityViews(),
+        // the fields active plugins add to a core record that a view can use (spec/04, What a view can use)
+        viewFields: async (type) => backend.entityViewFields(type),
         save: async (type, record) => {
           backend.requireCap(p, type, "write");
-          if (["site", "region", "page", "file"].includes(type)) backend.requireSite(`${type} records`);
+          if (["site", "region", "template", "page", "file"].includes(type)) backend.requireSite(`${type} records`);
           const key = type === "site" ? record.id || backend.site.id : record.id || record.uuid;
           const seen = readRevs.get(`${type}:${key}`);
           // a copy read before someone else changed the record is refused rather than silently overwriting their change
@@ -1906,8 +1924,9 @@ export class MemoryBackend {
 
   // ---- core entities (spec/13 ctx.entities) ----
   requireCap(p, type, action) {
-    // regions are the site's own config (spec/13, region records), read and written with the site capabilities
-    const area = { site: "site", region: "site", page: "items", file: "files", config: "settings" }[type];
+    // regions and templates are the site's own config (spec/13, region records), under the site capabilities
+    if (type === "template" && action !== "read") throw new Error("template records are read only");
+    const area = { site: "site", region: "site", template: "site", page: "items", file: "files", config: "settings" }[type];
     if (!area) return;
     const caps = p.manifest.capabilities || [];
     const ok = caps.includes(`${area}:${action}`) || (action === "read" && caps.includes(`${area}:write`));
@@ -2007,7 +2026,7 @@ export class MemoryBackend {
   bump(type, id) { const k = `${type}:${id}`; this.revs.set(k, (this.revs.get(k) || 0) + 1); }
   rev(type, id) { return this.revs.get(`${type}:${id}`) || 0; }
   async saveEntity(type, record) {
-    if (["site", "region", "page", "file"].includes(type)) this.requireSite(`${type} records`);
+    if (["site", "region", "template", "page", "file"].includes(type)) this.requireSite(`${type} records`);
     if (type === "region") { const bad = regionRecordProblem(record); if (bad) throw new Error(`region record: ${bad}`); }
     const id = type === "site" ? record.id || this.site.id : record.id || record.uuid;
     const shipped = this.shippedVeto(type, id);
@@ -2329,6 +2348,7 @@ export class MemoryBackend {
           case "entities.delete": return ctx.entities.delete(a, b);
           case "entities.shippedBy": return ctx.entities.shippedBy(a, b);
           case "entities.views": return ctx.entities.views();
+          case "entities.viewFields": return ctx.entities.viewFields(a);
           case "storage.write": await ctx.storage.write(a, b); return true;
           // a PHP plugin reads its stores from the state it was handed; this only records the read on the trace
           case "storage.read": if (this.currentTx && this.currentTx.__trace && p.stores[a]) this.trace("read", this.storePlace(p, a)); return true;
