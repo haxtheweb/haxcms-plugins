@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### Plugins can send mail (0.1.0 draft)
+- Change: `ctx.mail` in spec/13 (section 4b), the `mail:send` capability and derived tag `sends-mail` (spec/08), `x-mail-recipients` on a settings field (spec/07), `run.mail` in `schema/test-case.schema.json` (https://github.com/haxtheweb/issues/issues/3579). Core sends through the install's one mail server; a plugin names the setting that holds the addresses and never an address. Forms (`optional-plugins/forms` 0.4.0) is the first to use it.
+- Upgrade recipe: nothing for a plugin. One that sends lists `mail:send`, marks a settings field with `x-mail-recipients: true`, calls `ctx.mail.send` and works when `available()` is false. On a backend from before this `ctx.mail` is not there, so check for it. A backend overrides `mailIsReady()`, `mailBase()` and `deliverMail(message)`, and its test adapter exports `supports = ["mail"]`.
+- Fixture: `conformance/fixtures/fx-mail`, `conformance/cases/platform.yaml` (plat-mail-1 to plat-mail-4).
+
 ### A form on a plugin's screen (0.1.0 draft)
 - Change: `form` in `schema/admin-screen.schema.json` and spec/07 (7.1a). A screen drawn by the workbench can now add or change one record: fields with their values and one button that sends them to an operation. What is typed is kept when the answer is refused, and is never in the address. Glossary (`optional-plugins/glossary` 0.2.0) is the first to use it: its terms could only be added over the API (https://github.com/haxtheweb/issues/issues/3596).
 - Upgrade recipe: nothing for a plugin. One that wants a form adds a `form` block whose `operation` takes the fields' values in its body; to change a record, a table's `rowAction` sets a query value and the form names it in `param`. The workbench must know the block, so it ships in the same HAX release.
