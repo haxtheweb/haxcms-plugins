@@ -65,7 +65,7 @@ function checked(record) {
   const fields = r.fields === undefined || r.fields === null ? [] : r.fields;
   if (!Array.isArray(fields) || fields.length > 50 || !fields.every((f) => typeof f === "string" && NAME.test(f))) return { message: "Fields are named by the source" };
   const display = text(r.display) || "collection";
-  if (!DISPLAYS.includes(display)) return { message: `"${cut(display, 40)}" is not a way to show a view` };
+  if (!DISPLAYS.includes(display) && !(display.includes(".") && SOURCE.test(display))) return { message: `"${cut(display, 40)}" is not a way to show a view` };
   const from = isObject(r.sourcePlugin) ? r.sourcePlugin : {};
   const view = { uuid: text(r.uuid), title, description: cut(text(r.description), 500), source, filters: kept, sort, limit, fields: [...new Set(fields)], display, search: r.search === true, ...(r.private === true ? { private: true } : {}), ...(r.download === true ? { download: true } : {}) };
   if (text(from.id) !== "") view.sourcePlugin = { id: cut(text(from.id), 80), title: cut(text(from.title), 200) || cut(text(from.id), 80) };
@@ -248,6 +248,35 @@ async function recordsOf(ctx, source, { searching, live }) {
   return isObject(said) && Array.isArray(said.records) ? said.records.filter((r) => isObject(r) && text(r.id) !== "") : [];
 }
 
+// ---- displays plugins offer ----
+/** Every display active plugins offer (views.display), but not those of a plugin being turned off. */
+async function displaysOf(ctx, gone = "") {
+  const out = [];
+  for (const p of await ctx.plugins.list()) {
+    if (p.id === gone || !(p.implements || []).includes("views.display")) continue;
+    const said = await ctx.contracts.call("views.display", "describe", {}, { plugin: p.id });
+    for (const d of isObject(said) && Array.isArray(said.displays) ? said.displays : []) {
+      const id = `${p.id}.${text(d && d.id)}`;
+      const needs = isObject(d) && Array.isArray(d.needs) ? d.needs : [];
+      if (!isObject(d) || !SOURCE.test(id) || !/^[a-z][a-z0-9]*(-[a-z0-9]+)+$/.test(text(d.element)) || !needs.every((t) => typeof t === "string" && OPS[t])) { ctx.log.warn(`${p.id} offers a display views can't use: it needs an id and an element`); continue; }
+      const attributes = Object.entries(isObject(d.attributes) ? d.attributes : {}).filter(([k, v]) => /^[a-z][a-z0-9-]*$/.test(k) && typeof v === "string").map(([name, value]) => ({ name, value }));
+      out.push({ id, title: text(d.title) || id, element: d.element, attributes, needs, whole: d.whole === true, plugin: { id: p.id, title: text(said.title) || p.id } });
+    }
+  }
+  return out;
+}
+/** The fields of a source a view may use: some are for private views only. */
+const usableIn = (view, source) => source.fields.filter((f) => !f.private || isHidden(view, source));
+/** A type of field a display can't do without and the source has none to show of, or "". */
+const lacks = (display, fields) => display.needs.find((t) => !fields.some((f) => f.type === t && f.show !== false)) || "";
+/** The records nearest today by a date, in the order they were. */
+function nearest(records, field, now, most) {
+  if (records.length <= most) return records;
+  const far = (r) => { const at = Date.parse(valuesOf(r[field])[0] || ""); return Number.isFinite(at) ? Math.abs(at - now) : Infinity; };
+  const kept = new Set(records.map((r, at) => ({ at, d: far(r) })).sort((a, b) => (a.d === b.d ? a.at - b.at : a.d - b.d)).slice(0, most).map((x) => x.at));
+  return records.filter((_, at) => kept.has(at));
+}
+
 // ---- filter, sort, cut ----
 const valuesOf = (v) => (Array.isArray(v) ? v : [v]).filter((x) => typeof x === "string" || typeof x === "number").map((x) => String(x)).filter((x) => x !== "");
 /** Whether a record passes one filter. A field the record does not have passes none but isNot. */
@@ -269,10 +298,10 @@ function passes(record, filter, type, now) {
 /** Whether only people who can edit the site may see what a view shows: it says so, or what it reads is private. */
 const isHidden = (view, source) => view.private === true || source.private === true;
 /** What a view shows: everything a page needs to draw it, and nothing a visitor may not see. */
-async function run(ctx, view, source, { q = "", live = true, most = 0 } = {}) {
+async function run(ctx, view, source, { q = "", live = true, most = 0, gone = "" } = {}) {
   const words = view.search ? cut(lower(q), 200).split(/\s+/).filter(Boolean) : [];
   // Security (private fields): in a public view they are as good as missing, so a filter on one matches nothing
-  const usable = source.fields.filter((f) => !f.private || isHidden(view, source));
+  const usable = usableIn(view, source);
   const types = Object.fromEntries(usable.map((f) => [f.name, f.type]));
   let records = await recordsOf(ctx, source, { searching: words.length > 0, live });
   const now = ctx.now();
@@ -288,8 +317,14 @@ async function run(ctx, view, source, { q = "", live = true, most = 0 } = {}) {
     // a record without the field goes last either way
     records = records.map((r) => ({ r, k: key(r) })).sort((a, b) => (a.k === null || b.k === null ? (a.k === null) - (b.k === null) : a.k < b.k ? -down : a.k > b.k ? down : 0)).map((x) => x.r);
   }
+  // a plugin's display that is not there, or that this source can't feed, is a list
+  const found = view.display.includes(".") ? (await displaysOf(ctx, gone)).find((d) => d.id === view.display) : null;
+  const own = found && !lacks(found, usable) ? found : null;
+  const chosen = (f) => f.show !== false && (!view.fields.length || view.fields.includes(f.name));
+  // what it can't do without goes with it, chosen or not
+  const needed = own ? own.needs.filter((t) => !usable.some((f) => f.type === t && chosen(f))).map((t) => usable.find((f) => f.type === t && f.show !== false).name) : [];
   // Security (fields): only what the source says it shows is sent, whatever else its records carry
-  const shown = usable.filter((f) => (view.display === "tree" && ["parent", "order"].includes(f.name)) || (f.show !== false && (f.name === "title" || f.type === "link" || !view.fields.length || view.fields.includes(f.name))));
+  const shown = usable.filter((f) => needed.includes(f.name) || (view.display === "tree" && ["parent", "order"].includes(f.name)) || (f.show !== false && (f.name === "title" || f.type === "link" || !view.fields.length || view.fields.includes(f.name))));
   const send = (r) => {
     const out = { id: text(r.id) };
     for (const f of shown) {
@@ -302,11 +337,15 @@ async function run(ctx, view, source, { q = "", live = true, most = 0 } = {}) {
     }
     return out;
   };
+  const total = records.length;
+  const whole = !!own && own.whole;
+  const limit = whole ? MAX_SEARCHABLE : view.limit;
+  if (whole && !most) records = nearest(records, (shown.find((f) => f.type === "date") || {}).name, now, limit);
   return {
-    view: { uuid: view.uuid, title: view.title, description: view.description, display: view.display, search: view.search, limit: view.limit, ...(isHidden(view, source) ? { private: true } : {}) },
+    view: { uuid: view.uuid, title: view.title, description: view.description, display: own || !view.display.includes(".") ? view.display : "list", ...(own ? { element: { tag: own.element, attributes: own.attributes } } : {}), search: view.search, limit, ...(isHidden(view, source) ? { private: true } : {}) },
     fields: shown.map(({ name, title, type }) => ({ name, title, type })),
-    total: records.length,
-    records: records.slice(0, most || view.limit).map(send),
+    total,
+    records: records.slice(0, most || limit).map(send),
   };
 }
 
@@ -331,6 +370,14 @@ async function find(ctx, id) {
 }
 const isPrivate = async (ctx) => { const site = (await ctx.entities.get("site")) || {}; const v = site.metadata && site.metadata.site && site.metadata.site.settings && site.metadata.site.settings.private; return v === true || v === "true"; };
 const answer = (r) => (r.veto ? bad(r.veto.status || 409, r.veto.message) : r.conflict ? bad(409, "Someone else changed this view; open it again") : { view: checked(r.record).view });
+/** Why a view can't be shown the way it says, or "". One whose display went away keeps it, and can still be changed. */
+async function misshown(ctx, view, source, before) {
+  if (!view.display.includes(".")) return "";
+  const display = (await displaysOf(ctx)).find((d) => d.id === view.display);
+  if (!display) return view.display === before ? "" : "That display is not available; turn on the plugin that offers it";
+  const type = lacks(display, usableIn(view, source));
+  return type ? `${display.title} needs a field of type ${type}, and ${source.title} has none` : "";
+}
 /** Save what a request sent on top of what is there, once its source can answer it. */
 async function save(ctx, base, body) {
   const sent = isObject(body) ? body : {};
@@ -340,7 +387,7 @@ async function save(ctx, base, body) {
   if (!view) return bad(422, message);
   const source = (await sourcesOf(ctx)).find((s) => s.id === view.source);
   if (!source) return bad(422, "That source is not available; turn on the plugin that offers it");
-  const wrong = misfit(view, source);
+  const wrong = misfit(view, source) || (await misshown(ctx, view, source, base.display));
   if (wrong) return bad(422, wrong);
   delete view.sourcePlugin;
   if (source.plugin) view.sourcePlugin = source.plugin;
@@ -374,7 +421,7 @@ async function writeFiles(ctx, gone = "") {
       const view = await find(ctx, uuid);
       const source = view && sources.find((s) => s.id === view.source);
       if (!source || isHidden(view, source) || (gone !== "" && [view.shipped && view.shipped.plugin, source.plugin && source.plugin.id].includes(gone))) continue;
-      await put(ctx, uuid, await run(ctx, view, source, { live: false, most: view.search ? MAX_SEARCHABLE : 0 }));
+      await put(ctx, uuid, await run(ctx, view, source, { live: false, most: view.search ? MAX_SEARCHABLE : 0, gone }));
       now.push(uuid);
     }
   }
@@ -410,7 +457,7 @@ export default {
      * Every view the site can show, by title: its own and those active plugins ship (marked shipped), each saying whether its source is there, and the sources with their fields for the builder.
      *
      * @param {object} ctx
-     * @returns {Promise<object>}  { views, sources, displays }
+     * @returns {Promise<object>}  { views, sources, displays, pluginDisplays }
      */
     async viewsList(ctx) {
       const sources = await sourcesOf(ctx);
@@ -424,7 +471,7 @@ export default {
       const key = (v) => lower(v.title);
       views.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : a.uuid < b.uuid ? -1 : 1));
       // how an entity's records are read is the server's business
-      return { views, sources: sources.map(({ entity, ...s }) => s), displays: DISPLAYS };
+      return { views, sources: sources.map(({ entity, ...s }) => s), displays: DISPLAYS, pluginDisplays: (await displaysOf(ctx)).map(({ id, title, needs, whole, plugin }) => ({ id, title, needs, whole, plugin })) };
     },
     /**
      * Implements operation viewsGet.
@@ -571,7 +618,7 @@ export default {
       if (!view) return bad(422, message);
       const source = (await sourcesOf(ctx)).find((s) => s.id === view.source);
       if (!source) return bad(422, "That source is not available; turn on the plugin that offers it");
-      const wrong = misfit(view, source);
+      const wrong = misfit(view, source) || (await misshown(ctx, view, source, view.display));
       return wrong ? bad(422, wrong) : run(ctx, view, source);
     },
   },

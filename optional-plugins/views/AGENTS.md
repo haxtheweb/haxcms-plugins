@@ -19,6 +19,8 @@ Views as entities in a public site store, sources behind one contract, results f
 - A field marked `private` is as good as missing in a public view: `misfit()` refuses it when saving and `run()` drops it when reading, filters included, so the number of results says nothing about it either.
 - **Files** names only files and pages a visitor can already open. `fileRecords()` never sends `fullUrl` or anything else the file index holds.
 - "Unused" must be true: a new place a file can be used from (a setting, a stored record) belongs in `fileRecords()`.
+- A plugin's display is never required: `run()` answers `list` when it is off or the source can't feed it, and the saved view keeps its choice for when it is back.
+- A display marked `whole` gets up to 500 records, those nearest today, whatever the view's own number. A calendar of the first 25 would be wrong without saying so.
 - Private results are never written to a file. `writeFiles()` empties the file of a view that became private.
 - Only fields the source declares are sent (`run()`), whatever else a record carries.
 - `viewsResults` names no plugin when it has nothing: a visitor learns nothing from a 404. `viewsMissing` is where someone signed in is told.
@@ -37,6 +39,8 @@ Views as entities in a public site store, sources behind one contract, results f
 - A static copy shows nothing: the page did not embed the view when the site's files were last written. Save the page or rebuild, then publish.
 
 ## Upgrade notes
+0.5.0 adds displays from plugins (contract `views.display`). It needs a `site-view` that draws them; an older one shows such a view empty. Nothing to do for a saved view.
+
 0.4.0 adds the sources Files, All files and All pages, entities as sources, and fields for private views only. It needs `ctx.entities.views()`, and file records from the backend. Nothing to do: a view saved before answers the same.
 
 0.3.0 adds `download` to a view, and `viewsDownload`. A view saved before has it off.
