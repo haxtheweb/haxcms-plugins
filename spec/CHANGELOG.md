@@ -34,6 +34,11 @@ Entry format:
 - Upgrade recipe: nothing for a plugin that answers with a finished page. One that stands in for the real page for a while passes 503. A backend sends the status and `Retry-After` from what `render.before` answers.
 - Fixture: `optional-plugins/maintenance-mode/tests/cases/` (maintenance-mode-001).
 
+### A page cache keeps a page for ten minutes at most (0.1.0 draft)
+- Change: spec/06 (Render pipeline). Says how long a cached page can live, which both backends already kept to. `publish-scheduler` relies on it: pages stay cached while something is scheduled, except in the last ten minutes (https://github.com/haxtheweb/issues/issues/3581).
+- Upgrade recipe: a plugin that sets `cacheable: false` because its output changes at a known time sets it only within ten minutes of that time.
+- Fixture: `optional-plugins/publish-scheduler/tests/cases/` (publish-scheduler-006).
+
 ### Mail that can't go out is tried again (0.1.0 draft)
 - Change: spec/13 section 4b. A plugin's message waits and is tried again for up to three days when the mail server is away, the limit is reached or a mailbox answers not now. It used to be logged and lost (https://github.com/haxtheweb/issues/issues/3579).
 - Upgrade recipe: nothing. `ctx.mail.send` answers as before. A message whose text only makes sense at once names the time it is about.
