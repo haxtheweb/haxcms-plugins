@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### Feeds of views, and `?.` in plugin code (0.1.0 draft)
+- Change: `optional-plugins/views` 0.6.0. Any public view can be a feed, read as RSS, CSV and JSON from managed files (https://github.com/haxtheweb/issues/issues/3595). `hax-plugin-check` no longer refuses optional chaining: HAX's browser and Node.js versions all have it.
+- Upgrade recipe: nothing. A plugin can ship a view with `feed: true`.
+- Fixture: `optional-plugins/views/tests/cases/views.yaml` (views-016, views-017).
+
 ### Displays for views (0.1.0 draft)
 - Change: `optional-plugins/views` 0.5.0 defines `views.display`: a plugin offers a way to show a view, drawn by one of its own elements, and says which types of field it needs. Core's `site-view` loads the element and gives it the results; with the plugin off, or an element that can't load, the view is a list. A static copy carries the element that draws a view shown on a published page, as it does a block's. `optional-plugins/events` 0.6.0 offers a month and an agenda, answers its own events as a source with each time of a repeating one, and imports in one bulk transaction (https://github.com/haxtheweb/issues/issues/3595). It replaces the note below that there is no `views.display`.
 - Upgrade recipe: a plugin with an element worth offering implements `views.display` `describe`, and lets the element draw from a `results` property.

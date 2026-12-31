@@ -19,6 +19,7 @@ entities:
       display: { type: string, note: "one of site-view's displays, or <plugin id>.<display> for one another plugin offers (views.display)" }
       search: { type: boolean, note: "visitors get a search box" }
       download: { type: boolean, note: "people who can edit the site can download everything it matches as CSV" }
+      feed: { type: boolean, note: "anyone can read its records as RSS, CSV and JSON at an address of its own; never on a private view" }
       private: { type: boolean, note: "true on a view a plugin ships for people who can edit the site; the site's own private views are privateView" }
   privateView:
     description: A view only people who can edit the site see results from; the same fields as view

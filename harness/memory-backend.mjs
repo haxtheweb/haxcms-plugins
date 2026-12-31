@@ -2303,7 +2303,6 @@ export class MemoryBackend {
     for (const [path, b64] of Object.entries(out.sitePuts || {})) this.putSiteFile(p, path, b64);
     for (const path of out.siteRemoves || []) this.removeSiteFile(p, path);
     for (const values of out.configSaves || []) await this.saveConfig(p.id, values);
-    for (const [path, content] of Object.entries(out.managedWrites || {})) this.writeManaged(p, path, content);
 
     for (const call of out.execCalls || []) this.execCalls.push({ plugin: p.id, ...call });
     for (const call of out.fetchCalls || []) this.fetchCalls.push({ plugin: p.id, ...call });
@@ -2329,6 +2328,7 @@ export class MemoryBackend {
           case "entities.save": return ctx.entities.save(a, b);
           case "entities.delete": return ctx.entities.delete(a, b);
           case "entities.shippedBy": return ctx.entities.shippedBy(a, b);
+          case "files.writeManaged": return ctx.files.writeManaged(a, b);
           case "entities.views": return ctx.entities.views();
           case "storage.write": await ctx.storage.write(a, b); return true;
           // a PHP plugin reads its stores from the state it was handed; this only records the read on the trace
