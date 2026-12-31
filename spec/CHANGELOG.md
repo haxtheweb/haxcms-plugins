@@ -19,6 +19,11 @@ Entry format:
 - Upgrade recipe: nothing for a plugin that answers with a finished page. One that stands in for the real page for a while passes 503. A backend sends the status and `Retry-After` from what `render.before` answers.
 - Fixture: `optional-plugins/maintenance-mode/tests/cases/` (maintenance-mode-001).
 
+### A scheduled job has a name people read (0.1.0 draft)
+- Change: spec/02, 06 and 07. A job in `schedules` can have a `title`, translated like the plugin's other text (`plugin.schedules.0.title`). System Settings lists every job by it, and an administrator can run one there. Without a title it goes by its id (https://github.com/haxtheweb/issues/issues/3581).
+- Upgrade recipe: give each job a `title` of a few words that start with a verb, run `node tests/check-locales.mjs --write` and translate the new key.
+- Fixture: haxcms-nodejs `test/unit/scheduler.test.cjs` and haxcms-php `SchedulerTest.php` (SCH-16).
+
 ### Core runs scheduled jobs (0.1.0 draft)
 - Change: spec/06 (Scheduled jobs). Core runs the jobs in `schedules` when they are due, with no command to install and no plugin to turn on; `hax plugin schedule run` and the `scheduler-timer` candidate are gone. The section now says which time zone, what happens to missed and failed runs, and the time limit. `scope` defaults to `site`, which is what both engines already did; the schema said `system` (https://github.com/haxtheweb/issues/issues/3581).
 - Upgrade recipe: nothing for a plugin with a working job, except that it now really runs. Check that the handler is safe to run twice, that `cron` is five plain fields, and add `scope: system` if the job is for the whole HAXcms.
