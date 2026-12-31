@@ -2328,7 +2328,6 @@ export class MemoryBackend {
           case "entities.save": return ctx.entities.save(a, b);
           case "entities.delete": return ctx.entities.delete(a, b);
           case "entities.shippedBy": return ctx.entities.shippedBy(a, b);
-          case "files.writeManaged": return ctx.files.writeManaged(a, b);
           case "entities.views": return ctx.entities.views();
           case "storage.write": await ctx.storage.write(a, b); return true;
           // a PHP plugin reads its stores from the state it was handed; this only records the read on the trace
@@ -2357,6 +2356,7 @@ export class MemoryBackend {
           case "sites.get": return ctx.sites.get(a);
           case "sites.content": return ctx.sites.content(a, b);
           case "contracts.call": return ctx.contracts.call(a, b, c, msg.args[3] || {});
+          case "files.writeManaged": return this.writeManaged(p, a, b);
           // an upload handle from input.files, resolved to the file core saved (PHP reads it with ZipArchive in place)
           case "upload.path": { const path = this.uploads.get(String(a || "")); if (!path) throw new Error("the uploaded file is no longer available"); return path; }
           // ctx->archive->extract: the engine writes the site files, as it does for a Node plugin

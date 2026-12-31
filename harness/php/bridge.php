@@ -141,12 +141,12 @@ class HarnessPlugins {
   public function list() { return $this->list; }
   public function skills($audience) { return $this->skills[$audience] ?? []; }
 }
-// Managed files are written by the harness when the plugin writes them, as a real backend does, so a refusal reaches the
-// plugin and a trace has them in their place.
+// Files a plugin writes: the harness checks the path and capability, as for a Node plugin.
 class HarnessFiles {
   private $existing;
   public function __construct($existing) { $this->existing = $existing; }
-  public function writeManaged($path, $content) { $r = harness_rpc('files.writeManaged', [$path, (string) $content]); $this->existing[$path] = (string) $content; return $r; }
+  // written during the call, as for a Node plugin, so a trace has it in its place
+  public function writeManaged($path, $content) { $done = harness_rpc('files.writeManaged', [$path, (string) $content]); $this->existing[$path] = (string) $content; return $done; }
   public function readManaged($path) { return $this->existing[$path] ?? null; }
   public $puts = []; public $removes = [];
   // site files (base64 strings); the harness checks the path and capability when it applies them
