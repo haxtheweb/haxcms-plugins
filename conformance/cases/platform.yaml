@@ -569,11 +569,11 @@
   spec: spec/13-backend-platform-contract.md
   given: "fx-mail on a site whose language setting names no file, with a path in it"
   when: "it asks for a text and sends it"
-  then: "English, and the message says so"
+  then: "English, and the message names no other language"
   run:
     plugins: [fx-mail]
     mail: true
     load: { settings: { fx-mail: { notify: ada@example.com } }, records: { site: { title: Club, metadata: { plugins: {}, site: { settings: { lang: "../fr" } } } } } }
     steps:
       - call: { operation: fxMailText, body: { name: hello, values: { name: Ada } } }
-        expect: { status: 200, body: { text: "Hello Ada, from {place}" }, mail: { count: 1, contains: ['"language":"en"'] } }
+        expect: { status: 200, body: { text: "Hello Ada, from {place}" }, mail: { count: 1, contains: ['Hello Ada'], notContains: ['"language"'] } }

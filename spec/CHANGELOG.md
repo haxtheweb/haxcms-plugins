@@ -20,7 +20,7 @@ Entry format:
 - Fixture: each backend's own page view test (haxcms-nodejs `plugin-render-live.test.cjs`, haxcms-php `PluginRenderTest.php`).
 
 ### A plugin's mail in the site's language (0.1.0 draft)
-- Change: spec/13 (section 4b) adds `ctx.mail.text(name, values)`. A plugin's English for the mail it sends is `mailText` in `plugin.yaml`, and `mail.<name>` keys in `registries/locales/` translate it. Messages carry their `language`, and core marks the HTML part with it. Forms 0.5.0 uses it (https://github.com/haxtheweb/issues/issues/3579).
+- Change: spec/13 (section 4b) adds `ctx.mail.text(name, values)`. A plugin's English for the mail it sends is `mailText` in `plugin.yaml`, and `mail.<name>` keys in `registries/locales/` translate it. A message that is not in English carries its `language`, and core marks the HTML part with it. Forms 0.5.0 uses it (https://github.com/haxtheweb/issues/issues/3579).
 - Upgrade recipe: move the text a plugin passes to `ctx.mail.send` into `mailText`, ask for it with `ctx.mail.text`, run `node scripts/plugin-text.mjs <folder> --write` and translate the new keys. A plugin that keeps its own text works as before, marked as English.
 
 ### A HAXiam instance sets plugins up for everyone (0.1.0 draft)

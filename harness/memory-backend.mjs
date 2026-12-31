@@ -1319,7 +1319,7 @@ export class MemoryBackend {
   mailIsReady() { return this.mailReady === true; }
   /** This site's address on the install that sends (never the request's), with a trailing slash. A host answers. */
   mailBase() { return `https://haxcms.example.invalid/${this.site ? `sites/${this.site.name}/` : ""}`; }
-  /** One message handed over: { plugin, to, subject, text, replyTo, language }. It is sent after the response, never during it. */
+  /** One message handed over: { plugin, to, subject, text, replyTo, language? }; no language is English. It is sent after the response, never during it. */
   deliverMail(message) { this.mailSent.push(message); }
   mailAvailableTo(p) { return (p.manifest.capabilities || []).includes("mail:send") && this.mailIsReady(); }
   mailLinkFor(p, path) {
@@ -1366,7 +1366,7 @@ export class MemoryBackend {
     // a line break in a subject or address could add a header, so it is refused, never cleaned
     if (!/[^ ]/.test(subject) || /[\u0000-\u001f\u007f\u2028\u2029]/.test(subject) || Buffer.byteLength(subject) > MAIL_MAX.subject || !/[^ \t\n]/.test(text) || /[\u0000-\u0008\u000b-\u001f\u007f]/.test(text) || Buffer.byteLength(text) > MAIL_MAX.text || (replyTo !== "" && !isMailAddress(replyTo))) return { queued: 0, reason: "refused" };
     const { language } = this.mailWords(p);
-    const mail = list.map((to) => ({ plugin: p.id, to, subject, text, replyTo, language }));
+    const mail = list.map((to) => ({ plugin: p.id, to, subject, text, replyTo, ...(language === "en" ? {} : { language }) }));
     // what an atomic operation says is only true once it is kept
     if (this.currentTx && this.currentTx.atomic) this.currentTx.__mail.push(...mail); else for (const one of mail) this.deliverMail(one);
     return { queued: mail.length };
