@@ -45,6 +45,7 @@ export class ViewsBuilder extends I18NMixin(LitElement) {
       _views: { state: true },
       _sources: { state: true },
       _displays: { state: true },
+      _pluginDisplays: { state: true },
       _view: { state: true },
       _pages: { state: true },
       _results: { state: true },
@@ -61,6 +62,7 @@ export class ViewsBuilder extends I18NMixin(LitElement) {
     this._views = [];
     this._sources = [];
     this._displays = [];
+    this._pluginDisplays = [];
     this._view = null;
     this._pages = [];
     this._results = null;
@@ -390,10 +392,11 @@ export class ViewsBuilder extends I18NMixin(LitElement) {
   async _load() {
     this._loading = true;
     try {
-      const { views, sources, displays } = await this.pluginHost.call("viewsList");
+      const { views, sources, displays, pluginDisplays } = await this.pluginHost.call("viewsList");
       this._views = views;
       this._sources = sources;
       this._displays = displays;
+      this._pluginDisplays = pluginDisplays;
       const wanted = (this.pluginHost.query || {}).view;
       const view = wanted && !this._view ? views.find((v) => v.uuid === wanted) : null;
       if (view) this._open(view, false);
@@ -491,7 +494,32 @@ export class ViewsBuilder extends I18NMixin(LitElement) {
   }
 
   _changeSource(source) {
-    if (source && source !== this._view.source) this._set({ source, filters: [], sort: "", fields: [] });
+    if (!source || source === this._view.source) return;
+    const next = this._source(source);
+    const own = this._pluginDisplay(this._view.display);
+    // a plugin's display stays only where it has the fields it needs
+    this._set({ source, filters: [], sort: "", fields: [], ...(own && next && !this._feeds(own, next.fields) ? { display: "list" } : {}) });
+  }
+
+  _pluginDisplay(id) {
+    return this._pluginDisplays.find((d) => d.id === id) || null;
+  }
+
+  /** Whether these fields have every type a plugin's display needs. */
+  _feeds(display, fields) {
+    return display.needs.every((type) => fields.some((f) => f.type === type && f.show !== false));
+  }
+
+  _displayName(id) {
+    const own = this._pluginDisplay(id);
+    return own ? own.title : this._word(DISPLAY_WORDS, id);
+  }
+
+  /** Core's displays, then plugins' that this source can feed; one that is gone stays chosen until another is. */
+  _displayOptions() {
+    const ids = [...this._displays, ...this._pluginDisplays.filter((d) => this._feeds(d, this._fields())).map((d) => d.id)];
+    if (!ids.includes(this._view.display)) ids.push(this._view.display);
+    return ids.map((id) => ({ value: id, text: this._displayName(id) }));
   }
 
   _toggleField(name, on) {
@@ -651,7 +679,7 @@ export class ViewsBuilder extends I18NMixin(LitElement) {
     return html`<li>
       <div class="what">
         <strong>${view.title}</strong>
-        <span class="muted">${source ? `${source.title} · ` : ""}${this._word(DISPLAY_WORDS, view.display)}${view.available ? "" : html` · ${this.t.sourceOff}`}</span>
+        <span class="muted">${source ? `${source.title} · ` : ""}${this._displayName(view.display)}${view.available ? "" : html` · ${this.t.sourceOff}`}</span>
       </div>
       ${view.private ? html`<span class="hax-ui-pill" data-tone="muted"><simple-icon-lite icon="icons:lock" aria-hidden="true"></simple-icon-lite>${this.t.private}</span>` : nothing}
       ${view.shipped ? html`<span class="hax-ui-pill" data-tone="muted">${this.t.plugin}: ${view.shipped.title}</span>` : nothing}
@@ -741,8 +769,8 @@ export class ViewsBuilder extends I18NMixin(LitElement) {
           ${this._field("select", this.t.source, view.source, (v) => this._changeSource(v), { options: this._sources.map((s) => ({ value: s.id, text: s.title })) })}
           <div class="group" role="group" aria-labelledby="show">
             <h5 id="show">${this.t.show}</h5>
-            ${this._field("select", this.t.displayAs, view.display, (display) => display && this._set({ display }), { options: this._displays.map((d) => ({ value: d, text: this._word(DISPLAY_WORDS, d) })) })}
-            ${this._field("number", this.t.howMany, view.limit, (limit) => limit && this._set({ limit: Number(limit) }), { min: 1, max: 200 })}
+            ${this._field("select", this.t.displayAs, view.display, (display) => display && this._set({ display }), { options: this._displayOptions() })}
+            ${(this._pluginDisplay(view.display) || {}).whole ? nothing : this._field("number", this.t.howMany, view.limit, (limit) => limit && this._set({ limit: Number(limit) }), { min: 1, max: 200 })}
             ${this._field("checkbox", this.t.letSearch, view.search, (search) => this._set({ search: search === true }))}
             ${this._field("checkbox", this.t.exportCsv, view.download === true, (on) => this._set({ download: on === true }))}
             ${source && source.private ? html`<p class="muted">${this.t.onlyEditors}</p>` : this._field("checkbox", this.t.onlyEditors, view.private === true, (on) => this._setPrivate(on === true))}

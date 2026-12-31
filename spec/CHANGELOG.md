@@ -14,6 +14,11 @@ Entry format:
 ## 0.1.0 (draft)
 - Initial draft. No upgrade recipes needed yet.
 
+### Displays for views (0.1.0 draft)
+- Change: `optional-plugins/views` 0.5.0 defines `views.display`: a plugin offers a way to show a view, drawn by one of its own elements, and says which types of field it needs. Core's `site-view` loads the element and gives it the results; with the plugin off, or an element that can't load, the view is a list. A static copy carries the element that draws a view shown on a published page, as it does a block's. `optional-plugins/events` 0.6.0 offers a month and an agenda, answers its own events as a source with each time of a repeating one, and imports in one bulk transaction (https://github.com/haxtheweb/issues/issues/3595). It replaces the note below that there is no `views.display`.
+- Upgrade recipe: a plugin with an element worth offering implements `views.display` `describe`, and lets the element draw from a `results` property.
+- Fixture: `optional-plugins/views/tests/cases/views.yaml` (views-014, views-015).
+
 ### Views of files and of any entity (0.1.0 draft)
 - Change: spec/04 (What a view can use) and spec/13. An entity in `config/entities.yaml` may declare `views`: a title and the fields a view can use. The new `ctx.entities.views()` answers what active plugins declare and whether each entity is private, which the engine decides from where its records are kept. spec/13 now says what a `file` record is; neither backend supplied any. `optional-plugins/views` 0.4.0 reads both: sources Files, All files and All pages, and every declared entity. `events` and `glossary` declare theirs (https://github.com/haxtheweb/issues/issues/3595).
 - Upgrade recipe: a plugin with records worth listing adds `views` to the entity; one that implements `views.source` only to list an entity can drop that code. A backend adds `entities.views()` and answers `entities.get` and `entities.list` for `file` from its file index.
