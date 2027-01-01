@@ -1,7 +1,7 @@
 ---
 name: hax-plugin-port
 description: "Turn existing functionality into a HAXcms plugin: extract a feature from HAXcms core into a core plugin, or port the behavior and records of a WordPress plugin, Drupal module, Joomla extension or Grav plugin to HAX. Use when asked to extract, port, migrate or rebuild something as a HAX plugin, or to map WordPress actions/filters, Drupal hooks, or Joomla or Grav events to HAX hooks."
-version: 0.4.0
+version: 0.5.0
 license: Apache-2.0
 metadata:
   author: haxtheweb
@@ -26,7 +26,7 @@ Port the behavior, never the code. Most of them are GPL and HAX is Apache-2.0, s
 
 A script does most of this, so start with it and spend your reading on what it leaves. It is `hax port` in the HAX CLI (https://github.com/haxtheweb/create); it calls no model and runs nothing of the plugin. It finds out by itself which platform a folder is from, and reads a whole Joomla site as the extensions added to it.
 
-1. **Is it needed?** `hax port lookup <name>` answers for well known plugins, also from a list (`wp plugin list --format=json > plugins.json`, then `hax port lookup plugins.json`; for the others, one name on each line). When the answer is that HAX or a HAX plugin does it already, or that nothing is needed, stop and say so.
+1. **Is it needed?** `hax port lookup <name>` answers for well known plugins, also from a list (`wp plugin list --format=json > plugins.json`, then `hax port lookup plugins.json`; for the others, one name on each line). When the answer is that HAX or a HAX plugin does it already, or that nothing is needed, stop and say so. What the old plugin kept can still come along: `hax port records <dump> --to events` takes events from The Events Calendar and JEvents, and `--to forms` takes forms and what people sent from Contact Form 7, WPForms and Drupal's Webform. Each writes a file for the import on that plugin's own screen.
 2. **Scan it.** `hax port scan <folder> --format json`. `declares` lists what the plugin adds, each with the part of a HAX plugin it becomes (`to`). `content` lists the records it keeps, with their fields.
 3. **Start the plugin.** `hax port scaffold <folder>` writes it for both backends. The records come out working and tested. `--content a,b` keeps it to the kinds that are needed: leave out what the old plugin kept only for itself. With a dump of the old database, add `--records <dump>`: it finds the fields that only the records show, such as the ones a site owner added.
 4. **Work through `PORTING.md`** in the new plugin, with `hax-plugin-dev`. Check first who may read each kind of record. Remove the hooks and settings that turn out not to be needed rather than leaving them empty. A part that a HAX element, a plugin or core already does is used, not made again.
