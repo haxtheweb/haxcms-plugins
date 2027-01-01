@@ -1,7 +1,7 @@
 ---
 name: hax-plugin-port
 description: "Turn existing functionality into a HAXcms plugin: extract a feature from HAXcms core into a core plugin, or port the behavior and records of a WordPress plugin, Drupal module, Joomla extension or Grav plugin to HAX. Use when asked to extract, port, migrate or rebuild something as a HAX plugin, to map WordPress actions/filters, Drupal hooks, or Joomla or Grav events to HAX hooks, or to start a HAX theme from one of their themes."
-version: 0.6.0
+version: 0.7.0
 license: Apache-2.0
 metadata:
   author: haxtheweb
@@ -44,7 +44,7 @@ A theme is the old site's too, and the same script reads it. Start here when the
 2. **Answer what it leaves.** "For you to decide" is mostly a place whose name says nothing (`position7`): look at where it is on the live site. HAX has seven regions and one menu, so several old places become records in one region, and a second menu is a list of links in one.
 3. **Look for a theme HAX has.** When the scan names one on the same design system, such as `uswds-theme` or `bootstrap-theme`, try it first.
 4. **Or make one.** `hax blueprint scan <address> --design brand.json` reads the look of the live site. `hax port theme <theme folder> --design brand.json` adds the theme's regions and settings. `hax blueprint convert <address> --site <name> --design brand.json` makes the site. For a site that is in HAX already, `hax port theme <theme folder> --design brand.json --into <site>`.
-5. **Fill the regions.** The footer comes along with the pages. What stood in the other places has to be put there, by hand or as region records.
+5. **Fill the regions.** With a dump of the old database, `hax port regions <dump> --theme <theme folder> --into <site>` brings WordPress widgets and menus, Drupal blocks and Joomla modules. Do it after the pages are in, so links and blocks for single pages find them. Run it without `--into` first and read what it lists under "For you": lists a program made (rebuild them with Views, Comments or Forms), blocks with a rule regions do not have, and places whose name says too little. What was not for every visitor is left out on purpose: regions are public, so do not add it by hand. Give `--from <address>` for Drupal and Joomla, or pictures stay behind. Delete the dump afterwards and never commit it. Grav has no such database: its sidebars and footers are in the theme or in pages.
 
 Nothing of the old theme's markup or styles is copied: the made theme is HAX's own, with the old one's colours, typefaces, regions and settings. Answers that hold for other themes go into `themes.json`, beside the plugin data.
 
