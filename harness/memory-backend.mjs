@@ -926,7 +926,7 @@ export class MemoryBackend {
   // what an import screen (or any chooser) lists for a contract. opts.surface (admin, cli, mcp) keeps the implementers
   // offered there; a hidden plugin is never offered for a contract the caller chooses (spec/07, Choices)
   contractImplementers(name, opts = {}) {
-    const chosen = (CORE_CONTRACTS[name] || {}).dispatch === "chosen";
+    const chosen = ["chosen", "picked"].includes((CORE_CONTRACTS[name] || {}).dispatch);
     const out = [];
     for (const x of this.plugins) {
       const e = x.status === "active" && implEntry(x.manifest, name);
@@ -1631,6 +1631,8 @@ export class MemoryBackend {
       // runs with its own ctx and capabilities. Returns the implementer's result (or { error }).
       contracts: {
         call: async (name, op, input, opts = {}) => {
+          // Security: a contract an administrator picks an implementer for is core's to call, so no plugin mails whom it likes
+          if ((CORE_CONTRACTS[name] || {}).dispatch === "picked") return { error: `${name} is called by core only` };
           try { const r = await backend.callContract(name, op, input, { only: opts.plugin }); return r.length ? r[0].result : { error: `no active implementer of ${name}` }; }
           catch (e) { return { error: e.message }; }
         },
@@ -2441,7 +2443,7 @@ export class MemoryBackend {
   async callContract(name, op, input, { only } = {}) {
     const results = [];
     const def = CORE_CONTRACTS[name] || {};
-    if (def.dispatch === "chosen" && !only) throw new Error(`${name} calls one implementer the caller picks; choose one of: ${this.contractImplementers(name).map((x) => x.id).join(", ") || "none active"}`);
+    if (["chosen", "picked"].includes(def.dispatch) && !only) throw new Error(`${name} calls one implementer the caller picks; choose one of: ${this.contractImplementers(name).map((x) => x.id).join(", ") || "none active"}`);
     if (def.dispatch === "accepts" && !only) {
       const ext = (String((input && input.name) || "").toLowerCase().match(/\.[a-z0-9]+$/) || [""])[0];
       // core answers its own file types itself (import.file `core`), for an upload and a plugin's call alike
